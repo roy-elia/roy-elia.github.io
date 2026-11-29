@@ -157,6 +157,17 @@
   }
 }
 
+.svgText {
+  font-family: var(--monoFontStack);
+  font-size: 150px;
+  font-weight: var(--fontWeightMedium, 500);
+  letter-spacing: 0.04em;
+  fill: transparent;
+  stroke: var(--textTitle);
+  stroke-width: 1.5px;
+  opacity: 0.6;
+}
+
 .svg {
   opacity: 0;
   transition: opacity 1200ms ease 1400ms;

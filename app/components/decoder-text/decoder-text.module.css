@@ -7,10 +7,13 @@
   }
 
   .glyph {
-    opacity: 0.8;
+    display: inline-block;
+    opacity: 0.85;
+    color: var(--accent);
     font-weight: var(--fontWeightRegular);
-    font-family: var(--japaneseFontStack);
+    font-family: var(--monoFontStack);
     line-height: 0;
+    transform: translateY(var(--drop, 0));
   }
 
   .value {

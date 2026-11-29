@@ -1,4 +1,3 @@
-import { Link } from '~/components/link';
 import { Text } from '~/components/text';
 import { classes } from '~/utils/style';
 import config from '~/config.json';
@@ -10,13 +9,6 @@ export const Footer = ({ className }) => (
       <span className={styles.date}>
         {`© ${new Date().getFullYear()} ${config.name}.`}
       </span>
-      <Link
-        secondary
-        className={styles.link}
-        href="https://github.com/HamishMW/portfolio"
-      >
-        Based on Hamish Williams&apos; open-source portfolio (MIT)
-      </Link>
     </Text>
   </footer>
 );

@@ -7,8 +7,7 @@ test('brand', async ({ page }) => {
   await expect(page).toHaveTitle(/Roy Elia/);
 
   const body = await page.locator('body').innerText();
-  expect(body.match(/Hamish/g)).toHaveLength(1);
-  await expect(page.locator('footer')).toContainText('Hamish Williams');
+  expect(body.match(/Hamish/g)).toBeNull();
 
   const accent = await page.evaluate(() =>
     getComputedStyle(document.documentElement).getPropertyValue('--accent')

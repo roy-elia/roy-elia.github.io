@@ -5,24 +5,8 @@ import { delay } from '~/utils/delay';
 import { classes } from '~/utils/style';
 import styles from './decoder-text.module.css';
 
-// prettier-ignore
-const glyphs = [
-  'ア', 'イ', 'ウ', 'エ', 'オ',
-  'カ', 'キ', 'ク', 'ケ', 'コ',
-  'サ', 'シ', 'ス', 'セ', 'ソ',
-  'タ', 'チ', 'ツ', 'テ', 'ト',
-  'ナ', 'ニ', 'ヌ', 'ネ', 'ノ',
-  'ハ', 'ヒ', 'フ', 'ヘ', 'ホ',
-  'マ', 'ミ', 'ム', 'メ', 'モ',
-  'ヤ', 'ユ', 'ヨ', 'ー',
-  'ラ', 'リ', 'ル', 'レ', 'ロ',
-  'ワ', 'ヰ', 'ヱ', 'ヲ', 'ン',
-  'ガ', 'ギ', 'グ', 'ゲ', 'ゴ',
-  'ザ', 'ジ', 'ズ', 'ゼ', 'ゾ',
-  'ダ', 'ヂ', 'ヅ', 'デ', 'ド',
-  'バ', 'ビ', 'ブ', 'ベ', 'ボ',
-  'パ', 'ピ', 'プ', 'ペ', 'ポ',
-];
+// Numbers and symbols that trickle into place before resolving to the real text
+const glyphs = '0123456789#$%&@*+=/\<>{}[]!?_~^'.split('');
 
 const CharType = {
   Glyph: 'glyph',
@@ -37,7 +21,9 @@ function shuffle(content, output, position) {
 
     if (position % 1 < 0.5) {
       const rand = Math.floor(Math.random() * glyphs.length);
-      return { type: CharType.Glyph, value: glyphs[rand] };
+      // A small random drop makes the glyphs look like they trickle down
+      const drop = (Math.random() * 0.5 - 0.35).toFixed(2);
+      return { type: CharType.Glyph, value: glyphs[rand], drop };
     }
 
     return { type: CharType.Glyph, value: output[index].value };
@@ -58,7 +44,9 @@ export const DecoderText = memo(
 
       const renderOutput = () => {
         const characterMap = output.current.map(item => {
-          return `<span class="${styles[item.type]}">${item.value}</span>`;
+          const style = item.drop ? ` style="--drop:${item.drop}em"` : '';
+          const value = item.value === '<' ? '&lt;' : item.value === '>' ? '&gt;' : item.value === '&' ? '&amp;' : item.value;
+          return `<span class="${styles[item.type]}"${style}>${value}</span>`;
         });
 
         containerInstance.innerHTML = characterMap.join('');

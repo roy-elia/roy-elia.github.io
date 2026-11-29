@@ -89,7 +89,7 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
                     data-status={status}
                     style={cssProps({ delay: tokens.base.durationXS })}
                   >
-                    {config.role}
+                    <DecoderText text={config.role} delay={900} />
                   </span>
                   <span className={styles.line} data-status={status} />
                 </span>
@@ -110,7 +110,7 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
                           data-status={status}
                           style={cssProps({ delay: tokens.base.durationL })}
                         >
-                          {item}
+                          <DecoderText text={item} delay={1300} />
                         </span>
                       )}
                     </Transition>
