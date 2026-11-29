@@ -114,11 +114,13 @@
   animation-delay: var(--delay);
   animation-fill-mode: forwards;
   animation-timing-function: var(--bezierFastoutSlowin);
-  color: color-mix(in lab, var(--text) 0%, transparent);
+  color: var(--textTitle);
   transition: opacity 0.5s ease var(--durationM);
   isolation: isolate;
 
+  /* No wipe bar: the text itself decodes into place */
   &::after {
+    display: none;
     content: '';
     background: var(--accent);
     animation-duration: 1.5s;
@@ -140,13 +142,7 @@
   }
 
   &[data-status='entering'] {
-    animation-name: introTextReveal;
-
-    @media (--mediaUseMotion) {
-      &::after:global {
-        animation-name: reveal;
-      }
-    }
+    color: var(--textTitle);
   }
 
   &[data-status='entered'] {

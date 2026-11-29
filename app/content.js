@@ -13,6 +13,8 @@ export const about = {
 export const projects = [
   {
     id: 'casa',
+    category: 'COMMERCE',
+    badge: 'Built on Shopify',
     title: 'Casa Di Lumo',
     description:
       'A Shopify lamp store I co-founded: a custom Liquid theme with a Claude support agent that cut manual replies by 80%.',
@@ -24,6 +26,7 @@ export const projects = [
   },
   {
     id: 'pipeline',
+    category: 'AGENTS',
     title: 'AlcarazAttack AI pipeline',
     description:
       'A 5-agent LangGraph pipeline that makes tennis Shorts, with SHA-256-bound human approval in Telegram and fail-closed publishing.',
@@ -35,6 +38,7 @@ export const projects = [
   },
   {
     id: 'iris',
+    category: 'macOS',
     title: 'Iris',
     description:
       'A macOS menu-bar app where you drag a file onto a radial wheel to convert it, with pinned, bundled tools.',
@@ -42,12 +46,16 @@ export const projects = [
     stack: ['Swift', 'macOS', 'ffmpeg', 'ExifTool'],
     links: [
       { label: 'Code', href: 'https://github.com/roy-elia/iris' },
-      { label: 'Latest release', href: 'https://github.com/roy-elia/iris/releases/latest' },
+      {
+        label: 'Latest release',
+        href: 'https://github.com/roy-elia/iris/releases/latest',
+      },
     ],
     simulated: true,
   },
   {
     id: 'mais',
+    category: 'ML',
     title: 'When was this written?',
     description:
       'A RoBERTa model that guesses when a piece of text was written: 85%+ accuracy at telling older comments from newer ones, deployed live.',
@@ -61,6 +69,7 @@ export const projects = [
   },
   {
     id: 'roy-flow',
+    category: 'VOICE',
     title: 'Roy Flow',
     description:
       'On-device dictation for the Mac: speech-to-text runs on the Neural Engine and your audio never leaves the device.',
@@ -72,6 +81,7 @@ export const projects = [
   },
   {
     id: 'clipper',
+    category: 'CLIPBOARD',
     title: 'Clipper',
     description:
       'A Mac clipboard manager with pinboards and Paste Stack, and a local MCP server with 11 tools for Claude.',

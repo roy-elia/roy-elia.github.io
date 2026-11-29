@@ -42,7 +42,7 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
       const index = (disciplineIndex + 1) % disciplines.length;
       setDisciplineIndex(index);
     },
-    5000,
+    7000,
     theme
   );
 
@@ -77,7 +77,7 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
             )}
             <header className={styles.text}>
               <h1 className={styles.name} data-visible={visible} id={titleId}>
-                <DecoderText text={config.name} delay={500} />
+                <DecoderText text={config.name} delay={500} slow />
               </h1>
               <Heading level={0} as="h2" className={styles.title}>
                 <VisuallyHidden className={styles.label}>
@@ -89,7 +89,7 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
                     data-status={status}
                     style={cssProps({ delay: tokens.base.durationXS })}
                   >
-                    <DecoderText text={config.role} delay={900} />
+                    <DecoderText text={config.role} delay={900} slow />
                   </span>
                   <span className={styles.line} data-status={status} />
                 </span>
@@ -110,7 +110,7 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
                           data-status={status}
                           style={cssProps({ delay: tokens.base.durationL })}
                         >
-                          <DecoderText text={item} delay={1300} />
+                          <DecoderText text={item} delay={1300} slow />
                         </span>
                       )}
                     </Transition>

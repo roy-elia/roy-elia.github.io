@@ -331,3 +331,20 @@
     opacity: 1;
   }
 }
+
+.badge {
+  display: inline-block;
+  margin: -8px 0 16px;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in lab, var(--accent) 60%, transparent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: var(--fontSizeBodyS);
+  font-weight: var(--fontWeightMedium);
+  opacity: 0;
+  transition: opacity var(--durationL) ease var(--durationM);
+
+  &[data-visible='true'] {
+    opacity: 1;
+  }
+}

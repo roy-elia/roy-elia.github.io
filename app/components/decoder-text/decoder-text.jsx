@@ -1,5 +1,5 @@
 import { VisuallyHidden } from '~/components/visually-hidden';
-import { useReducedMotion, useSpring } from 'framer-motion';
+import { animate, useReducedMotion, useSpring } from 'framer-motion';
 import { memo, useEffect, useRef } from 'react';
 import { delay } from '~/utils/delay';
 import { classes } from '~/utils/style';
@@ -31,7 +31,7 @@ function shuffle(content, output, position) {
 }
 
 export const DecoderText = memo(
-  ({ text, start = true, delay: startDelay = 0, className, ...rest }) => {
+  ({ text, start = true, delay: startDelay = 0, slow = false, className, ...rest }) => {
     const output = useRef([{ type: CharType.Glyph, value: '' }]);
     const container = useRef();
     const reduceMotion = useReducedMotion();
@@ -57,8 +57,26 @@ export const DecoderText = memo(
         renderOutput();
       });
 
+      let cancelled = false;
+      let tween;
+
       const startSpring = async () => {
         await delay(startDelay);
+        if (cancelled) return;
+
+        if (slow) {
+          // A timed tween (not a spring) so the slow decode always finishes
+          tween = animate(0, content.length, {
+            duration: Math.max(2.6, content.length * 0.18),
+            ease: [0.25, 0.6, 0.35, 1],
+            onUpdate: value => {
+              output.current = shuffle(content, output.current, value);
+              renderOutput();
+            },
+          });
+          return;
+        }
+
         decoderSpring.set(content.length);
       };
 
@@ -75,9 +93,11 @@ export const DecoderText = memo(
       }
 
       return () => {
+        cancelled = true;
+        tween?.stop();
         unsubscribeSpring?.();
       };
-    }, [decoderSpring, reduceMotion, start, startDelay, text]);
+    }, [decoderSpring, reduceMotion, slow, start, startDelay, text]);
 
     return (
       <span className={classes(styles.text, className)} {...rest}>

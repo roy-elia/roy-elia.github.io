@@ -28,11 +28,30 @@
 }
 
 .content {
+  display: grid;
+  grid-template-columns: 1fr 40%;
+  grid-column-gap: var(--space2XL);
+  align-items: start;
+  max-width: var(--maxWidthL);
+  width: 100%;
+
+  @media (--mediaTablet) {
+    max-width: 600px;
+    grid-template-columns: 100%;
+  }
+}
+
+.column {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  max-width: 720px;
+  margin-bottom: 40px;
+}
+
+.image {
+  position: relative;
   width: 100%;
+  max-width: 480px;
 }
 
 .tag {

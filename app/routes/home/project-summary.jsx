@@ -25,6 +25,8 @@ export function ProjectSummary({
   title,
   description,
   stack,
+  category,
+  badge,
   model,
   buttonText,
   buttonLink,
@@ -60,9 +62,18 @@ export function ProjectSummary({
         data-device={device}
         viewBox="0 0 751 136"
       >
-        <text x="0" y="122" className={styles.svgText}>
-          {`#${indexText}`}
-        </text>
+        {category && (
+          <text
+            x="0"
+            y="122"
+            className={styles.svgText}
+            style={{
+              fontSize: `${Math.min(150, Math.floor(751 / (category.length * 0.62)))}px`,
+            }}
+          >
+            {category}
+          </text>
+        )}
       </svg>
     );
   }
@@ -90,6 +101,11 @@ export function ProjectSummary({
         >
           {title}
         </Heading>
+        {badge && (
+          <span className={styles.badge} data-visible={visible}>
+            {badge}
+          </span>
+        )}
         <Text className={styles.description} data-visible={visible} as="p">
           {description}
         </Text>
