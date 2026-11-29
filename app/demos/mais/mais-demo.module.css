@@ -1,0 +1,155 @@
+.page {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: var(--spaceL);
+  background: radial-gradient(
+    circle at 50% 30%,
+    color-mix(in lab, var(--primary) 10%, transparent),
+    transparent 60%
+  );
+}
+
+.browser {
+  width: min(720px, 100%);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--background);
+  box-shadow: 0 0 0 1px color-mix(in lab, var(--text) 14%, transparent),
+    0 24px 60px rgb(0 0 0 / 0.45);
+}
+
+.chrome {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  background: color-mix(in lab, var(--text) 8%, var(--background));
+  border-bottom: 1px solid color-mix(in lab, var(--text) 12%, transparent);
+}
+
+.dots i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: color-mix(in lab, var(--text) 30%, transparent);
+}
+
+.url {
+  flex: 1;
+  padding: 3px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--textLight);
+  background: color-mix(in lab, var(--text) 8%, transparent);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceS);
+  padding: var(--spaceL);
+}
+
+.title {
+  margin: 0 0 var(--spaceXS);
+  font-size: 1.5rem;
+  color: var(--textTitle);
+}
+
+.label {
+  font-size: 0.8rem;
+  color: var(--textLight);
+}
+
+.textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in lab, var(--text) 20%, transparent);
+  background: color-mix(in lab, var(--text) 5%, transparent);
+  color: var(--textBody);
+  font: inherit;
+  line-height: 1.5;
+}
+
+.textarea:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceM);
+  flex-wrap: wrap;
+}
+
+.status {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 10px;
+  min-height: 28px;
+  font-size: 0.9rem;
+  color: var(--textBody);
+
+  /* Focused only to keep focus in the demo while the button is disabled */
+  &:focus {
+    outline: none;
+  }
+}
+
+.ball {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #e8ff5a, #b5d11f 70%);
+  animation: bounce 0.6s cubic-bezier(0.3, 0, 0.7, 1) infinite alternate;
+}
+
+.result {
+  margin-top: var(--spaceS);
+  padding: var(--spaceM);
+  border-radius: 10px;
+  text-align: center;
+  background: color-mix(in lab, var(--text) 5%, transparent);
+}
+
+.year {
+  display: block;
+  font-size: clamp(3.5rem, 12vw, 6rem);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--textLight);
+}
+
+.result[data-state='done'] .year,
+.result[data-state='fallback'] .year {
+  color: var(--primary);
+}
+
+.note {
+  margin: var(--spaceS) 0 0;
+  font-size: 0.9rem;
+  color: var(--textBody);
+}
+
+.exampleText {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.8rem;
+  font-style: italic;
+  color: var(--textLight);
+}
+
+@keyframes bounce {
+  from { transform: translateY(-14px); }
+  to { transform: translateY(6px) scaleY(0.9); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ball { animation: none; }
+}

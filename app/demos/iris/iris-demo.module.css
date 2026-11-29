@@ -1,0 +1,287 @@
+.desktop {
+  /* The scene is always dark, so the accent is fixed rather than themed. */
+  --iris-accent: oklch(84% 0.21 142);
+  position: relative;
+  width: 100%;
+  /* Full viewport on /demo/iris; capped to the sheet when it has a fixed height. */
+  height: 100vh;
+  max-height: 100%;
+  min-height: 560px;
+  overflow: hidden;
+  color: #fff;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  background:
+    radial-gradient(ellipse at 20% 15%, #3b5b8f 0%, transparent 55%),
+    radial-gradient(ellipse at 85% 85%, #6d3f7c 0%, transparent 50%),
+    linear-gradient(160deg, #14213d, #1b1730);
+}
+
+.desktop[data-dragging] {
+  box-shadow: inset 0 0 0 3px var(--iris-accent);
+}
+
+.menubar {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 14px;
+  font-size: 13px;
+  background: rgb(20 20 30 / 0.45);
+  backdrop-filter: blur(18px) saturate(1.4);
+  border-bottom: 1px solid rgb(255 255 255 / 0.08);
+}
+
+.apple {
+  font-size: 15px;
+}
+
+.clock {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.file {
+  position: absolute;
+  top: 56px;
+  right: 40px;
+  width: 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 4px;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.file:hover,
+.file:focus-visible {
+  background: rgb(255 255 255 / 0.14);
+  transform: translateY(-2px);
+  outline: none;
+}
+
+.file:focus-visible {
+  box-shadow: 0 0 0 2px var(--iris-accent);
+}
+
+.thumb {
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  background:
+    radial-gradient(circle at 70% 28%, #ffe9a8 0 9px, transparent 10px),
+    linear-gradient(180deg, #7ec8f2 0 55%, #f2d9a0 55% 100%);
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(255 255 255 / 0.25);
+}
+
+.fileName {
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+}
+
+.hint {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: 0;
+  transform: translate(-50%, -50%);
+  font-size: 15px;
+  color: rgb(255 255 255 / 0.7);
+  text-align: center;
+  pointer-events: none;
+}
+
+.hint b {
+  color: var(--iris-accent);
+  font-weight: 600;
+}
+
+.scrim {
+  position: absolute;
+  inset: 28px 0 0 0;
+  background: rgb(0 0 0 / 0.28);
+  animation: fade 0.2s ease both;
+}
+
+.wheel {
+  position: absolute;
+  width: 0;
+  height: 0;
+  z-index: 2;
+}
+
+.center {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 92px;
+  height: 92px;
+  margin: -46px 0 0 -46px;
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  border-radius: 50%;
+  background: rgb(30 30 40 / 0.72);
+  backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.18), 0 12px 32px rgb(0 0 0 / 0.45);
+  animation: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.centerName {
+  font-size: 10px;
+  line-height: 1.2;
+  text-align: center;
+  word-break: break-all;
+  overflow: hidden;
+  max-height: 3.6em;
+}
+
+.slice {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 84px;
+  height: 84px;
+  margin: -42px 0 0 -42px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+  background: rgb(40 40 56 / 0.78);
+  backdrop-filter: blur(20px) saturate(1.6);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.16), 0 8px 20px rgb(0 0 0 / 0.4);
+  transform: translate(var(--x), var(--y));
+  animation: spring 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation-delay: calc(var(--i) * 28ms);
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease,
+    scale 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.slice:hover,
+.slice:focus-visible {
+  background: var(--iris-accent);
+  color: #04210d;
+  outline: none;
+  box-shadow: 0 0 0 1px var(--iris-accent), 0 10px 28px rgb(0 0 0 / 0.5);
+  scale: 1.12;
+}
+
+.slice:active {
+  scale: 1.02;
+}
+
+.icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.label {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.sub {
+  font-size: 9px;
+  opacity: 0.65;
+}
+
+.job {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 300px;
+  margin: -48px 0 0 -150px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: rgb(30 30 40 / 0.8);
+  backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.18), 0 16px 40px rgb(0 0 0 / 0.5);
+  animation: pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.working {
+  font-size: 13px;
+}
+
+.track {
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 0.15);
+}
+
+.bar {
+  display: block;
+  height: 100%;
+  background: var(--iris-accent);
+  transform-origin: left;
+  animation: fill 1s linear both;
+}
+
+.result {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--iris-accent);
+  word-break: break-all;
+  text-align: center;
+}
+
+.again {
+  padding: 4px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.again:hover,
+.again:focus-visible {
+  background: rgb(255 255 255 / 0.26);
+  outline: none;
+}
+
+@keyframes fade {
+  from { opacity: 0; }
+}
+
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.4); }
+}
+
+@keyframes spring {
+  from { opacity: 0; transform: translate(0, 0) scale(0.2); }
+}
+
+@keyframes fill {
+  from { transform: scaleX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .center, .slice, .job, .scrim { animation: none; }
+  .bar { animation-duration: 1s; }
+}

@@ -1,0 +1,14 @@
+node_modules
+
+/.cache
+/build
+.env
+
+
+public/draco
+.superpowers/
+/test-results
+/playwright-report
+
+# Internal planning docs (kept local)
+docs/superpowers/

@@ -1,0 +1,27 @@
+# Roy Elia — portfolio
+
+Source for [roy-elia.github.io](https://roy-elia.github.io): a portfolio where every project can be tried live, from a Shopify store and an AI agent pipeline to Mac apps and a deployed ML model. Each project opens a working (or clearly labelled simulated) demo in the browser.
+
+Built with [Remix](https://remix.run/) in SPA mode, [Three.js](https://threejs.org/) and [Framer Motion](https://www.framer.com/motion/), and deployed as a static site on GitHub Pages.
+
+## Credit
+
+Based on [Hamish Williams' open-source portfolio](https://github.com/HamishMW/portfolio), used under the MIT licence (see `LICENSE`). The theme and components come from his work; the content, demos and green accent are mine.
+
+## Develop
+
+Requires Node.js 19.9+ and npm 9.6+.
+
+```bash
+npm install
+npm run dev        # dev server
+npm run build      # static build in build/client (also writes 404.html for SPA deep links)
+npm run e2e        # Playwright tests (builds and serves the site itself)
+```
+
+All facts, projects and links live in `app/content.js`.
+
+## Maintenance scripts
+
+- `python3 scripts/redact-resume.py` writes `public/roy-elia-resume.pdf` from the source résumé with the phone number redacted; `node scripts/check-resume.mjs` verifies it.
+- `node scripts/capture-textures.mjs` rebuilds the site and screenshots each demo into `app/assets/demo-*.jpg`, the textures on the 3D devices. Run it again after any demo changes (`CAPTURE_PORT` sets the port, `SKIP_BUILD=1` reuses the last build).

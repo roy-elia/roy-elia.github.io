@@ -1,0 +1,33 @@
+.poster {
+  flex: 1;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: var(--spaceM);
+  padding: var(--spaceXL) var(--spaceL);
+  background: radial-gradient(
+    circle at 50% 40%,
+    color-mix(in lab, var(--primary) 14%, transparent),
+    transparent 60%
+  );
+}
+
+.kicker {
+  color: var(--primary);
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+}
+
+.title {
+  margin: 0;
+  color: var(--textTitle);
+}
+
+.body {
+  max-width: 420px;
+  margin: 0;
+  color: var(--textBody);
+}

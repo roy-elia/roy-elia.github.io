@@ -1,0 +1,50 @@
+{
+  "name": "portfolio",
+  "homepage": "https://roy-elia.github.io",
+  "description": "Portfolio site for Roy Elia",
+  "repository": "https://github.com/roy-elia/roy-elia.github.io",
+  "author": "Roy Elia",
+  "sideEffects": false,
+  "type": "module",
+  "scripts": {
+    "build": "remix vite:build && node scripts/preload-home.mjs && cp build/client/index.html build/client/404.html && touch build/client/.nojekyll",
+    "dev": "remix vite:dev",
+    "preview": "serve build/client -l 4173 -s",
+    "postinstall": "node ./scripts/draco.cjs",
+    "test": "vitest run --passWithNoTests",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@remix-run/node": "^2.17.5",
+    "@remix-run/react": "^2.17.5",
+    "framer-motion": "11.0.5",
+    "isbot": "^4.1.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "three": "^0.161.0",
+    "three-stdlib": "^2.29.4"
+  },
+  "devDependencies": {
+    "@csstools/postcss-global-data": "^2.1.1",
+    "@playwright/test": "1.65.1",
+    "@remix-run/dev": "^2.17.5",
+    "eslint": "^8.56.0",
+    "eslint-config-prettier": "^9.1.0",
+    "eslint-plugin-import": "^2.29.1",
+    "eslint-plugin-jsx-a11y": "^6.8.0",
+    "eslint-plugin-react": "^7.33.2",
+    "eslint-plugin-react-hooks": "^4.6.0",
+    "node-fetch": "^3.3.2",
+    "postcss": "^8.4.33",
+    "postcss-custom-media": "^10.0.2",
+    "prop-types": "^15.8.1",
+    "serve": "^14",
+    "sharp": "^0.35.6",
+    "vite": "^5.1.0",
+    "vite-jsconfig-paths": "^2.0.1",
+    "vitest": "^2"
+  },
+  "engines": {
+    "node": ">=19.9.0"
+  }
+}

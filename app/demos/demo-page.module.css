@@ -1,0 +1,18 @@
+.home {
+  position: fixed;
+  z-index: 10;
+  bottom: var(--spaceM);
+  left: var(--spaceM);
+  padding: var(--spaceXS) var(--spaceS);
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--background) 80%, transparent);
+  color: var(--textBody);
+  font-size: var(--fontSizeBodyXS);
+  text-decoration: none;
+  backdrop-filter: blur(8px);
+
+  &:hover,
+  &:focus-visible {
+    color: var(--textTitle);
+  }
+}

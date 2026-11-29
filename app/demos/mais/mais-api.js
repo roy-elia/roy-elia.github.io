@@ -1,0 +1,48 @@
+const ENDPOINT = 'https://maisproject.onrender.com/predict';
+const MAX_LENGTH = 2000;
+const TIMEOUT_MS = 9000;
+
+export async function predictYear(text, { signal } = {}) {
+  if (text.length > MAX_LENGTH) throw new Error('too-long');
+
+  // Combine the caller's signal with a timeout by hand: AbortSignal.any is
+  // missing on Safari before 17.4.
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const timer = setTimeout(abort, TIMEOUT_MS);
+  if (signal?.aborted) abort();
+  else signal?.addEventListener('abort', abort, { once: true });
+  const cleanUp = () => {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  };
+
+  let response;
+  try {
+    response = await fetch(ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+      signal: controller.signal,
+    });
+  } catch {
+    cleanUp();
+    throw new Error('waking');
+  }
+
+  if (!response.ok) {
+    cleanUp();
+    throw new Error('waking');
+  }
+
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error('waking');
+  } finally {
+    cleanUp();
+  }
+  if (!Number.isFinite(data?.predicted_year)) throw new Error('waking');
+  return { year: data.predicted_year };
+}

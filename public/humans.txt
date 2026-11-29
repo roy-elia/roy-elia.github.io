@@ -1,0 +1,3 @@
+Roy Elia
+Developer
+Based on Hamish Williams' open-source portfolio (MIT): https://github.com/HamishMW/portfolio
