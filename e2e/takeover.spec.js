@@ -11,7 +11,7 @@ const projects = [
   { id: 'pipeline', title: 'AlcarazAttack AI pipeline' },
   { id: 'iris', title: 'Iris' },
   { id: 'mais', title: 'When was this written?' },
-  { id: 'roy-flow', title: 'Roy Flow' },
+  { id: 'roy-flow', title: 'Dictate' },
   { id: 'clipper', title: 'Clipper' },
 ];
 

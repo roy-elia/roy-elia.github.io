@@ -7,7 +7,7 @@ test.use({ viewport: { width: 1280, height: 800 } });
 
 test('roy-flow tap plays sentence', async ({ page }) => {
   await page.goto('/demo/roy-flow');
-  await page.getByRole('button', { name: /flow bar/i }).click();
+  await page.getByRole('button', { name: /dictation pill/i }).click();
   await expect(page.getByTestId('compose-body')).toContainText('sticky cart', {
     timeout: 6000,
   });
