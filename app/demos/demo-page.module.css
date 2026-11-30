@@ -16,3 +16,13 @@
     color: var(--textTitle);
   }
 }
+
+/* On phones the floating pill covered the end of tall demos: put it in the flow above the demo */
+@media (max-width: 767px) {
+  .home {
+    position: static;
+    align-self: flex-start;
+    flex-shrink: 0;
+    margin: var(--spaceS) var(--spaceM) 0;
+  }
+}

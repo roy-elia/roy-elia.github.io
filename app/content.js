@@ -37,7 +37,7 @@ export const projects = [
       { label: 'YouTube channel', href: 'https://www.youtube.com/@AlcarazAttack' },
     ],
     simulated: false,
-    note: 'The channel’s most-viewed Short, playing inside the frame. Switch to Telegram approval for the review step.',
+    note: 'The approval flow recreated from the real bot’s messages, next to the channel’s most viewed Short.',
   },
   {
     id: 'iris',

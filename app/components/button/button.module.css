@@ -81,9 +81,11 @@
         background: transparent;
       }
 
-      &:hover::after {
-        transform: scale3d(1, 1, 1);
-        transform-origin: left;
+      @media (hover: hover) {
+        &:hover::after {
+          transform: scale3d(1, 1, 1);
+          transform-origin: left;
+        }
       }
 
       &[data-icon='chevron-right'] {
@@ -118,8 +120,11 @@
         background: color-mix(in lab, var(--text) 0%, transparent);
       }
 
-      &:hover::after {
-        background: color-mix(in lab, var(--text) 10%, transparent);
+      /* Touch screens keep :hover after a tap, which left a grey box on the close and menu buttons */
+      @media (hover: hover) {
+        &:hover::after {
+          background: color-mix(in lab, var(--text) 10%, transparent);
+        }
       }
     }
 
