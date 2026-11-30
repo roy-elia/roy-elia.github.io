@@ -5,8 +5,8 @@ export const resumeUrl = '/roy-elia-resume.pdf';
 
 export const about = {
   paragraphs: [
-    "I'm Roy, a computer science student at McGill in Montréal, specializing in artificial intelligence. I co-founded Casa Di Lumo, a Shopify store.",
-    'I build tools for myself, mostly Mac apps, and I built an AI pipeline that makes tennis Shorts. I am a constant learner.',
+    "I'm Roy, a computer science student at McGill in Montréal, specializing in artificial intelligence with a minor in entrepreneurship. I co-founded Casa Di Lumo, a home lighting and décor brand, rebuilt its Shopify store end to end as a custom Liquid theme, and built the Claude support agent that now handles 80% of the replies we used to write by hand.",
+    "Right now I'm an AI Product Manager intern at Intact, building AI agent skills that take a feature from idea to launch and teaching the team to work with them. Outside of work I build agent pipelines, like the one behind my tennis Shorts channel, and Mac apps for myself. I'm a constant learner and follow AI research and new model releases closely.",
   ],
 };
 
