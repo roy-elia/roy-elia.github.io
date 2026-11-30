@@ -265,3 +265,98 @@
   color: #aaa;
   font-size: 0.9em;
 }
+
+/* A phone shows the laptop screen at ~280 × 175 px: sizes stop following the screen's
+   width, the header keeps to one line (the link under the devices opens the channel), the
+   player stays beside a shorter text, and the grid drops to three columns */
+@container (max-width: 520px) {
+  .page {
+    padding: 8px 8px 12px;
+    font-size: 10px;
+  }
+
+  .channel {
+    gap: 6px;
+    padding-bottom: 6px;
+  }
+
+  .avatar {
+    width: 24px;
+    height: 24px;
+  }
+
+  .channelName {
+    margin: 0;
+    font-size: 12px;
+  }
+
+  .channelMeta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 9px;
+  }
+
+  .subscribe,
+  .featuredMeta + .featuredMeta,
+  .watch {
+    display: none;
+  }
+
+  .featured {
+    gap: 8px;
+    padding: 8px 0;
+  }
+
+  .player {
+    width: 30%;
+    border-radius: 6px;
+  }
+
+  .bigPlay {
+    width: 24px;
+    height: 24px;
+    padding-left: 2px;
+    font-size: 10px;
+  }
+
+  .featuredText {
+    gap: 3px;
+  }
+
+  .badge {
+    padding: 1px 6px;
+    font-size: 9px;
+  }
+
+  .featuredTitle {
+    font-size: 11px;
+  }
+
+  .tabs {
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+
+  .tab {
+    padding: 3px 8px;
+    border-radius: 5px;
+  }
+
+  .grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px 5px;
+  }
+
+  .card {
+    gap: 2px;
+  }
+
+  .cardThumb {
+    border-radius: 5px;
+  }
+
+  .cardViews {
+    font-size: 9px;
+  }
+}
