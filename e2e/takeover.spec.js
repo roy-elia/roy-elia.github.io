@@ -5,9 +5,7 @@ const projects = [
   { id: 'pipeline', title: 'AlcarazAttack AI pipeline' },
   { id: 'iris', title: 'Iris' },
   { id: 'mais', title: 'When was this written?' },
-  { id: 'roy-flow', title: 'Dictate' },
   { id: 'clipper', title: 'Clipper' },
-  { id: 'sweep', title: 'Sweep' },
 ];
 
 const device = (page, id) => page.locator(`[data-device-button="${id}"]`);
@@ -492,15 +490,6 @@ test('no home scene draws while a demo is open, the intro sphere included', asyn
   const after = await draws();
   await page.waitForTimeout(500);
   expect((await draws()).sphere).toBeGreaterThan(after.sphere);
-});
-
-test('demos that already play real footage have no "watch the real app" toggle', async ({ page }) => {
-  await page.goto('/');
-  await device(page, 'roy-flow').scrollIntoViewIfNeeded();
-  await device(page, 'roy-flow').click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Watch the real app' })).toHaveCount(0);
 });
 
 test('the Iris recreation has one "watch the real app" toggle, its own', async ({ page }) => {

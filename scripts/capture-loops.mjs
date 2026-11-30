@@ -37,14 +37,6 @@ const scripts = {
       await pause(8500);
     },
   ],
-  'roy-flow': [
-    laptop,
-    async page => {
-      await pause(1500);
-      await page.getByRole('button', { name: /flow bar/i }).click();
-      await pause(11000);
-    },
-  ],
   clipper: [
     laptop,
     async page => {
@@ -63,24 +55,6 @@ const scripts = {
       await page.getByRole('button', { name: 'Pin hello world' }).click();
       await pause(1500);
       await page.getByRole('tab', { name: 'MCP' }).click();
-      await pause(2500);
-    },
-  ],
-  sweep: [
-    laptop,
-    async page => {
-      await pause(800);
-      await page.getByRole('button', { name: 'Scan', exact: true }).click();
-      await pause(2600);
-      await page.getByRole('button', { name: 'Review in Cleanup' }).click();
-      await pause(1000);
-      await page.getByRole('button', { name: 'Review System Junk' }).click();
-      await pause(600);
-      await page.getByRole('checkbox', { name: /App caches/ }).check();
-      await pause(700);
-      await page.getByRole('button', { name: 'Clean', exact: true }).click();
-      await pause(1800);
-      await page.getByRole('button', { name: 'Disk Map' }).click();
       await pause(2500);
     },
   ],

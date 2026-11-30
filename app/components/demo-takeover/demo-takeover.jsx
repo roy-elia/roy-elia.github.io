@@ -16,7 +16,7 @@ import { useFocusTrap } from '~/hooks/useFocusTrap';
 import { real } from '~/media';
 
 // The pipeline's phone plays its real Telegram recording
-const FOOTAGE_DEMOS = new Set(['iris', 'clipper', 'sweep', 'roy-flow', 'pipeline']);
+const FOOTAGE_DEMOS = new Set(['iris', 'clipper', 'pipeline']);
 import {
   CLOSE_MS,
   DIVE_EASE,

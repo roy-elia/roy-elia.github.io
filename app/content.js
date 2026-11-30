@@ -68,17 +68,6 @@ export const projects = [
     note: 'The real site, running inside the laptop screen. Scroll to the demo and type your own comment.',
   },
   {
-    id: 'roy-flow',
-    title: 'Dictate',
-    description:
-      'On-device dictation for the Mac: speech-to-text runs on the Neural Engine and your audio never leaves the device.',
-    device: 'laptop',
-    stack: ['React 19', 'Electron', 'Swift', 'Parakeet'],
-    links: [{ label: 'Code', href: 'https://github.com/roy-elia/dictate' }],
-    simulated: false,
-    note: 'Inspired by Wispr Flow',
-  },
-  {
     id: 'clipper',
     title: 'Clipper',
     description:
@@ -86,16 +75,6 @@ export const projects = [
     device: 'laptop',
     stack: ['Swift', 'macOS', 'MCP'],
     links: [{ label: 'Code', href: 'https://github.com/roy-elia/clipper' }],
-    simulated: false,
-  },
-  {
-    id: 'sweep',
-    title: 'Sweep',
-    description:
-      'A native SwiftUI Mac cleaner with storage cleanup, malware scans and a disk map, which shows you every item before it changes anything.',
-    device: 'laptop',
-    stack: ['Swift', 'SwiftUI', 'macOS', 'YARA'],
-    links: [{ label: 'Code', href: 'https://github.com/roy-elia/sweep' }],
     simulated: false,
   },
 ];

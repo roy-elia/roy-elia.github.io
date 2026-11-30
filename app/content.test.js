@@ -2,15 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { about, experience, projects, resumeUrl } from './content';
 
 describe('content', () => {
-  it('lists the seven projects in order', () => {
+  it('lists the five projects in order', () => {
     expect(projects.map(p => p.id)).toEqual([
       'casa',
       'pipeline',
       'iris',
       'mais',
-      'roy-flow',
       'clipper',
-      'sweep',
     ]);
   });
 
@@ -26,7 +24,7 @@ describe('content', () => {
 
   it('marks every project as a real (non-simulated) demo', () => {
     const real = projects.filter(p => !p.simulated).map(p => p.id);
-    expect(real).toEqual(['casa', 'pipeline', 'iris', 'mais', 'roy-flow', 'clipper', 'sweep']);
+    expect(real).toEqual(['casa', 'pipeline', 'iris', 'mais', 'clipper']);
   });
 
   it('keeps unconfirmed facts and phone numbers out', () => {
@@ -39,10 +37,6 @@ describe('content', () => {
   it('has no code link for Casa Di Lumo', () => {
     const casa = projects.find(p => p.id === 'casa');
     expect(casa.links.some(l => l.href.includes('github.com'))).toBe(false);
-  });
-
-  it('credits Dictate as inspired by Wispr Flow', () => {
-    expect(projects.find(p => p.id === 'roy-flow').note).toBe('Inspired by Wispr Flow');
   });
 
   it('uses the résumé role titles', () => {

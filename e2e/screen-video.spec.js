@@ -20,7 +20,7 @@ test('plays only while visible', async ({ page }) => {
 });
 
 test('never more than two playing', async ({ page }) => {
-  // About a dozen stops, each waiting for its videos to settle: on a loaded machine
+  // About ten stops, each waiting for its videos to settle: on a loaded machine
   // a stop can take a few seconds (model load, first decode), so allow for all of them
   test.setTimeout(90_000);
   // Watch the count in the page itself, at every play event and every frame, so a
@@ -66,7 +66,7 @@ test('never more than two playing', async ({ page }) => {
       return [Math.round(center - half), Math.round(top + section.offsetHeight - half)];
     });
   });
-  expect(stops.length).toBeGreaterThanOrEqual(12);
+  expect(stops.length).toBeGreaterThanOrEqual(10);
   let sawPlaying = false;
   for (const y of stops) {
     await page.evaluate(top => window.scrollTo(0, top), y);

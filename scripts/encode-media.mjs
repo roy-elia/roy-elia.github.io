@@ -26,7 +26,7 @@ const LAPTOP = [1280, 800];
 // px on a 2x display, so a 1280 px loop was upscaled (soft text). The demo players keep 1280.
 const LAPTOP_LOOP = [1920, 1200];
 const PHONE = [780, 1688];
-// ONLY=iris,sweep re-encodes just those demo loops (and skips the Casa steps)
+// ONLY=iris,clipper re-encodes just those demo loops (and skips the Casa steps)
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
 const FPS = 25;
 
@@ -95,11 +95,9 @@ const seg = (src, start, length = CLIP) => {
 const loopIds = {
   mais: LAPTOP_LOOP,
   iris: LAPTOP_LOOP,
-  'roy-flow': LAPTOP_LOOP,
   clipper: LAPTOP_LOOP,
-  sweep: LAPTOP_LOOP,
 };
-const realIds = ['iris', 'clipper', 'roy-flow', 'sweep', 'pipeline-telegram'];
+const realIds = ['iris', 'clipper', 'pipeline-telegram'];
 // Real clips that are not a demo loop: shown inside a demo, never replacing its loop
 const realOnly = { 'pipeline-telegram': PHONE };
 const done = [];
