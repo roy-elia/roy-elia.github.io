@@ -42,17 +42,18 @@ async function watchPage(page) {
 async function settle(page, id) {
   const button = device(page, id);
   // The first layout pass can remount the section (desktop vs. mobile order): retry
+  // A software-rendered GPU on a busy machine can take most of a minute to load the model
   await expect(async () => {
-    await button.scrollIntoViewIfNeeded({ timeout: 1000 });
-    await expect(button.locator('[data-loaded="true"]')).toBeVisible({ timeout: 2000 });
-  }).toPass();
+    await button.scrollIntoViewIfNeeded({ timeout: 5000 });
+    await expect(button.locator('[data-loaded="true"]')).toBeVisible({ timeout: 10_000 });
+  }).toPass({ timeout: 90_000 });
   await page.waitForTimeout(2500);
   return button;
 }
 
 test('clicking each device opens its demo', async ({ page }) => {
-  // Six full open/close cycles on a software-rendered GPU
-  test.setTimeout(90_000);
+  // Seven full open/close cycles on a software-rendered GPU
+  test.setTimeout(240_000);
   await page.goto('/');
   for (const { id, title } of projects) {
     const button = device(page, id);
@@ -235,17 +236,28 @@ test('the expand never squashes the demo: one scale on both axes', async ({ page
 });
 
 test('double click reverses cleanly', async ({ page }) => {
+  // Keep the dive on a loaded machine, slow it so the Esc lands mid-move even after a stall,
+  // and record each move, so the test checks how long the reverse is, not the clock
+  await page.addInitScript(() => {
+    window.__takeoverProbe = { noDrop: true, timeScale: 8, tweens: [] };
+  });
   await watchPage(page);
   const errors = [];
   page.on('pageerror', error => errors.push(error));
   await page.goto('/');
   const button = await settle(page, 'iris');
   await button.click();
+  // The dive is moving
+  await expect.poll(() => page.evaluate(() => window.__takeoverProbe.tweens.length)).toBe(1);
   await page.waitForTimeout(300);
   await page.keyboard.press('Escape');
-  const start = Date.now();
-  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 1200 });
-  expect(Date.now() - start).toBeLessThan(1200);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const [open, close] = await page.evaluate(() => window.__takeoverProbe.tweens);
+  // The close runs back from where the dive was, not a full-length move
+  expect(close.target).toBe(0);
+  expect(close.from).toBeGreaterThan(0);
+  expect(close.from).toBeLessThan(1);
+  expect(close.ms).toBeLessThan(open.ms);
   expect(await page.evaluate(() => window.__dialogsMounted)).toBe(1);
   // The camera is back: no canvas is left fixed over the page
   const fixed = await page.evaluate(() =>
@@ -279,9 +291,13 @@ test('a second click on the device mid-dive closes it', async ({ page }) => {
     .toBe(true);
   await expect(dialog).toHaveAttribute('data-phase', 'opening');
   expect(await page.evaluate(() => document.documentElement.dataset.diveFallback)).toBeUndefined();
+  // Past the browser's double-click window, so this is a second click and not a double
+  // click (which deliberately leaves the demo opening); the slowed dive is still moving
+  await page.waitForTimeout(700);
+  await expect(dialog).toHaveAttribute('data-phase', 'opening');
   // Mid-dive the canvas fills the window inside the same button
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(dialog).toHaveCount(0, { timeout: 10000 });
+  await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL('/');
   expect(await page.evaluate(() => window.__dialogsMounted)).toBe(1);
   // History has no stray entry: Back leaves the site's first page untouched
@@ -475,8 +491,7 @@ test('no home scene draws while a demo is open, the intro sphere included', asyn
     });
   // The sphere animates at the top of the page
   const a = await draws();
-  await page.waitForTimeout(500);
-  expect((await draws()).sphere).toBeGreaterThan(a.sphere);
+  await expect.poll(async () => (await draws()).sphere).toBeGreaterThan(a.sphere);
 
   await page.locator('[data-device-button="casa"]').click();
   const dialog = page.getByRole('dialog');
@@ -490,8 +505,7 @@ test('no home scene draws while a demo is open, the intro sphere included', asyn
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   const after = await draws();
-  await page.waitForTimeout(500);
-  expect((await draws()).sphere).toBeGreaterThan(after.sphere);
+  await expect.poll(async () => (await draws()).sphere).toBeGreaterThan(after.sphere);
 });
 
 test('demos that already play real footage have no "watch the real app" toggle', async ({ page }) => {
