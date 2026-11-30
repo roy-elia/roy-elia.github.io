@@ -4,7 +4,7 @@
 // loop starts and seeks fast; MP4s carry +faststart. Posters are the first frame, taken from
 // the source (not the compressed clip) at full size, JPEG q85 without chroma subsampling.
 // The Casa clips are the exception: a ~27 s pass down a whole page, made from the captures,
-// under 4 MB (ONLY_CASA=1 stops after them, LOOPS_ONLY=1 makes only the home page's two).
+// under 4 MB (ONLY_CASA=1 stops after them, LOOPS_ONLY=1 makes only the home page's playlist).
 // Roy's real Mac clips (media-src/<id>-real.mov) win over the scripted loops when present.
 // media-src/pipeline-telegram-real.mov (the Telegram review flow) is encoded on its own.
 // It also (re)writes the 720 px copies of the Casa desktop captures.
@@ -160,7 +160,7 @@ async function casaPan(handle, kind, [w, h], base, poster = false) {
   const lines = [];
   for (const [codec, ext] of [['vp9', 'webm'], ['h264', 'mp4']]) {
     const out = `${base}.${ext}`;
-    const tries = codec === 'vp9' ? [32, 34, 36, 38, 40] : [24, 26, 28, 30];
+    const tries = codec === 'vp9' ? [32, 34, 36, 38, 40] : [24, 26, 28, 30, 32];
     let done = null;
     for (const crf of tries) {
       // A 27 s pan only needs a keyframe at its start; 4 s GOPs keep the scrolling text sharper
@@ -210,15 +210,22 @@ for (const [handle] of only ? [] : casaHandles) {
   console.log(`${small.file.replace(outDir, '')}: ${small.width}x${small.height}, ${(statSync(small.file).size / 1024).toFixed(0)} KB`);
 }
 
-// 2. The home page's laptop and phone: the first page, the whole way down in one pass
-const [homePage] = casaHandles[0];
-for (const [key, kind, size] of [['casa-laptop', 'desktop', LAPTOP_LOOP], ['casa-phone', 'mobile', PHONE]]) {
-  if (only) continue;
-  if (!casaTiles[homePage]?.[kind]?.length) {
-    console.warn(`skipping ${key}: no tiles for ${homePage} ${kind}`);
-    continue;
+// 2. The home page's laptop and phone: each product page the whole way down, one after
+// another (app/media.js plays them as a playlist, back to the first after the last).
+// The first page keeps its old names (casa-laptop / casa-phone) and is the poster;
+// the others go to casa-home/. HANDLES=... limits which pages are made.
+mkdirSync(`${outDir}casa-home/`, { recursive: true });
+for (const [[handle], pageIndex] of casaHandles.map((entry, i) => [entry, i])) {
+  if (only) break;
+  if (onlyHandles && !onlyHandles.includes(handle)) continue;
+  for (const [device, kind, size] of [['laptop', 'desktop', LAPTOP_LOOP], ['phone', 'mobile', PHONE]]) {
+    if (!casaTiles[handle]?.[kind]?.length) {
+      console.warn(`skipping ${handle} ${device}: no tiles`);
+      continue;
+    }
+    const base = pageIndex === 0 ? `${outDir}casa-${device}` : `${outDir}casa-home/${handle}-${device}`;
+    await casaPan(handle, kind, size, base, pageIndex === 0);
   }
-  await casaPan(homePage, kind, size, `${outDir}${key}`, true);
 }
 
 if (process.env.ONLY_CASA) process.exit(0);

@@ -43,6 +43,10 @@ export function ProjectSummary({
 }) {
   const [focused, setFocused] = useState(false);
   const [modelLoaded, setModelLoaded] = useState(false);
+  // The 3D scene mounts a viewport ahead (hidden until the section shows), in idle
+  // time: creating its WebGL context and compiling its shaders then happens between
+  // frames, not on the frame the section scrolls in
+  const [sceneMounted, setSceneMounted] = useState(false);
   const modelRef = useRef();
   const { theme } = useTheme();
   const { width } = useWindowSize();
@@ -59,8 +63,16 @@ export function ProjectSummary({
 
   useEffect(() => {
     if (!nearViewport || !isHydrated) return;
+    let idleHandle;
     const preloadScene = () => {
-      importModel().catch(() => {});
+      importModel()
+        .then(() => {
+          idleHandle =
+            'requestIdleCallback' in window
+              ? requestIdleCallback(() => setSceneMounted(true), { timeout: 1000 })
+              : setTimeout(() => setSceneMounted(true), 200);
+        })
+        .catch(() => {});
       for (const { url, texture } of getSceneProps().models) {
         // Same URLs the Model loads later: they come from the HTTP and image caches
         fetch(url, { priority: 'low' }).catch(() => {});
@@ -71,12 +83,17 @@ export function ProjectSummary({
     // Not on first load: the first section sits within a viewport of the fold, and
     // fetching its 3D code before the visitor moves would slow the intro. The first
     // scroll still gives a full viewport of head start.
+    const cancelIdle = () =>
+      'requestIdleCallback' in window ? cancelIdleCallback(idleHandle) : clearTimeout(idleHandle);
     if (window.scrollY > 0) {
       preloadScene();
-      return;
+      return cancelIdle;
     }
     window.addEventListener('scroll', preloadScene, { once: true, passive: true });
-    return () => window.removeEventListener('scroll', preloadScene);
+    return () => {
+      window.removeEventListener('scroll', preloadScene);
+      cancelIdle();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nearViewport, isHydrated]);
 
@@ -259,7 +276,7 @@ export function ProjectSummary({
           {!modelLoaded && (
             <Loader center className={styles.loader} data-visible={visible} />
           )}
-          {isHydrated && visible && (
+          {isHydrated && (visible || sceneMounted) && (
             <Suspense>
               <Model
                 alt={model.alt}

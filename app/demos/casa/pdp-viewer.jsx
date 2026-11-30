@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { casaPages } from '~/media';
 import styles from './pdp-viewer.module.css';
+import { frameWidthWrong, frameZoomSupported } from '../frame-zoom';
 import { DeviceStatus } from '../device-status';
 
 const LAPTOP_WIDTH = 1440;
@@ -154,9 +155,9 @@ function firstScreenDrawn(doc) {
 // for the pixels it fills) and paints at the final size. A transform: scale() made the
 // compositor redraw the whole page at a fractional scale as it scrolled: about one frame
 // in four ran late at 1440 x 900, against about one in ten with zoom. A browser whose
-// zoom does not reach into the frame (the page's width comes out wrong) gets the transform.
-const zoomSupported = () =>
-  typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('zoom', '0.5');
+// zoom does not reach into the frame (the page's width comes out wrong) gets the transform,
+// as does WebKit, which lays the framed page out at the zoomed size (see frame-zoom.js).
+const zoomSupported = frameZoomSupported;
 
 // The real product page, running at its own width (1440 or 390 CSS px) and scaled to fit
 // the screen, so the theme's animations, galleries and scroll effects all work. A sharp
@@ -192,7 +193,7 @@ function LiveFrame({ side, handle, width, title, frameRef, onReady, start = true
         return;
       }
       if (!doc || doc.readyState === 'loading' || doc.URL === 'about:blank') return;
-      if (!parsedAt && useZoom && Math.abs((doc.defaultView?.innerWidth ?? width) - width) > 2) {
+      if (!parsedAt && useZoom && frameWidthWrong(doc, width)) {
         setUseZoom(false);
       }
       if (!parsedAt) {
