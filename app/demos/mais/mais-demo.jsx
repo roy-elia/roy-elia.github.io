@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '~/components/button';
 import { predictYear } from './mais-api';
+import { MaisViewer } from './mais-viewer';
 import styles from './mais-demo.module.css';
 
 const SAMPLE_TEXT =
@@ -8,7 +9,8 @@ const SAMPLE_TEXT =
 const SAVED_EXAMPLE = { text: SAMPLE_TEXT, year: 2010 };
 const WAIT_MS = 8000;
 
-export default function MaisDemo() {
+// The in-page form: the fallback when the live site won't load in the frame
+export function QuickTry() {
   const [text, setText] = useState(SAMPLE_TEXT);
   // idle | loading | done | fallback | too-long
   const [state, setState] = useState('idle');
@@ -112,4 +114,9 @@ export default function MaisDemo() {
       </div>
     </div>
   );
+}
+
+// The real site running in the laptop screen, with the form as a quick fallback
+export default function MaisDemo() {
+  return <MaisViewer QuickTry={QuickTry} />;
 }
