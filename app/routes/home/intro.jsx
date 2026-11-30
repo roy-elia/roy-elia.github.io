@@ -23,11 +23,11 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
   const introLabel = [disciplines.slice(0, -1).join(', '), disciplines.slice(-1)[0]].join(
     ', and '
   );
-  // Lines are staggered: each starts once the line above is halfway typed
+  // Lines are staggered: each starts once the line above is 40% typed
   const lines = [config.name, config.role, ...disciplines];
   const lineDelays = lines.reduce((delays, line, index) => {
-    if (index === 0) return [300];
-    const previous = delays[index - 1] + decodeDuration(lines[index - 1]) * 500;
+    if (index === 0) return [150];
+    const previous = delays[index - 1] + decodeDuration(lines[index - 1]) * 400;
     return [...delays, previous];
   }, []);
   const [nameDelay, roleDelay, ...disciplineDelays] = lineDelays;
