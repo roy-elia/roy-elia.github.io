@@ -119,7 +119,7 @@ const fontStyles = squish(`
     font-family: Montserrat;
     font-weight: 400;
     src: url(${MontserratBook}) format('woff2');
-    font-display: block;
+    font-display: swap;
     font-style: normal;
   }
 
@@ -127,7 +127,7 @@ const fontStyles = squish(`
     font-family: Montserrat;
     font-weight: 400;
     src: url(${MontserratBookItalic}) format('woff2');
-    font-display: block;
+    font-display: swap;
     font-style: italic;
   }
 
@@ -135,7 +135,7 @@ const fontStyles = squish(`
     font-family: Montserrat;
     font-weight: 500;
     src: url(${MontserratMedium}) format('woff2');
-    font-display: block;
+    font-display: swap;
     font-style: normal;
   }
 
@@ -143,7 +143,7 @@ const fontStyles = squish(`
     font-family: Montserrat;
     font-weight: 500;
     src: url(${MontserratMediumItalic}) format('woff2');
-    font-display: block;
+    font-display: swap;
     font-style: italic;
   }
 
@@ -151,7 +151,7 @@ const fontStyles = squish(`
     font-family: Montserrat;
     font-weight: 700;
     src: url(${MontserratBold}) format('woff2');
-    font-display: block;
+    font-display: swap;
     font-style: normal;
   }
 
@@ -159,7 +159,7 @@ const fontStyles = squish(`
     font-family: Montserrat;
     font-weight: 700;
     src: url(${MontserratBoldItalic}) format('woff2');
-    font-display: block;
+    font-display: swap;
     font-style: italic;
   }
 `);

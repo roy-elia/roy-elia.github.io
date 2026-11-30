@@ -1,213 +1,137 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+// The device frame is Casa's, so this laptop matches the other demos and the 3D laptop
+import frames from '../casa/pdp-viewer.module.css';
+import { FootagePlayer } from './footage-player';
+import { irisClip } from './footage';
+import { IrisDesktop } from './iris-desktop';
+import { KINDS } from './wheel-data';
 import styles from './iris-demo.module.css';
 
-const SAMPLE = 'beach.heic';
-const RADIUS = 104;
-const PAD = RADIUS + 52;
-
-const ACTIONS = [
-  { id: 'convert', label: 'Convert', hint: '.jpg', icon: '⇄' },
-  { id: 'compress', label: 'Compress', hint: 'smaller', icon: '⤓' },
-  { id: 'pdf', label: 'Make PDF', hint: '.pdf', icon: '❡' },
-  { id: 'trim', label: 'Trim', hint: 'crop', icon: '✂' },
-  { id: 'redact', label: 'Redact', hint: 'hide', icon: '▮' },
-  { id: 'share', label: 'Share', hint: 'link', icon: '↗' },
+// Real footage: Iris's own views, rendered by the app and captured from its window
+export const chapters = [
+  { start: 0, title: 'Drop a file', body: 'Drag a sample photo, beach.heic, across the desktop.' },
+  { start: 2.7, title: 'Pick a tool on the wheel', body: 'Hold the modifier: the wheel opens under the pointer.' },
+  { start: 5.6, title: 'Done', body: 'Iris converts the file and saves beach.jpg beside it.' },
 ];
 
-// Names are the only thing a file contributes here; contents are never read.
-export function shortName(name) {
-  return name.length > 40 ? `${name.slice(0, 37)}…` : name;
-}
+export const captions = [
+  { start: 0, end: 2.7, text: 'Pick up a file and drag it.' },
+  { start: 2.7, end: 3.4, text: 'Hold the modifier key: the Convert wheel opens under the pointer.' },
+  { start: 3.4, end: 5.6, text: 'Slide over a segment to light it: PNG, PDF, JPEG.' },
+  { start: 5.6, end: 7.1, text: 'Let go on JPEG: the conversion runs, with progress at the top of the screen.' },
+  { start: 7.1, end: 11, text: 'Saved: a real beach.jpg, written next to the original.' },
+];
 
-function splitName(name) {
-  const dot = name.lastIndexOf('.');
-  return dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
-}
-
-export function outputName(actionId, name) {
-  const [base, ext] = splitName(name);
-  switch (actionId) {
-    case 'convert':
-      return `${base}.jpg`;
-    case 'pdf':
-      return `${base}.pdf`;
-    case 'compress':
-      return `${base}-compressed${ext}`;
-    case 'trim':
-      return `${base}-trimmed${ext}`;
-    case 'redact':
-      return `${base}-redacted${ext}`;
-    default:
-      return `${name} (link ready)`;
-  }
-}
-
-function Clock() {
-  const [now, setNow] = useState(() => new Date());
+function useReducedMotion() {
+  const [reduced, setReduced] = useState(false);
   useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 30000);
-    return () => clearInterval(id);
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReduced(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
   }, []);
-  return (
-    <span suppressHydrationWarning>
-      {now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-    </span>
-  );
+  return reduced;
 }
 
-export default function IrisDemo() {
-  const desktop = useRef(null);
-  const timer = useRef(null);
-  const [wheel, setWheel] = useState(null); // {x, y, name}
-  const [job, setJob] = useState(null); // {name, out, done}
-  const [dragging, setDragging] = useState(false);
+/**
+ * Iris, rebuilt in HTML and SVG inside the laptop: drag a file and pick a format on the
+ * radial wheel. The geometry, formats and colours come from the app's source; "Watch the
+ * real app" plays a recording of the real thing.
+ */
+export default function IrisDemo({ project }) {
+  const reduced = useReducedMotion();
+  const [view, setView] = useState('try');
+  const [kind, setKind] = useState('convert');
+  const [round, setRound] = useState(0);
+  const [used, setUsed] = useState(false);
+  const onFirstUse = useCallback(() => setUsed(true), []);
+  const links = project?.links ?? [];
 
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  // Move focus into the wheel so Esc and arrow/Tab work from the keyboard.
-  const wheelOpen = Boolean(wheel) && !job;
-  useEffect(() => {
-    if (wheelOpen) desktop.current?.querySelector(`.${styles.slice}`)?.focus();
-  }, [wheelOpen]);
-
-  const open = (name, point) => {
-    clearTimeout(timer.current);
-    const rect = desktop.current.getBoundingClientRect();
-    const clamp = (v, max) => Math.min(Math.max(v, PAD), Math.max(PAD, max - PAD));
-    const x = point ? point.x - rect.left : rect.width / 2;
-    const y = point ? point.y - rect.top : rect.height / 2;
-    setJob(null);
-    setWheel({ name, x: clamp(x, rect.width), y: clamp(y, rect.height) });
-  };
-
-  const close = () => {
-    clearTimeout(timer.current);
-    setWheel(null);
-    setJob(null);
-  };
-
-  const run = action => {
-    const out = outputName(action.id, wheel.name);
-    setJob({ name: wheel.name, out, done: false, label: action.label });
-    timer.current = setTimeout(() => setJob(j => j && { ...j, done: true }), 1000);
-  };
-
-  const onDrop = event => {
-    event.preventDefault();
-    setDragging(false);
-    const file = event.dataTransfer?.files?.[0];
-    if (!file) return;
-    open(file.name, { x: event.clientX, y: event.clientY });
+  const reset = () => {
+    setRound(value => value + 1);
+    setKind('convert');
+    setUsed(false);
   };
 
   return (
-    <div
-      ref={desktop}
-      className={styles.desktop}
-      data-dragging={dragging || undefined}
-      onDragOver={event => {
-        event.preventDefault();
-        setDragging(true);
-      }}
-      onDragLeave={() => setDragging(false)}
-      onDrop={onDrop}
-      onKeyDown={event => {
-        if (event.key !== 'Escape' || !wheel) return;
-        // Handled here: the demo sheet skips an Esc that is already prevented,
-        // so closing the wheel leaves the sheet open.
-        event.preventDefault();
-        close();
-        desktop.current?.querySelector(`.${styles.file}`)?.focus();
-      }}
-    >
-      <div className={styles.menubar}>
-        <span className={styles.apple} aria-hidden>
-          ✦
-        </span>
-        <strong>Iris</strong>
-        <span>File</span>
-        <span>Edit</span>
-        <span>View</span>
-        <span>Window</span>
-        <span className={styles.clock}>
-          <Clock />
-        </span>
+    <div className={`${frames.viewer} ${styles.viewer}`}>
+      <div className={frames.controls}>
+        {view === 'try' && (
+          <div className={frames.modes} role="group" aria-label="Wheel">
+            {KINDS.map(item => (
+              <button
+                key={item.id}
+                type="button"
+                className={frames.mode}
+                aria-pressed={kind === item.id}
+                title={`Hold ${item.symbol} while dragging in the real app`}
+                onClick={() => setKind(item.id)}
+              >
+                {item.title} <span className={styles.key} aria-hidden>{item.symbol}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className={frames.modes} role="group" aria-label="View">
+          <button type="button" className={frames.mode} aria-pressed={view === 'try'} onClick={() => setView('try')}>
+            Try it
+          </button>
+          <button type="button" className={frames.mode} aria-pressed={view === 'real'} onClick={() => setView('real')}>
+            Watch the real app
+          </button>
+        </div>
       </div>
 
-      <button
-        type="button"
-        className={styles.file}
-        // A click or tap opens the wheel at the centre of the desktop.
-        onClick={() => open(SAMPLE, null)}
-        aria-label={SAMPLE}
-      >
-        <span className={styles.thumb} aria-hidden />
-        <span className={styles.fileName}>{SAMPLE}</span>
-      </button>
-
-      {!wheel ? (
-        <p className={styles.hint}>
-          Tap <b>beach.heic</b> or drop any file here
-        </p>
-      ) : null}
-
-      {wheel ? (
+      {view === 'real' ? (
+        <div className={styles.real}>
+          <FootagePlayer
+            title="Iris"
+            label="Real app footage: Iris's own windows, scripted with a sample file"
+            clip={irisClip}
+            chapters={chapters}
+            captions={captions}
+            links={links}
+          />
+        </div>
+      ) : (
         <>
-          <div className={styles.scrim} onClick={close} aria-hidden />
-          <div
-            className={styles.wheel}
-            style={{ left: wheel.x, top: wheel.y }}
-            role="group"
-            aria-label="Iris actions"
-          >
-            {job ? (
-              <div className={styles.job} role="status">
-                {job.done ? (
-                  <span className={styles.result}>✓ {shortName(job.out)}</span>
-                ) : (
-                  <>
-                    <span className={styles.working}>{job.label}…</span>
-                    <span className={styles.track}>
-                      <span className={styles.bar} />
-                    </span>
-                  </>
-                )}
-                <button type="button" className={styles.again} onClick={close}>
-                  {job.done ? 'Done' : 'Cancel'}
-                </button>
-              </div>
-            ) : (
-              <>
-                <div className={styles.center} title={wheel.name}>
-                  <span className={styles.centerName}>{shortName(wheel.name)}</span>
+          <div className={`${frames.stage} ${styles.stage}`}>
+            <figure className={frames.device} data-frame="laptop">
+              <div className={frames.bezel}>
+                <div className={`${frames.screen} ${styles.screen}`} data-frame-screen>
+                  <IrisDesktop
+                    key={round}
+                    wheelKind={kind}
+                    onWheelKind={setKind}
+                    reduced={reduced}
+                    onFirstUse={onFirstUse}
+                  />
+                  <p className={styles.hint} data-hidden={used || undefined} aria-hidden={used || undefined}>
+                    Drag a file onto the desktop, or tap one
+                  </p>
                 </div>
-                {ACTIONS.map((action, i) => {
-                  const angle = (i / ACTIONS.length) * Math.PI * 2 - Math.PI / 2;
-                  return (
-                    <button
-                      key={action.id}
-                      type="button"
-                      className={styles.slice}
-                      style={{
-                        '--x': `${Math.cos(angle) * RADIUS}px`,
-                        '--y': `${Math.sin(angle) * RADIUS}px`,
-                        '--i': i,
-                      }}
-                      onClick={() => run(action)}
-                    >
-                      <span className={styles.icon} aria-hidden>
-                        {action.icon}
-                      </span>
-                      <span className={styles.label}>{action.label}</span>
-                      <span className={styles.sub}>{action.hint}</span>
-                    </button>
-                  );
-                })}
-              </>
-            )}
+              </div>
+              <div className={`${frames.base} ${styles.base}`} aria-hidden />
+            </figure>
+          </div>
+          <div className={frames.caption}>
+            <h3 className={frames.name}>Drag a file, pick a format on the wheel</h3>
+            <button type="button" className={styles.reset} onClick={reset}>
+              Reset
+            </button>
+            {links.map(link => (
+              <a key={link.href} className={frames.link} href={link.href} target="_blank" rel="noreferrer">
+                {link.label} ↗
+              </a>
+            ))}
+            <p className={frames.note}>
+              A recreation in HTML and SVG, drawn from the app&apos;s own wheel geometry, formats and colours.
+              Nothing is uploaded or converted.
+            </p>
           </div>
         </>
-      ) : null}
+      )}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, devices } from '@playwright/test';
 import sharp from 'sharp';
 import { writeSmallCapture } from './casa-small-capture.mjs';
+import { TILE_KINDS, stitchTiles, writeTiles } from './casa-tiles.mjs';
 import { casaHandles } from '../app/media-pages.js';
 
 const rootUrl = new URL('..', import.meta.url);
@@ -21,7 +22,8 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const kinds = {
   desktop: {
     record: { viewport: { width: 1280, height: 800 }, recordVideo: { dir: srcDir, size: { width: 1280, height: 800 } } },
-    shot: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
+    // 2x: Snapshot mode shows the page ~1000 CSS px wide, ~2000 device px on a 2x screen
+    shot: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 },
     width: 1440,
   },
   mobile: {
@@ -32,7 +34,7 @@ const kinds = {
       // recordVideo captures CSS pixels, so record at the viewport size; the encoder upscales 2x.
       recordVideo: { dir: srcDir, size: { width: 390, height: 844 } },
     },
-    shot: { ...devices['iPhone 13'], viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 },
+    shot: { ...devices['iPhone 13'], viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 },
     width: 390,
   },
 };
@@ -222,15 +224,28 @@ try {
       await open(shotTab, page.url);
       await revealWholePage(shotTab);
       await dismiss(shotTab);
-      const png = await shotTab.screenshot({ fullPage: true, type: 'png' });
-      const full = sharp(png);
-      const { width, height } = await full.metadata();
-      if (width < cfg.width) throw new Error(`${page.handle} ${kind} capture is only ${width}px wide`);
-      // A stray overflowing element can widen the page; keep exactly the viewport width.
-      const jpg = await (width > cfg.width ? full.extract({ left: 0, top: 0, width: cfg.width, height }) : full)
+      // The page in screen-high bands at 2x (one full-page screenshot that tall is past
+      // what Chrome can draw in one pass): scripts/casa-tiles.mjs writes each in 1x and 2x
+      const { band } = TILE_KINDS[kind];
+      const pageHeight = await shotTab.evaluate(() => document.documentElement.scrollHeight);
+      const bands = [];
+      for (let y = 0; y < pageHeight; y += band) {
+        const height = Math.min(band, pageHeight - y);
+        if (height < 2) break;
+        bands.push(
+          await shotTab.screenshot({
+            type: 'png',
+            fullPage: true,
+            clip: { x: 0, y, width: cfg.width, height },
+          })
+        );
+      }
+      await writeTiles(page.handle, kind, bands);
+      // The single 1x file (and its 720 px copy) for scripts and older clients
+      const jpg = await (await stitchTiles(page.handle, kind, cfg.width))
         .jpeg({ quality: 72 })
         .toBuffer();
-      const meta = await sharp(jpg).metadata();
+      const meta = await sharp(jpg, { limitInputPixels: false }).metadata();
       const captureFile = `${outDir}${page.handle}-${kind}-capture.jpg`;
       writeFileSync(captureFile, jpg);
       if (kind === 'desktop') await writeSmallCapture(captureFile);

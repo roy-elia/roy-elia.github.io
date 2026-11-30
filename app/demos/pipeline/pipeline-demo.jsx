@@ -1,119 +1,47 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+// The device frames are Casa's, so the two laptop + phone demos match each other and the
+// 3D devices they grow out of
+import frames from '../casa/pdp-viewer.module.css';
+import { ChannelPage } from './channel-page';
+import { CHANNEL } from './channel-data';
+import { TelegramChat } from './telegram-chat';
 import styles from './pipeline-demo.module.css';
 
-const AGENTS = ['Scout', 'Strategy', 'Render', 'Optimize', 'Publish'];
-const STEP_MS = 600;
-
-export default function PipelineDemo() {
-  // idle | running | published | rejected
-  const [status, setStatus] = useState('idle');
-  const [step, setStep] = useState(0);
-  const resetButton = useRef();
-
-  useEffect(() => {
-    if (status !== 'running') return;
-    if (step >= AGENTS.length) {
-      setStatus('published');
-      return;
-    }
-    const timer = setTimeout(() => setStep(current => current + 1), STEP_MS);
-    return () => clearTimeout(timer);
-  }, [status, step]);
-
-  // Approve and Reject disable themselves once clicked, so move focus to Reset
-  // rather than let it drop to <body>.
-  const approve = () => {
-    setStep(0);
-    setStatus('running');
-    resetButton.current?.focus();
-  };
-  const reject = () => {
-    setStatus('rejected');
-    resetButton.current?.focus();
-  };
-  const reset = () => {
-    setStep(0);
-    setStatus('idle');
-  };
-
-  const decided = status !== 'idle';
+// The phone holds the pipeline's Telegram review; approving it publishes the Short, and
+// the laptop's channel page shows it arrive.
+// active: false while the demo is still opening (nothing plays or loads until it lands)
+export default function PipelineDemo({ active = true }) {
+  // { id, key }: the Short the phone just published; key restarts the laptop's pop-up
+  const [published, setPublished] = useState(null);
 
   return (
-    <div className={styles.app}>
-      <header className={styles.header}>
-        <span className={styles.avatar} aria-hidden>
-          ▶
-        </span>
-        <div>
-          <p className={styles.botName}>Shorts Pipeline Bot</p>
-          <p className={styles.botMeta}>bot</p>
-        </div>
-        <button ref={resetButton} className={styles.reset} type="button" onClick={reset}>
-          Reset
-        </button>
-      </header>
-
-      <div className={styles.thread}>
-        <div className={styles.bubble}>
-          <div className={styles.poster} role="img" aria-label="Short video poster">
-            <span className={styles.play}>▶</span>
-            <span className={styles.duration}>0:28</span>
-          </div>
-          <p className={styles.caption}>Impossible passing shot 🎾</p>
-          <div className={styles.buttons}>
-            <button
-              type="button"
-              className={styles.approve}
-              disabled={decided}
-              onClick={approve}
-            >
-              Approve
-            </button>
-            <button
-              type="button"
-              className={styles.reject}
-              disabled={decided}
-              onClick={reject}
-            >
-              Reject
-            </button>
-          </div>
-        </div>
-
-        <div className={styles.live} aria-live="polite">
-          {(status === 'running' || status === 'published') && (
-            <>
-              <div className={`${styles.bubble} ${styles.reply}`}>
-                <ol className={styles.chips}>
-                  {AGENTS.map((agent, index) => (
-                    <li
-                      key={agent}
-                      className={styles.chip}
-                      data-state={
-                        index < step ? 'done' : index === step ? 'active' : 'waiting'
-                      }
-                    >
-                      {index < step ? '✓ ' : ''}
-                      {agent}
-                    </li>
-                  ))}
-                </ol>
-              </div>
-              {status === 'published' && (
-                <div className={`${styles.bubble} ${styles.reply}`}>
-                  <p className={styles.line}>SHA-256 ✓ matches approved file</p>
-                  <p className={styles.published}>Published</p>
-                </div>
-              )}
-            </>
-          )}
-
-          {status === 'rejected' && (
-            <div className={`${styles.bubble} ${styles.reply} ${styles.blocked}`}>
-              <p className={styles.line}>Blocked: publishing is fail-closed</p>
+    <div className={frames.viewer}>
+      <div className={frames.stage}>
+        <figure className={frames.device} data-frame="laptop">
+          <div className={frames.bezel}>
+            <div className={`${frames.screen} ${styles.laptopScreen}`} data-frame-screen>
+              <ChannelPage active={active} published={published} />
             </div>
-          )}
-        </div>
+          </div>
+          <div className={frames.base} aria-hidden />
+        </figure>
+        <figure className={frames.device} data-frame="phone">
+          <div className={frames.bezel}>
+            <div className={`${frames.screen} ${styles.phoneScreen}`} data-frame-screen>
+              <TelegramChat
+                active={active}
+                onPublished={id => setPublished({ id, key: Date.now() })}
+                onReset={() => setPublished(null)}
+              />
+            </div>
+          </div>
+        </figure>
+      </div>
+      <div className={frames.caption}>
+        <h3 className={frames.name}>Approve in Telegram, publish to YouTube</h3>
+        <a className={frames.link} href={CHANNEL.url} target="_blank" rel="noreferrer">
+          Open {CHANNEL.handle} ↗
+        </a>
       </div>
     </div>
   );

@@ -82,3 +82,8 @@
   height: 100%;
   object-fit: contain;
 }
+
+/* A closing demo shows no focus ring: Esc on the close button would otherwise ring it */
+.takeover[data-phase='closing'] :focus-visible {
+  outline: none;
+}

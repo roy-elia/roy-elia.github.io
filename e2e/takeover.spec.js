@@ -1,17 +1,10 @@
-import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
-
-// The ids with Roy's real Mac recordings, as app/media.js builds `real` from them
-const realIds = JSON.parse(
-  readFileSync(new URL('../app/media-real.json', import.meta.url), 'utf8')
-);
 
 const projects = [
   { id: 'casa', title: 'Casa Di Lumo' },
   { id: 'pipeline', title: 'AlcarazAttack AI pipeline' },
   { id: 'iris', title: 'Iris' },
   { id: 'mais', title: 'When was this written?' },
-  { id: 'roy-flow', title: 'Dictate' },
   { id: 'clipper', title: 'Clipper' },
 ];
 
@@ -47,17 +40,18 @@ async function watchPage(page) {
 async function settle(page, id) {
   const button = device(page, id);
   // The first layout pass can remount the section (desktop vs. mobile order): retry
+  // A software-rendered GPU on a busy machine can take most of a minute to load the model
   await expect(async () => {
-    await button.scrollIntoViewIfNeeded({ timeout: 1000 });
-    await expect(button.locator('[data-loaded="true"]')).toBeVisible({ timeout: 2000 });
-  }).toPass();
+    await button.scrollIntoViewIfNeeded({ timeout: 5000 });
+    await expect(button.locator('[data-loaded="true"]')).toBeVisible({ timeout: 10_000 });
+  }).toPass({ timeout: 90_000 });
   await page.waitForTimeout(2500);
   return button;
 }
 
 test('clicking each device opens its demo', async ({ page }) => {
-  // Six full open/close cycles on a software-rendered GPU
-  test.setTimeout(90_000);
+  // Seven full open/close cycles on a software-rendered GPU
+  test.setTimeout(240_000);
   await page.goto('/');
   for (const { id, title } of projects) {
     const button = device(page, id);
@@ -83,7 +77,7 @@ test('a settled laptop on a desktop dives', async ({ page }) => {
   // A loaded machine may drop frames early and finish in 2D; either way the dive began
   const path = await dialog.getAttribute('data-path');
   const fallback = await page.evaluate(() => document.documentElement.dataset.diveFallback);
-  expect(path === 'dive' || fallback === 'expand').toBe(true);
+  expect(path === 'dive' || fallback === 'fade').toBe(true);
   expect(await page.evaluate(() => window.__fixedCanvas)).toBe(true);
   // Every page scroll is locked while the demo is open
   expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).toBe('hidden');
@@ -114,6 +108,53 @@ for (const how of ['Escape', 'close button', 'Back']) {
     await expect(button).toBeFocused();
   });
 }
+
+// The ring drawn around the device after a close: none unless the visitor tabs
+const ringOf = button =>
+  button.evaluate(node => {
+    const style = getComputedStyle(node);
+    return style.outlineStyle === 'none' ? 'none' : `${style.outlineWidth} ${style.outlineStyle}`;
+  });
+
+for (const how of ['close button', 'Escape']) {
+  test(`a demo opened with the mouse and closed with ${how} leaves no focus ring`, async ({
+    page,
+  }) => {
+    await page.goto('/');
+    const button = await settle(page, 'pipeline');
+    await button.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toHaveAttribute('data-phase', 'open');
+    if (how === 'Escape') await page.keyboard.press('Escape');
+    else await dialog.getByRole('button', { name: 'Close demo' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(button).toBeFocused();
+    // Sampled for a while: the ring must not come back on its own
+    for (let i = 0; i < 4; i++) {
+      expect(await ringOf(button)).toBe('none');
+      await page.waitForTimeout(250);
+    }
+    // A modifier key (a screenshot shortcut, say) is not keyboard navigation
+    await page.keyboard.press('Shift');
+    expect(await ringOf(button)).toBe('none');
+  });
+}
+
+test('a keyboard navigator gets the focus ring back after Esc', async ({ page }) => {
+  await page.goto('/');
+  const button = await settle(page, 'pipeline');
+  await button.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(button).toBeFocused();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(button).toBeFocused();
+  expect(await ringOf(button)).not.toBe('none');
+});
 
 test('reduced motion fades', async ({ page }) => {
   await watchPage(page);
@@ -193,17 +234,28 @@ test('the expand never squashes the demo: one scale on both axes', async ({ page
 });
 
 test('double click reverses cleanly', async ({ page }) => {
+  // Keep the dive on a loaded machine, slow it so the Esc lands mid-move even after a stall,
+  // and record each move, so the test checks how long the reverse is, not the clock
+  await page.addInitScript(() => {
+    window.__takeoverProbe = { noDrop: true, timeScale: 8, tweens: [] };
+  });
   await watchPage(page);
   const errors = [];
   page.on('pageerror', error => errors.push(error));
   await page.goto('/');
   const button = await settle(page, 'iris');
   await button.click();
+  // The dive is moving
+  await expect.poll(() => page.evaluate(() => window.__takeoverProbe.tweens.length)).toBe(1);
   await page.waitForTimeout(300);
   await page.keyboard.press('Escape');
-  const start = Date.now();
-  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 1200 });
-  expect(Date.now() - start).toBeLessThan(1200);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const [open, close] = await page.evaluate(() => window.__takeoverProbe.tweens);
+  // The close runs back from where the dive was, not a full-length move
+  expect(close.target).toBe(0);
+  expect(close.from).toBeGreaterThan(0);
+  expect(close.from).toBeLessThan(1);
+  expect(close.ms).toBeLessThan(open.ms);
   expect(await page.evaluate(() => window.__dialogsMounted)).toBe(1);
   // The camera is back: no canvas is left fixed over the page
   const fixed = await page.evaluate(() =>
@@ -217,15 +269,33 @@ test('double click reverses cleanly', async ({ page }) => {
 });
 
 test('a second click on the device mid-dive closes it', async ({ page }) => {
+  // Keep the dive even on a loaded machine (its slow-device fade covers the window with the
+  // demo, where a click rightly does not close it), and slow it so the click lands mid-move
+  await page.addInitScript(() => {
+    window.__takeoverProbe = { noDrop: true, timeScale: 8 };
+  });
   await watchPage(page);
   await page.goto('/');
   const button = await settle(page, 'iris');
   const box = await button.boundingBox();
   await button.click();
-  await page.waitForTimeout(300);
+  const dialog = page.getByRole('dialog');
+  // Mid-dive: the camera has started moving and the demo is not open yet
+  await expect(dialog).toHaveAttribute('data-path', 'dive');
+  await expect(dialog).toHaveAttribute('data-phase', 'opening');
+  // The dive has begun once the device's canvas fills the window
+  await expect
+    .poll(() => button.evaluate(node => node.querySelector('canvas')?.clientWidth >= innerWidth))
+    .toBe(true);
+  await expect(dialog).toHaveAttribute('data-phase', 'opening');
+  expect(await page.evaluate(() => document.documentElement.dataset.diveFallback)).toBeUndefined();
+  // Past the browser's double-click window, so this is a second click and not a double
+  // click (which deliberately leaves the demo opening); the slowed dive is still moving
+  await page.waitForTimeout(700);
+  await expect(dialog).toHaveAttribute('data-phase', 'opening');
   // Mid-dive the canvas fills the window inside the same button
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 1500 });
+  await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL('/');
   expect(await page.evaluate(() => window.__dialogsMounted)).toBe(1);
   // History has no stray entry: Back leaves the site's first page untouched
@@ -267,7 +337,7 @@ test('a close that starts as the opening ends still closes', async ({ page }) =>
 test('resize while open', async ({ page }) => {
   // Hold the close once it has measured, so the test can check where it lands
   await page.addInitScript(() => {
-    window.__takeoverProbe = { holdClose: true };
+    window.__takeoverProbe = { holdClose: true, noDrop: true };
     window.__diveProbe = true;
   });
   await page.goto('/');
@@ -419,8 +489,7 @@ test('no home scene draws while a demo is open, the intro sphere included', asyn
     });
   // The sphere animates at the top of the page
   const a = await draws();
-  await page.waitForTimeout(500);
-  expect((await draws()).sphere).toBeGreaterThan(a.sphere);
+  await expect.poll(async () => (await draws()).sphere).toBeGreaterThan(a.sphere);
 
   await page.locator('[data-device-button="casa"]').click();
   const dialog = page.getByRole('dialog');
@@ -434,25 +503,131 @@ test('no home scene draws while a demo is open, the intro sphere included', asyn
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   const after = await draws();
-  await page.waitForTimeout(500);
-  expect((await draws()).sphere).toBeGreaterThan(after.sphere);
+  await expect.poll(async () => (await draws()).sphere).toBeGreaterThan(after.sphere);
 });
 
-test('watch the real app', async ({ page }) => {
+test('the Iris recreation has one "watch the real app" toggle, its own', async ({ page }) => {
   await page.goto('/');
   await device(page, 'iris').scrollIntoViewIfNeeded();
   await device(page, 'iris').click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  const watch = dialog.getByRole('button', { name: 'Watch the real app' });
-  if (!realIds.includes('iris')) {
-    await expect(watch).toHaveCount(0);
-    return;
+  await expect(dialog.getByRole('button', { name: /^beach\.heic/ })).toBeVisible({ timeout: 10000 });
+  await expect(dialog.getByRole('button', { name: 'Watch the real app' })).toHaveCount(1);
+});
+
+async function openPipeline(page) {
+  await page.goto('/');
+  await device(page, 'pipeline').scrollIntoViewIfNeeded();
+  await device(page, 'pipeline').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  return {
+    dialog,
+    phone: dialog.locator('[data-frame="phone"]'),
+    laptop: dialog.locator('[data-frame="laptop"]'),
+  };
+}
+
+test('the pipeline demo: the bot’s review on the phone, the channel on the laptop', async ({
+  page,
+}) => {
+  await watchPage(page);
+  const { dialog, phone, laptop } = await openPipeline(page);
+  // The phone is a live chat now, not the old screen recording
+  await expect(phone.locator('video')).toHaveCount(0);
+  await expect(
+    phone.getByRole('log', { name: 'Telegram chat with the pipeline bot' })
+  ).toBeVisible();
+  await expect(phone.getByRole('button', { name: 'Approve & Publish to YouTube' })).toBeEnabled();
+  await expect(dialog.getByRole('button', { name: /Watch the real/ })).toHaveCount(0);
+  await expect(laptop.getByText('Most viewed on the channel')).toBeVisible();
+  // Only a thumbnail until play is pressed; then the most viewed Short loads
+  await expect(laptop.locator('iframe')).toHaveCount(0);
+  await laptop.getByRole('button', { name: /^Play "Top 10 Federer Shots/ }).click();
+  await expect(laptop.locator('iframe')).toHaveAttribute('src', /embed\/E2w-7TV9j4E/);
+  // The Latest tab lists the newest Shorts; a card plays its Short in the same player
+  await laptop.getByRole('button', { name: 'Latest' }).click();
+  await laptop.locator('li button').first().click();
+  await expect(laptop.locator('iframe')).not.toHaveAttribute('src', /E2w-7TV9j4E/);
+
+  // Reject asks why; each reason names the step the run goes back to, and nothing publishes
+  await phone.getByRole('button', { name: 'Reject', exact: true }).click();
+  const reasons = phone.getByRole('group', { name: 'Why reject?' });
+  await expect(reasons.getByRole('button')).toHaveCount(7);
+  await reasons.getByRole('button', { name: 'Too long' }).click();
+  const behind = phone.getByRole('region', { name: 'Behind the scenes' });
+  await expect(behind).toContainText('routes the run back to render');
+  await expect(behind).toContainText('Nothing was published');
+  await expect(phone.getByText('Rejected (Canceled)')).toBeVisible();
+  await expect(laptop.getByText('Just published from Telegram')).toHaveCount(0);
+});
+
+test('approving in the pipeline chat publishes the Short on the laptop', async ({ page }) => {
+  await watchPage(page);
+  const { phone, laptop } = await openPipeline(page);
+  await phone.getByRole('button', { name: 'Approve & Publish to YouTube' }).click();
+  await expect(phone.getByText('Approved (Publishing Live...)')).toBeVisible();
+  // The publish steps run in order, then the run completes
+  const steps = phone.getByRole('region', { name: 'Behind the scenes' }).locator('li');
+  await expect(steps).toHaveCount(5);
+  const replay = phone.getByRole('button', { name: /Replay the review/ });
+  await expect(replay).toBeVisible({ timeout: 15_000 });
+  for (const item of await steps.all()) {
+    await expect(item).toHaveAttribute('data-state', 'done');
   }
-  await watch.click();
-  await expect(dialog.locator('video[controls]')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Back to the demo' }).click();
-  await expect(dialog.locator('video[controls]')).toHaveCount(0);
+  await expect(phone.getByText('Update: Published successfully.')).toBeVisible();
+  // The laptop shows the approved Short, and Popular marks its card
+  await expect(laptop.getByText('Just published from Telegram')).toBeVisible();
+  await expect(
+    laptop.getByRole('button', { name: /^Play "Alcaraz slices forehand crosscourt/ })
+  ).toBeVisible();
+  await laptop.getByRole('button', { name: 'Find in Popular' }).click();
+  await expect(laptop.locator('li button[data-new="true"]')).toBeVisible();
+  // Replay resets both devices
+  await replay.click();
+  await expect(phone.getByRole('button', { name: 'Approve & Publish to YouTube' })).toBeVisible();
+  await expect(laptop.getByText('Just published from Telegram')).toHaveCount(0);
+});
+
+test('a laptop + phone dive lands its screens on the demo frames', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__takeoverProbe = { hold: true };
+    window.__diveProbe = true;
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const button = await settle(page, 'casa');
+  await button.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-path', 'dive');
+  await page.waitForFunction(() => document.querySelector('[role=dialog]')?.__takeover);
+  const rects = await page.evaluate(() => {
+    const dialogNode = document.querySelector('[role=dialog]');
+    dialogNode.__takeover.seek(1);
+    const handle = document.querySelector('[data-device-button="casa"] [data-loaded="true"]')
+      ?.__diveHandle;
+    const edges = r => ({ left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height });
+    const frame = dialogNode.querySelector('[data-frame="laptop"] [data-frame-screen]');
+    // The screen under the menu-bar strip (a top border), as the 3D screen is
+    const box = frame.getBoundingClientRect();
+    const content = {
+      x: box.x + frame.clientLeft,
+      y: box.y + frame.clientTop,
+      width: frame.clientWidth,
+      height: frame.clientHeight,
+    };
+    return {
+      frame: edges(content),
+      screen: handle ? edges(handle.getScreenRect(0)) : null,
+    };
+  });
+  expect(rects.screen).not.toBeNull();
+  // The camera ends with the 3D laptop's screen on the demo's laptop screen
+  for (const side of ['left', 'top', 'right', 'bottom']) {
+    expect(Math.abs(rects.screen[side] - rects.frame[side])).toBeLessThan(4);
+  }
+  await dialog.evaluate(node => node.__takeover.finish());
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
 });
 
 test('a double click on a device opens its demo and it stays open', async ({ page }) => {
@@ -541,7 +716,12 @@ for (const [from, to] of [
   test(`resizing the width from ${from} to ${to} while open closes cleanly`, async ({ page }) => {
     await watchPage(page);
     const errors = [];
-    page.on('pageerror', error => errors.push(error));
+    // The live Casa pages run the store's own theme, which throws on some resizes
+    // (predictive-search.js): only the portfolio's errors count here
+    const fromStore = error => /https:\/\/([a-z0-9-]+\.)*(casadilumo\.com|shopify\.com)\//.test(error.stack ?? '');
+    page.on('pageerror', error => {
+      if (!fromStore(error)) errors.push(error);
+    });
     await page.setViewportSize({ width: from, height: 800 });
     await page.goto('/');
     const button = await settle(page, 'casa');
@@ -566,3 +746,31 @@ for (const [from, to] of [
     expect(errors).toEqual([]);
   });
 }
+
+test('an Esc pressed after the click but before the demo renders cancels the open', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const trigger = page.getByRole('button', { name: 'Try it live' }).nth(2);
+  await trigger.scrollIntoViewIfNeeded();
+  // Same task as the click: React has not rendered the demo (or its focus trap) yet,
+  // as on a slow phone where the Esc lands before the dialog exists
+  await trigger.evaluate(node => {
+    node.click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 10000 });
+  await expect(page).toHaveURL('/');
+});
+
+test('an Esc before the click does not cancel the demo it opens', async ({ page }) => {
+  await page.goto('/');
+  const trigger = page.getByRole('button', { name: 'Try it live' }).nth(2);
+  await trigger.scrollIntoViewIfNeeded();
+  await page.keyboard.press('Escape');
+  await trigger.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  await page.waitForTimeout(500);
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+});

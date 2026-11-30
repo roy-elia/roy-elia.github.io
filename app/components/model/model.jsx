@@ -17,6 +17,7 @@ import {
   Group,
   MathUtils,
   Mesh,
+  LinearMipmapLinearFilter,
   MeshBasicMaterial,
   MeshDepthMaterial,
   OrthographicCamera,
@@ -83,6 +84,104 @@ const getPixelRatio = max =>
 const shadowSettleDelay = 150;
 // A screen texture sampled without mipmaps gains little past this
 const maxScreenAnisotropy = 4;
+// An ancestor with its own z-index is a stacking context that traps the fixed canvas
+// at that ancestor's level, so the section's text drew over the diving device. Lift each
+// such ancestor for the dive; endDive puts their inline z-index back.
+function liftStackingAncestors(element) {
+  const lifted = [];
+  for (let node = element.parentElement; node && node !== document.body; node = node.parentElement) {
+    if (getComputedStyle(node).zIndex === 'auto') continue;
+    lifted.push([node, node.style.zIndex]);
+    node.style.zIndex = diveZIndex;
+  }
+  return lifted;
+}
+
+// Moves a fitted pose so the screens' projected union lands on `landing`: a few rounds
+// of shifting the aim by the centre's error and scaling the distance by the size's error
+function refineLanding(fit, faces, sourceCamera, landing) {
+  const cam = sourceCamera.clone();
+  cam.clearViewOffset();
+  cam.aspect = landing.width / landing.height;
+  cam.updateProjectionMatrix();
+  const corners = faces.flatMap(face => face.corners);
+  const forward = new Vector3();
+  const right = new Vector3();
+  const halfTan = Math.tan(MathUtils.degToRad(cam.fov) / 2);
+  for (let round = 0; round < 4; round++) {
+    cam.position.copy(fit.position);
+    cam.up.copy(fit.up);
+    cam.lookAt(fit.target);
+    const rect = projectRect(corners, cam, landing);
+    const scale = Math.max(rect.width / landing.width, rect.height / landing.height);
+    const distance = fit.position.distanceTo(fit.target);
+    const worldPerPx = (2 * distance * halfTan) / landing.height;
+    const dx = rect.x + rect.width / 2 - (landing.x + landing.width / 2);
+    const dy = rect.y + rect.height / 2 - (landing.y + landing.height / 2);
+    forward.subVectors(fit.target, fit.position).normalize();
+    right.crossVectors(forward, fit.up).normalize();
+    const shift = right
+      .multiplyScalar(dx * worldPerPx)
+      .addScaledVector(fit.up, -dy * worldPerPx);
+    fit.target.add(shift);
+    fit.position.add(shift);
+    if (Number.isFinite(scale) && scale > 0) {
+      fit.position.sub(fit.target).multiplyScalar(scale).add(fit.target);
+    }
+  }
+  fit.distance = fit.position.distanceTo(fit.target);
+}
+
+// The device's own root (its glTF scene) under the model group
+function deviceRoot(node, group) {
+  let root = node;
+  while (root?.parent && root.parent !== group) root = root.parent;
+  return root?.parent === group ? root : null;
+}
+
+// Where another device (the phone) must stand, and at what scale, for its screen to land
+// on `rect` seen from the fitted camera: moved along the camera's view at its own depth
+// and scaled, keeping its orientation. A few rounds absorb the perspective.
+function placeFollower({ root, node, fit, sourceCamera, landing, rect, viewer }) {
+  const cam = sourceCamera.clone();
+  cam.clearViewOffset();
+  cam.aspect = landing.width / landing.height;
+  cam.updateProjectionMatrix();
+  cam.position.copy(fit.position);
+  cam.up.copy(fit.up);
+  cam.lookAt(fit.target);
+  cam.updateMatrixWorld();
+
+  const start = { position: root.position.clone(), scale: root.scale.clone() };
+  const forward = new Vector3().subVectors(fit.target, fit.position).normalize();
+  const right = new Vector3().crossVectors(forward, fit.up).normalize();
+  const halfTan = Math.tan(MathUtils.degToRad(cam.fov) / 2);
+  const center = new Vector3();
+  for (let round = 0; round < 5; round++) {
+    root.updateMatrixWorld(true);
+    if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
+    const face = screenCornersFromBox(node.geometry.boundingBox, node.matrixWorld, viewer);
+    const now = projectRect(face.corners, cam, landing);
+    const scale = Math.max(rect.height / now.height, rect.width / now.width);
+    const depth = center.subVectors(face.center, fit.position).dot(forward);
+    const worldPerPx = (2 * depth * halfTan) / landing.height;
+    const dx = rect.x + rect.width / 2 - (now.x + now.width / 2);
+    const dy = rect.y + rect.height / 2 - (now.y + now.height / 2);
+    // Scale about the screen's centre, then move that centre by the error
+    const offset = new Vector3().subVectors(root.position, face.center);
+    if (Number.isFinite(scale) && scale > 0) {
+      root.scale.multiplyScalar(scale);
+      root.position.copy(face.center).addScaledVector(offset, scale);
+    }
+    root.position.addScaledVector(right, dx * worldPerPx).addScaledVector(fit.up, -dy * worldPerPx);
+  }
+  const end = { position: root.position.clone(), scale: root.scale.clone() };
+  root.position.copy(start.position);
+  root.scale.copy(start.scale);
+  root.updateMatrixWorld(true);
+  return { root, start, end };
+}
+
 // Inline styles a dive sets on the container, restored as they were by endDive
 const divedStyleKeys = ['position', 'inset', 'left', 'top', 'width', 'height', 'zIndex'];
 
@@ -443,25 +542,61 @@ export const Model = forwardRef(function Model(
       const { x, y } = group.rotation;
       group.rotation.set(0, 0, 0);
       scene.current.updateMatrixWorld(true);
+      // A landing rect is the first (main) screen's frame: fit that screen alone
       const faces =
-        diveTarget === 'all'
+        diveTarget === 'all' && !state.landing
           ? screenNodes.current.map((_, i) => getScreenFace(i)).filter(Boolean)
-          : [getScreenFace(index)].filter(Boolean);
+          : [getScreenFace(state.landing ? 0 : index)].filter(Boolean);
       group.rotation.x = x;
       group.rotation.y = y;
       scene.current.updateMatrixWorld(true);
       if (!faces.length) return null;
 
       const face = faces.length > 1 ? unionScreens(faces) : faces[0];
-      const { viewport, rest } = state;
+      const { viewport, rest, landing } = state;
+      // With a landing rect (the demo's own device frames) the screens end exactly on
+      // it, framed by the view that lands on that rect; otherwise they cover the window
       const fit = fitCameraToScreen({
         corners: face.corners,
-        center: face.center,
+        center: landing ? null : face.center,
         normal: face.normal,
         up: face.up,
         fov: camera.current.fov,
-        aspect: viewport.width / viewport.height,
+        aspect: landing ? landing.width / landing.height : viewport.width / viewport.height,
+        fill: landing ? 1 : undefined,
+        contain: !!landing,
       });
+
+      // The fit frames the screens' shared plane; a screen in front of it (the phone)
+      // projects larger. Correct against the screens as the camera actually draws them.
+      if (landing) refineLanding(fit, faces, camera.current, landing);
+
+      // Other devices with a frame of their own move onto it as the camera lands
+      const followers = [];
+      if (landing) {
+        group.rotation.set(0, 0, 0);
+        scene.current.updateMatrixWorld(true);
+        state.followerRects.forEach((rect, i) => {
+          const index = i + 1;
+          const node = screenNodes.current[index];
+          const root = node && deviceRoot(node, group);
+          if (!root || !rect) return;
+          followers.push(
+            placeFollower({
+              root,
+              node,
+              fit,
+              sourceCamera: camera.current,
+              landing,
+              rect,
+              viewer: rest.position,
+            })
+          );
+        });
+        group.rotation.x = x;
+        group.rotation.y = y;
+        scene.current.updateMatrixWorld(true);
+      }
 
       // At rest the camera looks straight ahead: aim it at the point level with the target
       const forward = new Vector3(0, 0, -1).applyQuaternion(rest.quaternion);
@@ -471,7 +606,7 @@ export const Model = forwardRef(function Model(
         target: rest.position.clone().addScaledVector(forward, ahead),
         up: new Vector3(0, 1, 0).applyQuaternion(rest.quaternion),
       };
-      const poses = { rest: restPose, fit };
+      const poses = { rest: restPose, fit, followers };
       state.poses.set(key, poses);
       return poses;
     },
@@ -489,12 +624,17 @@ export const Model = forwardRef(function Model(
       cam.position.copy(pose.position);
       cam.up.copy(pose.up);
       cam.lookAt(pose.target);
+      poses.followers?.forEach(({ root, start, end }) => {
+        root.position.lerpVectors(start.position, end.position, state.t);
+        root.scale.lerpVectors(start.scale, end.scale, state.t);
+      });
+      state.moved = poses.followers;
     }
 
     // The rect the camera's full view lands on grows from the model's old box to the
     // window; the canvas shows the window's part of it. setViewOffset sets the aspect.
     const { viewport } = state;
-    const frame = lerpViewOffset(state.startRect, viewport, state.t, state.frame);
+    const frame = lerpViewOffset(state.startRect, state.landing ?? viewport, state.t, state.frame);
     cam.setViewOffset(
       frame.width,
       frame.height,
@@ -547,6 +687,15 @@ export const Model = forwardRef(function Model(
       !state.viewport ||
       state.viewport.width !== viewport.width ||
       state.viewport.height !== viewport.height;
+    // A resize moves the demo's frames too: the landing rect no longer holds
+    if (resized && state.viewport) {
+      state.landing = null;
+      state.moved?.forEach(({ root, start }) => {
+        root.position.copy(start.position);
+        root.scale.copy(start.scale);
+      });
+      state.moved = null;
+    }
     state.viewport = viewport;
     if (resized) state.poses.clear();
 
@@ -570,7 +719,10 @@ export const Model = forwardRef(function Model(
     [getScreenFace]
   );
 
-  const beginDive = useCallback(() => {
+  // landing: where the first screen should end, in window px (its frame in the demo);
+  // without one the screens grow to cover the window
+  // followers: for the devices after the first, the rects their screens should end on
+  const beginDive = useCallback(({ landing = null, followers = [] } = {}) => {
     if (dive.current || !renderer.current) return;
     const element = container.current;
     const box = element.getBoundingClientRect();
@@ -580,6 +732,7 @@ export const Model = forwardRef(function Model(
     dive.current = {
       startRect: { x: box.x, y: box.y, width: box.width, height: box.height },
       savedStyle: Object.fromEntries(divedStyleKeys.map(key => [key, element.style[key]])),
+      lifted: liftStackingAncestors(element),
       rotation: { x: rotation.x, y: rotation.y },
       rotating: Math.abs(rotation.x) + Math.abs(rotation.y) > 1e-5,
       rest: {
@@ -592,6 +745,9 @@ export const Model = forwardRef(function Model(
       pose: { position: new Vector3(), target: new Vector3(), up: new Vector3() },
       frame: { x: 0, y: 0, width: 0, height: 0 },
       viewport: null,
+      landing: landing && landing.width > 0 && landing.height > 0 ? landing : null,
+      followerRects: followers,
+      moved: null,
       t: 0,
       index: 0,
     };
@@ -628,8 +784,15 @@ export const Model = forwardRef(function Model(
     rotationX.jump(state.rotation.x * (1 - state.t));
     rotationY.jump(state.rotation.y * (1 - state.t));
 
+    // Devices moved onto their frames go back where they stood
+    state.moved?.forEach(({ root, start }) => {
+      root.position.copy(start.position);
+      root.scale.copy(start.scale);
+    });
+
     const element = container.current;
     Object.assign(element.style, state.savedStyle);
+    state.lifted.forEach(([node, zIndex]) => (node.style.zIndex = zIndex));
 
     const cam = camera.current;
     cam.clearViewOffset();
@@ -799,7 +962,10 @@ const Device = ({
         maxScreenAnisotropy,
         renderer.current.capabilities.getMaxAnisotropy()
       );
-      texture.generateMipmaps = false;
+      // Mipmapped, so a still drawn smaller than its pixels stays crisp instead of
+      // shimmering (and the anisotropy above has levels to work with)
+      texture.generateMipmaps = true;
+      texture.minFilter = LinearMipmapLinearFilter;
 
       // Decode the texture to prevent jank on first render
       await renderer.current.initTexture(texture);
@@ -807,6 +973,8 @@ const Device = ({
       node.material.color = new Color(0xffffff);
       node.material.transparent = true;
       node.material.map = texture;
+      // A material already drawn without a map needs a new shader to sample one
+      node.material.needsUpdate = true;
     };
 
     // Generate promises to await when ready
@@ -823,11 +991,19 @@ const Device = ({
       modelGroup.current.add(gltf.scene);
 
       gltf.scene.traverse(async node => {
-        if (node.material) {
+        // Models built by scripts/build-device-models.mjs carry their own finishes
+        if (node.material && !node.material.userData?.authored) {
           node.material.color = new Color(0x1f2025);
         }
 
         if (node.name === MeshType.Screen) {
+          // A screen emits its own light: unlit, so the scene's lights neither dim its
+          // colours (they rendered at ~80%) nor lift its blacks with a rough-plastic sheen
+          node.material = new MeshBasicMaterial({
+            color: 0x1f2025,
+            side: node.material.side,
+            toneMapped: false,
+          });
           screenNode.current = node;
           screenNodes.current[index] = node;
 
@@ -997,6 +1173,11 @@ const Device = ({
           material.color = new Color(0xffffff);
           material.needsUpdate = true;
         }
+        // Same sampling as the stills: mipmapped (screen-video.js) plus anisotropy for the tilt
+        screen.texture.anisotropy = Math.min(
+          maxScreenAnisotropy,
+          renderer.current.capabilities.getMaxAnisotropy()
+        );
         material.map = screen.texture;
         videoShown.current = true;
         video.dataset.shown = 'true';
@@ -1025,6 +1206,9 @@ const Device = ({
     // Some browsers keep a preload="none" element idle until load() is called
     if (video.paused && video.readyState === 0) video.load();
   }, [screenVideo, isNearViewport]);
+
+  // Set when the screen scrolls out of view; the next play rewinds the clip
+  const leftViewport = useRef(false);
 
   // Play only while on screen, the tab is visible, the scene may render and a slot is free
   useEffect(() => {
@@ -1073,6 +1257,12 @@ const Device = ({
     const start = async () => {
       if (playing || !shouldPlay() || !acquireSlot(slotId)) return;
       playing = true;
+      // Scrolled back into view: start the flow from its beginning, so the viewer sees
+      // the whole recording rather than whatever second it was paused at
+      if (leftViewport.current) {
+        leftViewport.current = false;
+        if (video.currentTime > 0) video.currentTime = 0;
+      }
       const current = ++generation;
       const ok = await screenVideo.play();
 
@@ -1101,6 +1291,7 @@ const Device = ({
       else stop();
     };
 
+    if (!isInViewport) leftViewport.current = true;
     update();
     document.addEventListener('visibilitychange', update);
     const unsubscribeGate = subscribeRenderGate(update);

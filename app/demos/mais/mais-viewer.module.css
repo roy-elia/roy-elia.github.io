@@ -1,0 +1,331 @@
+/* The live MAIS site in a laptop frame, with the in-page form as a second mode.
+   The frame and the mode toggle match the Casa viewer (casa/pdp-viewer.module.css). */
+
+.viewer {
+  container-type: inline-size;
+  flex: 1;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: var(--spaceL);
+  padding: var(--spaceL) var(--spaceL) var(--spaceXL);
+  color: var(--textBody);
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    color-mix(in lab, var(--primary) 9%, transparent),
+    transparent 65%
+  );
+}
+
+.modes {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: color-mix(in lab, var(--text) 7%, transparent);
+}
+
+.mode {
+  padding: 5px 14px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font: inherit;
+  font-size: var(--fontSizeBodyXS);
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--textBody);
+  background: transparent;
+  cursor: pointer;
+  transition: color var(--durationS) ease, background var(--durationS) ease;
+
+  &:hover {
+    color: var(--textTitle);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  &[aria-pressed='true'] {
+    color: var(--textTitle);
+    background: var(--background);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  }
+}
+
+/* Laptop, drawn to match the home page's 3D model (scripts/build-device-models.mjs): a 16"
+   laptop with thin even bezels, a 16:10 screen, and the menu-bar strip with the camera
+   notch above it. --h is the screen height; every length is a share of it. */
+.device {
+  --h: min(56vh, calc((100cqi - 2 * var(--spaceL)) / 1.75), 620px);
+  --strip-h: calc(var(--h) * 0.0343);
+  --glass: #050506;
+  --strip: #111114;
+  --ink: #020203;
+  --body: #2a2b30;
+  --edge: #3a3b41;
+  --bodyDark: #1b1c20;
+
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.bezel {
+  position: relative;
+  padding: calc(var(--h) * 0.016) calc(var(--h) * 0.016) calc(var(--h) * 0.05);
+  border-radius: calc(var(--h) * 0.051) calc(var(--h) * 0.051) calc(var(--h) * 0.02)
+    calc(var(--h) * 0.02);
+  background: var(--glass);
+  box-shadow: 0 0 0 max(calc(var(--h) * 0.0074), 2px) var(--body),
+    0 0 0 max(calc(var(--h) * 0.0084), 2.5px) rgb(255 255 255 / 0.07),
+    inset 0 0 0 1px rgb(255 255 255 / 0.05), 0 30px 60px -20px rgb(0 0 0 / 0.55);
+
+  /* Notch */
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    z-index: 2;
+    left: 50%;
+    pointer-events: none;
+  }
+
+  &::before {
+    top: calc(var(--h) * 0.016);
+    width: calc(var(--h) * 0.24);
+    height: calc(var(--strip-h) + 1px);
+    border-radius: 0 0 calc(var(--h) * 0.012) calc(var(--h) * 0.012);
+    background: var(--ink);
+    transform: translateX(-50%);
+  }
+
+  /* Camera */
+  &::after {
+    z-index: 3;
+    top: calc(var(--h) * 0.016 + var(--strip-h) / 2);
+    width: max(calc(var(--h) * 0.011), 3px);
+    height: max(calc(var(--h) * 0.011), 3px);
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #2b3140, #0b0d14 70%);
+    transform: translate(-50%, -50%);
+  }
+}
+
+.screen {
+  position: relative;
+  width: calc(var(--h) * 1.6);
+  height: calc(var(--h) + var(--strip-h));
+  overflow: hidden;
+  border-top: var(--strip-h) solid var(--strip);
+  border-radius: calc(var(--h) * 0.035) calc(var(--h) * 0.035) 0 0;
+  background: #f6f4f4;
+}
+
+/* The base, seen edge on: a thin slab a little wider than the lid, with the thumb scoop */
+.base {
+  position: relative;
+  width: calc(var(--h) * 1.72);
+  height: calc(var(--h) * 0.03);
+  min-height: 7px;
+  border-radius: 0 0 calc(var(--h) * 0.05) calc(var(--h) * 0.05) / 0 0 100% 100%;
+  background: linear-gradient(to bottom, var(--edge), var(--body) 30%, var(--bodyDark));
+  box-shadow: 0 14px 28px -10px rgb(0 0 0 / 0.5);
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 15%;
+    height: 38%;
+    border-radius: 0 0 8px 8px;
+    background: var(--bodyDark);
+    transform: translateX(-50%);
+  }
+}
+
+.live {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.poster {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: var(--fontSizeBodyS);
+  color: #6b6760;
+  transition: opacity 400ms ease;
+}
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgb(0 0 0 / 0.15);
+  border-top-color: #d4001f;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+.frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  border: 0;
+  transform-origin: 0 0;
+  background: #f6f4f4;
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+
+.live[data-status='ready'] {
+  .frame {
+    opacity: 1;
+  }
+
+  .poster {
+    opacity: 0;
+  }
+}
+
+.quick {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+/* Under the frame */
+.caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spaceS);
+  width: 100%;
+  max-width: 680px;
+  text-align: center;
+}
+
+.link {
+  font-size: var(--fontSizeBodyS);
+  color: var(--primary);
+  text-decoration: none;
+  text-underline-offset: 3px;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--fontSizeBodyS);
+  color: var(--textLight);
+}
+
+.trouble {
+  margin: 0;
+  font-size: var(--fontSizeBodyS);
+  color: var(--textTitle);
+}
+
+.inline {
+  padding: 0;
+  border: 0;
+  font: inherit;
+  color: var(--primary);
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+.sample {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceS);
+  max-width: 100%;
+  padding: 7px 8px 7px 14px;
+  border: 1px solid color-mix(in lab, var(--text) 16%, transparent);
+  border-radius: 999px;
+  font: inherit;
+  font-size: var(--fontSizeBodyXS);
+  color: var(--textBody);
+  background: color-mix(in lab, var(--text) 4%, transparent);
+  cursor: pointer;
+
+  &:hover {
+    border-color: color-mix(in lab, var(--text) 32%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+.sampleLabel {
+  flex-shrink: 0;
+  color: var(--textLight);
+}
+
+.sampleText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-style: italic;
+  user-select: all;
+}
+
+.sampleAction {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: var(--background);
+  background: var(--primary);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
+
+/* Narrow screens: a taller screen so the site's phone layout has room */
+@media (max-width: 767px) {
+  .viewer {
+    padding: var(--spaceM) var(--spaceM) var(--spaceXL);
+    gap: var(--spaceM);
+  }
+
+  .device {
+    --w: calc(100cqi - 2 * var(--spaceM));
+    --h: calc(var(--w) / 1.85);
+  }
+
+  .screen {
+    width: calc(var(--w) / 1.85 * 1.6);
+    height: min(60vh, 520px);
+  }
+}

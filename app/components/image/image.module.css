@@ -11,30 +11,14 @@
         0 30px 60px -30px color-mix(in lab, var(--black) 30%, transparent);
     }
 
+    /* A reveal is a quick fade (the elementWrapper below). It used to wipe a solid
+       accent block across the image first: a bright green slab that flashed in the
+       next section's column while scrolling, then a blurry placeholder for a second */
     &[data-reveal='true'] {
-      --revealDuration: 1.8s;
-
-      transition: box-shadow var(--durationL) ease calc(var(--revealDuration) / 2);
+      transition: box-shadow var(--durationL) ease var(--delay);
 
       &:not([data-visible='true']) {
         box-shadow: none;
-      }
-
-      &::before {
-        content: '';
-        background-color: var(--accent);
-        position: absolute;
-        inset: 0;
-        transform: scale3d(0, 1, 1);
-        transform-origin: left;
-        will-change: transform;
-        z-index: var(--zIndex2);
-      }
-
-      @media (--mediaUseMotion) {
-        &[data-visible='true']::before:global {
-          animation: reveal var(--revealDuration) var(--bezierFastoutSlowin) var(--delay);
-        }
       }
     }
   }
@@ -56,10 +40,10 @@
 
     &[data-reveal='true'] {
       opacity: 0;
-      transition: opacity var(--durationM) ease var(--delay);
+      transition: opacity var(--durationL) var(--bezierFastoutSlowin) var(--delay);
 
       @media (--mediaReduceMotion) {
-        transition-delay: calc(var(--delay) - 1s);
+        transition-delay: 0s;
       }
     }
 

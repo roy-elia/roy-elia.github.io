@@ -59,7 +59,7 @@ function scramble(content, output, schedule, progress, refresh) {
   });
 }
 
-function shuffle(content, output, position) {
+export function shuffle(content, output, position) {
   return content.map((value, index) => {
     if (index < position) {
       return { type: CharType.Value, value };
@@ -72,7 +72,11 @@ function shuffle(content, output, position) {
       return { type: CharType.Glyph, value: glyphs[rand], drop };
     }
 
-    return { type: CharType.Glyph, value: output[index].value };
+    // The output can be shorter than the text: a late first frame lands past the middle
+    // of a character before any glyph was drawn. A throw here would stop framer-motion's
+    // frame loop, and with it every animation on the page.
+    const previous = output[index];
+    return { type: CharType.Glyph, value: previous ? previous.value : randomGlyph() };
   });
 }
 

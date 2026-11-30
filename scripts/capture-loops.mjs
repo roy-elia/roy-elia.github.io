@@ -12,29 +12,10 @@ const origin = `http://localhost:${port}`;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const laptop = { viewport: { width: 1280, height: 800 }, size: { width: 1280, height: 800 } };
-const phone = {
-  viewport: { width: 390, height: 844 },
-  size: { width: 390, height: 844 }, // recordVideo captures CSS pixels; the encoder upscales 2x
-  deviceScaleFactor: 2,
-  isMobile: true,
-  hasTouch: true,
-};
 
 // Each script runs ~12 s after the page settles; the encoder keeps 10 s of it.
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
 const scripts = {
-  pipeline: [
-    phone,
-    async page => {
-      await pause(1500);
-      await page.getByRole('button', { name: 'Approve' }).click();
-      await pause(5000);
-      await page.getByRole('button', { name: 'Reset' }).click();
-      await pause(1200);
-      await page.getByRole('button', { name: 'Reject' }).click();
-      await pause(4300);
-    },
-  ],
   mais: [
     laptop,
     async page => {
@@ -54,14 +35,6 @@ const scripts = {
       await pause(2500);
       await page.getByRole('button', { name: /Convert/ }).click();
       await pause(8500);
-    },
-  ],
-  'roy-flow': [
-    laptop,
-    async page => {
-      await pause(1500);
-      await page.getByRole('button', { name: /flow bar/i }).click();
-      await pause(11000);
     },
   ],
   clipper: [

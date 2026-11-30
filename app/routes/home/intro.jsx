@@ -18,8 +18,13 @@ const DisplacementSphere = lazy(() =>
   loadSphere().then(module => ({ default: module.DisplacementSphere }))
 );
 
-// The heading finishes decoding at about 1.8s; the sphere fades in alongside it
-const SPHERE_DELAY = 1600;
+// The heading finishes decoding at about 1.4s; the sphere fades in alongside it
+const SPHERE_DELAY = 1300;
+// The first line starts as soon as the page paints: the heading is the largest thing
+// on screen, so its decode is what a visitor (and LCP) waits for
+const FIRST_LINE_DELAY = 100;
+// Each line starts once the line above is this far through its decode
+const LINE_STAGGER = 0.4;
 
 export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
   const { theme } = useTheme();
@@ -27,12 +32,11 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
   const introLabel = [disciplines.slice(0, -1).join(', '), disciplines.slice(-1)[0]].join(
     ', and '
   );
-  // Lines are staggered (each starts once the line above is halfway decoded) so
-  // the heading finishes as the accent line draws in, at about 1.8s
+  // Lines are staggered (each starts part way through the line above's decode)
   const lines = [config.name, config.role, disciplines[0]];
   const lineDelays = lines.reduce((delays, line, index) => {
-    if (index === 0) return [300];
-    const previous = delays[index - 1] + decodeDuration(lines[index - 1]) * 500;
+    if (index === 0) return [FIRST_LINE_DELAY];
+    const previous = delays[index - 1] + decodeDuration(lines[index - 1]) * LINE_STAGGER * 1000;
     return [...delays, previous];
   }, []);
   const [nameDelay, roleDelay, disciplineDelay] = lineDelays;

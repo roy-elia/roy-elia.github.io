@@ -5,14 +5,13 @@ const titles = [
   'AlcarazAttack AI pipeline',
   'Iris',
   'When was this written?',
-  'Dictate',
   'Clipper',
 ];
 
-test('six projects in order', async ({ page }) => {
+test('five projects in order', async ({ page }) => {
   await page.goto('/');
   const sections = page.locator('section[id^="project-"]');
-  await expect(sections).toHaveCount(6);
+  await expect(sections).toHaveCount(5);
   for (let i = 0; i < titles.length; i++) {
     await expect(sections.nth(i).getByRole('heading', { level: 2 })).toHaveText(
       titles[i]
@@ -34,7 +33,7 @@ test('try it live opens and Esc closes', async ({ page }) => {
     expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
   }
   await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
+  await expect(dialog).toHaveCount(0, { timeout: 15000 }); // a close under heavy load can take longer than 5 s
   await expect(trigger).toBeFocused();
 });
 
@@ -51,7 +50,7 @@ test('trap and Esc survive a click on non-focusable content', async ({ page }) =
   expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
   await dialog.locator('#demo-takeover-title').click();
   await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
+  await expect(dialog).toHaveCount(0, { timeout: 15000 }); // a close under heavy load can take longer than 5 s
   await expect(trigger).toBeFocused();
 });
 
@@ -69,7 +68,10 @@ test('shift+tab wraps inside the dialog', async ({ page }) => {
 test('demo route', async ({ page }) => {
   const ok = await page.goto('/demo/iris');
   expect(ok.status()).toBe(200);
-  await expect(page.getByText('beach.heic').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /^beach\.heic/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Watch the real app' }).click();
+  await expect(page.getByRole('list', { name: 'Chapters' })).toBeVisible();
+  await expect(page.locator('video')).toHaveAttribute('poster', /iris-footage/);
   await expect(page.getByRole('navigation')).toHaveCount(0);
 
   // The preview server rewrites to index.html, so the 404 shows in the page;
@@ -82,21 +84,27 @@ test('demo route', async ({ page }) => {
   expect(res.status()).toBe(404);
 });
 
-test('Esc in the Iris wheel closes the wheel, not the sheet', async ({ page }) => {
+test('Iris in the sheet: Esc closes the wheel first, then the sheet', async ({ page }) => {
   await page.goto('/');
   const trigger = page.locator('#project-3').getByRole('button', { name: 'Try it live' });
   await trigger.scrollIntoViewIfNeeded();
   await trigger.click();
   const dialog = page.getByRole('dialog');
-  // The demo is lazy-loaded; retry the click until it has hydrated.
-  const convert = dialog.getByRole('button', { name: /Convert/ });
-  await expect(async () => {
-    await dialog.getByRole('button', { name: 'beach.heic' }).click();
-    await expect(convert).toBeFocused({ timeout: 500 });
-  }).toPass();
-  await page.keyboard.press('Escape');
-  await expect(convert).toHaveCount(0);
   await expect(dialog).toBeVisible();
+  // The demo is lazy-loaded: the desktop appears once it has loaded.
+  const file = dialog.getByRole('button', { name: /^beach\.heic/ });
+  await expect(file).toBeVisible({ timeout: 10000 });
+  await file.focus();
+  await page.keyboard.press('Enter');
+  const wheel = dialog.getByRole('group', { name: /Convert wheel/ });
+  await expect(wheel).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
+  await expect(wheel).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  // The real footage is one click away
+  await dialog.getByRole('button', { name: 'Watch the real app' }).click();
+  await expect(dialog.locator('video')).toHaveAttribute('poster', /iris-footage/);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0, { timeout: 15000 }); // a close under heavy load can take longer than 5 s
+  await expect(trigger).toBeFocused();
 });

@@ -247,8 +247,8 @@ test('throttled dive falls back or keeps up, and finishes', async ({
   console.log('throttled open', summary);
   expect(shownAfter).toBeLessThan(1200);
   // The dive falls back exactly when the spec's rule, replayed on the same ticks, drops
-  if (drop) expect(fallback, 'the spec rule says drop, yet no fallback').toBe('expand');
-  else expect(fallback, 'fell back, yet the spec rule says ok').not.toBe('expand');
+  if (drop) expect(fallback, 'the spec rule says drop, yet no fallback').toBe('fade');
+  else expect(fallback, 'fell back, yet the spec rule says ok').not.toBe('fade');
 });
 
 test('a stalled dive falls back and finishes', async ({ page }, testInfo) => {
@@ -265,7 +265,7 @@ test('a stalled dive falls back and finishes', async ({ page }, testInfo) => {
   )}`;
   testInfo.annotations.push({ type: 'stalled open', description: summary });
   console.log('stalled open', summary);
-  expect(fallback).toBe('expand');
+  expect(fallback).toBe('fade');
   expect(shownAfter).toBeLessThan(1200);
 });
 

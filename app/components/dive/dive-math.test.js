@@ -27,6 +27,17 @@ function cameraAt({ position, target, up }, fov, aspect) {
 }
 
 describe('fitCameraToScreen', () => {
+  it('with contain, fits the screen inside a wider view, touching top and bottom', () => {
+    const fov = 36;
+    const aspect = 2.4;
+    const pose = fitCameraToScreen({ corners: screen, fov, aspect, fill: 1, contain: true });
+    const viewport = { x: 0, y: 0, width: 2400, height: 1000 };
+    const rect = projectRect(screen, cameraAt(pose, fov, aspect), viewport);
+    expect(rect.height).toBeCloseTo(1000, 0);
+    expect(rect.width).toBeCloseTo(1600, 0);
+    expect(rect.x + rect.width / 2).toBeCloseTo(1200, 3);
+  });
+
   it('looks straight down +z and covers the viewport by about 4%', () => {
     const fov = 36;
     const aspect = 1.6;

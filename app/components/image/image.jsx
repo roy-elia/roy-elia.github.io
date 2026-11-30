@@ -8,6 +8,8 @@ import { resolveSrcFromSrcSet } from '~/utils/image';
 import { classes, cssProps, numToMs } from '~/utils/style';
 import styles from './image.module.css';
 
+const NEAR_VIEWPORT = { rootMargin: '100% 0px' };
+
 export const Image = ({
   className,
   style,
@@ -24,6 +26,8 @@ export const Image = ({
   const containerRef = useRef();
   const src = baseSrc || srcSet.split(' ')[0];
   const inViewport = useInViewport(containerRef, !getIsVideo(src));
+  // Start the full-size download a screen ahead, so it is sharp by the time it shows
+  const nearViewport = useInViewport(containerRef, true, NEAR_VIEWPORT);
 
   const onLoad = useCallback(() => {
     setLoaded(true);
@@ -44,6 +48,7 @@ export const Image = ({
         onLoad={onLoad}
         loaded={loaded}
         inViewport={inViewport}
+        nearViewport={nearViewport || inViewport}
         reveal={reveal}
         src={src}
         srcSet={srcSet}
@@ -58,6 +63,7 @@ const ImageElements = ({
   onLoad,
   loaded,
   inViewport,
+  nearViewport,
   srcSet,
   placeholder,
   delay,
@@ -81,7 +87,7 @@ const ImageElements = ({
   const placeholderRef = useRef();
   const videoRef = useRef();
   const isVideo = getIsVideo(src);
-  const showFullRes = inViewport;
+  const showFullRes = nearViewport;
   const hasMounted = useHasMounted();
 
   useEffect(() => {
@@ -145,8 +151,9 @@ const ImageElements = ({
     <div
       className={styles.elementWrapper}
       data-reveal={reveal}
-      data-visible={inViewport || loaded}
-      style={cssProps({ delay: numToMs(delay + 1000) })}
+      // Loaded early (a screen ahead), a reveal still waits to fade in on screen
+      data-visible={reveal ? inViewport : inViewport || loaded}
+      style={cssProps({ delay: numToMs(delay) })}
     >
       {isVideo && hasMounted && (
         <Fragment>

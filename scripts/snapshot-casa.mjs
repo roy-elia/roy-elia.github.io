@@ -6,7 +6,7 @@
 // Analytics, chat, loyalty and checkout preloads are stripped: they track or pop up, and
 // none of them is part of the page a visitor came to see. Run again after a theme change.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { casaHandles } from '../app/media-pages.js';
 
@@ -34,6 +34,14 @@ const blockedSrc = [
   'origin_trials',
   'standard-actions',
   'shop.app',
+  // Session recording (Microsoft Clarity): ~1 s of main-thread work per few seconds of
+  // scrolling, which the demo's own frames share with the frame running it
+  'clarity.ms',
+  // Shopify's performance beacons and consent banner: nothing a visitor sees
+  'perf-kit',
+  'privacy-banner',
+  // Vitals: draws nothing on these pages, and its scroll watchers cost frames
+  'vitals.app',
 ];
 
 // Inline scripts that set up analytics
@@ -47,13 +55,63 @@ const blockedInline = [
   'gtag(',
   'fbq(',
   'ttq.',
+  'clarity',
+];
+
+// Inline scripts dropped by their attributes: Shopify's "leaving the store" interstitial and
+// the contact-form captcha (neither can run in a copy: links open the store in a new tab)
+const blockedInlineAttrs = ['shopify.exit_interstitial', 'captcha-bootstrap'];
+
+// Hosts that only count visits; calls to them are answered empty inside the copy
+const beaconHosts = [
+  'monorail-edge.shopifysvc.com',
+  'otlp-http-production.shopifysvc.com',
+  'error-analytics-sessions-production.shopifysvc.com',
+  'get.geojs.io',
+  'tracking.aws.judge.me',
+  'www.shopify.com',
+  'clarity.ms',
 ];
 
 // Runs first inside the copy: keeps navigation out of the frame (the store refuses to be
 // framed, so a link followed in place would show an error) and answers the store's JSON calls
-const guard = `<script>
+const guard = `<script data-casa-demo>
 (() => {
   const store = ${JSON.stringify(STORE)};
+  // Keep the console to the page's own messages: Chrome refuses unload handlers in a
+  // frame (a policy violation per handler), and Shop's sign-in frame refuses to be framed
+  const addListener = window.addEventListener;
+  window.addEventListener = function (type, ...rest) {
+    if (type === 'unload') return;
+    return addListener.call(this, type, ...rest);
+  };
+  const frameSrc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'src');
+  Object.defineProperty(HTMLIFrameElement.prototype, 'src', {
+    configurable: true,
+    get() { return frameSrc.get.call(this); },
+    set(value) { if (!String(value).startsWith('https://shop.app/')) frameSrc.set.call(this, value); },
+  });
+  // Until Shopify's consent API is in (it may never load in a copy), apps that ask it
+  // get "no consent" instead of a TypeError; once it assigns its own object, that wins
+  window.Shopify = window.Shopify || {};
+  const denied = () => false;
+  const noConsent = {
+    marketingAllowed: denied,
+    analyticsProcessingAllowed: denied,
+    preferencesProcessingAllowed: denied,
+    saleOfDataAllowed: denied,
+    userCanBeTracked: denied,
+    shouldShowBanner: denied,
+    currentVisitorConsent: () => ({}),
+    setTrackingConsent: (_consent, callback) => callback?.(),
+  };
+  let privacy = null;
+  Object.defineProperty(window.Shopify, 'customerPrivacy', {
+    configurable: true,
+    enumerable: true,
+    get() { return privacy ?? noConsent; },
+    set(value) { privacy = value; },
+  });
   document.addEventListener('click', event => {
     const link = event.target.closest?.('a[href]');
     if (!link) return;
@@ -83,6 +141,30 @@ const guard = `<script>
   const json = body => new Response(JSON.stringify(body), {
     headers: { 'Content-Type': 'application/json' } });
   const nativeFetch = window.fetch.bind(window);
+  // Visit counters and telemetry: nothing to count in a demo, and each call costs the frame
+  const beacons = __BEACONS__;
+  const isBeacon = value => {
+    try {
+      const host = new URL(String(value), document.baseURI).hostname;
+      return beacons.some(part => host === part || host.endsWith('.' + part));
+    } catch {
+      return false;
+    }
+  };
+  if (navigator.sendBeacon) {
+    const beacon = navigator.sendBeacon.bind(navigator);
+    navigator.sendBeacon = (url, data) => (isBeacon(url) ? true : beacon(url, data));
+  }
+  const xhrOpen = XMLHttpRequest.prototype.open;
+  const xhrSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+    this.__casaBeacon = isBeacon(url);
+    return xhrOpen.call(this, method, url, ...rest);
+  };
+  XMLHttpRequest.prototype.send = function (...args) {
+    if (this.__casaBeacon) return;
+    return xhrSend.apply(this, args);
+  };
   window.fetch = (input, init) => {
     let url;
     try {
@@ -90,6 +172,7 @@ const guard = `<script>
     } catch {
       return nativeFetch(input, init);
     }
+    if (isBeacon(url.href)) return Promise.resolve(new Response(null, { status: 204 }));
     const path = url.pathname;
     // The theme asks for its own path + '.js'; some static hosts drop the .html
     if (path.endsWith('.html.js') || path === location.pathname + '.js' ||
@@ -97,6 +180,26 @@ const guard = `<script>
       return nativeFetch(own('product.json'));
     }
     if (path.startsWith('/recommendations/products')) return nativeFetch(own('recs.html'));
+    // Analytics: the store refuses it cross-origin, and a demo has nothing to count
+    if (path === '/api/collect') return Promise.resolve(new Response(null, { status: 204 }));
+    // The delivery-date feed is refused cross-origin too: answer empty, as that failure did,
+    // and the card keeps the dates saved in the page
+    if (url.searchParams.get('view') === 'casa-edd') {
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
+    // The search's empty state is a section the page asks its own URL for; a static copy
+    // answers with the whole page, which has none, and the theme throws
+    // Search results (and "recently viewed" under the empty state) come from the store's
+    // /search, which a copy cannot reach: answer with no results, the theme shows none
+    if (path === '/search' && url.searchParams.get('section_id') === 'predictive-search') {
+      return Promise.resolve(new Response('<div id="predictive-search-results"></div>',
+        { headers: { 'Content-Type': 'text/html' } }));
+    }
+    if (url.searchParams.get('section_id') === 'predictive-search-empty') {
+      return Promise.resolve(new Response(
+        '<div class="predictive-search-empty-section"></div>',
+        { headers: { 'Content-Type': 'text/html' } }));
+    }
     if (path === '/cart.js' || path === '/cart' || path.startsWith('/cart/')) {
       return Promise.resolve(json(emptyCart));
     }
@@ -114,12 +217,15 @@ const hideCss =
   'html, body { overflow-x: clip !important; }</style>';
 
 const guardFor = handle =>
-  guard.replace('__PRODUCT__', `${STORE}/products/${handle}`).replaceAll('__HANDLE__', handle);
+  guard
+    .replace('__PRODUCT__', `${STORE}/products/${handle}`)
+    .replace('__BEACONS__', JSON.stringify(beaconHosts))
+    .replaceAll('__HANDLE__', handle);
 
 function clean(html, handle) {
   let out = html;
   // Drop blocked external scripts
-  out = out.replace(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>\s*<\/script>/gi, (tag, src) =>
+  out = out.replace(/<script\b[^>]*\bsrc=(["'])([^"']+)\1[^>]*>\s*<\/script>/gi, (tag, _q, src) =>
     blockedSrc.some(part => src.includes(part)) ? '' : tag
   );
   // Drop analytics inline scripts (JSON data blocks are kept)
@@ -128,6 +234,7 @@ function clean(html, handle) {
     if (/type="application\/(ld\+)?json"/.test(attrs) || /type="importmap"/.test(attrs)) {
       return tag;
     }
+    if (blockedInlineAttrs.some(part => attrs.includes(part))) return '';
     return blockedInline.some(part => body.includes(part)) ? '' : tag;
   });
   // Prefetch / preconnect hints for the stripped hosts
@@ -136,6 +243,23 @@ function clean(html, handle) {
   const base = `<base href="${STORE}/products/${handle}">`;
   out = out.replace(/<head([^>]*)>/i, `<head$1>${base}<meta name="robots" content="noindex">${hideCss}${guardFor(handle)}`);
   return out;
+}
+
+// What clean() put in <head>: the old guard had no marker, the new one has data-casa-demo
+const injected =
+  /<base href="https:\/\/casadilumo\.com\/products\/[^"]+"><meta name="robots" content="noindex"><style data-casa-demo>[\s\S]*?<\/style><script(?: data-casa-demo)?>[\s\S]*?<\/script>/;
+
+// --reclean: apply the current rules to the saved pages, without fetching them again
+if (process.argv.includes('--reclean')) {
+  for (const [handle, name] of casaHandles) {
+    const file = `${outDir}${handle}.html`;
+    const saved = readFileSync(file, 'utf8');
+    if (!injected.test(saved)) throw new Error(`${file}: no injected block found`);
+    const html = clean(saved.replace(injected, ''), handle);
+    writeFileSync(file, html);
+    console.log(`${name}: re-cleaned, ${(html.length / 1024).toFixed(0)} KB`);
+  }
+  process.exit(0);
 }
 
 for (const [handle, name] of casaHandles) {
