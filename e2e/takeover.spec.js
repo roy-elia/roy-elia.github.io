@@ -161,6 +161,37 @@ test('phone width expands', async ({ page }) => {
   expect(await page.evaluate(() => window.__fixedCanvas)).toBe(false);
 });
 
+test('the expand never squashes the demo: one scale on both axes', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__takeoverProbe = { hold: true };
+  });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/');
+  const button = await settle(page, 'iris');
+  await button.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-path', 'expand');
+  await page.waitForFunction(() => document.querySelector('[role=dialog]')?.__takeover);
+  for (const p of [0.25, 0.5, 0.75]) {
+    const { matrix, clip } = await dialog.evaluate((node, at) => {
+      node.__takeover.seek(at);
+      const style = getComputedStyle(node);
+      return { matrix: new DOMMatrix(style.transform), clip: style.clipPath };
+    }, p);
+    // Mid-expand the layer is scaled down, by the same factor on x and y, with no skew
+    expect(matrix.a).toBeLessThan(1);
+    expect(Math.abs(matrix.a - matrix.d)).toBeLessThan(1e-3);
+    expect(matrix.b).toBe(0);
+    expect(matrix.c).toBe(0);
+    // ...and clipped to the device's rect rather than stretched to it
+    expect(clip).toMatch(/^inset\(/);
+  }
+  await dialog.evaluate(node => node.__takeover.finish());
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
 test('double click reverses cleanly', async ({ page }) => {
   await watchPage(page);
   const errors = [];

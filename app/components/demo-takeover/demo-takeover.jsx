@@ -6,6 +6,7 @@ import { Icon } from '~/components/icon';
 import { Loader } from '~/components/loader';
 import { Text } from '~/components/text';
 import { DemoErrorBoundary } from './demo-error-boundary';
+import { releaseGateIfHeld } from './gate';
 import { chooseTransition } from '~/components/dive/choose-transition';
 import { createFrameMonitor } from '~/components/dive/frame-monitor';
 import { setActiveScene } from '~/components/model/render-gate';
@@ -19,6 +20,7 @@ import {
   EXPAND_MS,
   FADE_MS,
   clipInset,
+  coverRect,
   handoverProgress,
   lerpRect,
   rectTransform,
@@ -202,13 +204,17 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         const t = ease(p);
         // Fades in over the first 200 ms, and out over the last 200 ms of a close
         style.opacity = String(clamp01((p * EXPAND_MS) / 200));
-        style.clipPath = '';
         const frames = getFrames();
         if (frames) {
+          style.clipPath = '';
           style.transform = '';
           drawFrames(frames, state.frameFrom, t);
         } else {
-          style.transform = rectTransform(lerpRect(state.fromRect, viewport, t), viewport);
+          // One scale on both axes plus a clip: text never squashes when the device's
+          // shape differs from the window's
+          const cover = coverRect(lerpRect(state.fromRect, viewport, t), viewport);
+          style.transform = cover.transform;
+          style.clipPath = cover.clipPath;
         }
         return;
       }
@@ -734,8 +740,9 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         state.handle.setHidden(false);
         state.handle.endDive();
       }
-      // Also covers a release still pending from finishClose (the seq bump cancels it)
-      setActiveScene(null);
+      // Also covers a release still pending from finishClose (the seq bump cancels it).
+      // Only a gate the takeover holds: never one another owner has taken since.
+      releaseGateIfHeld([TAKEOVER_SCENE, state.diving ? state.handle?.sceneId : null]);
       if (state.phase !== 'closed') {
         delete document.documentElement.dataset.diveFallback;
         window.removeEventListener('resize', state.onResize);

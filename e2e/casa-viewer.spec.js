@@ -240,3 +240,88 @@ test.describe('on a large 2x screen', () => {
     );
   });
 });
+
+test('watch mode pulls a drifting phone clip back in line', async ({ page }) => {
+  await page.goto('/demo/casa');
+  await page.getByRole('button', { name: 'Watch' }).click();
+  const videos = page.locator('[data-frame] video');
+  await expect
+    .poll(() => videos.evaluateAll(list => list.filter(v => !v.paused && v.currentTime > 0).length), {
+      timeout: 10_000,
+    })
+    .toBe(2);
+  // A phone clip that runs 25% fast drifts ~0.25 s a second, as clips of different lengths
+  // do over a loop. No seek: a seek fires `playing`, which re-aligned even before the fix.
+  await videos.nth(1).evaluate(v => (v.playbackRate = 1.25));
+  await page.waitForTimeout(4000);
+  const gap = await videos.evaluateAll(([laptop, phone]) => ({
+    gap: Math.abs(phone.currentTime - laptop.currentTime),
+    laptop: laptop.duration,
+    phone: phone.duration,
+  }));
+  console.log('clip drift', JSON.stringify(gap));
+  expect(gap.gap).toBeLessThan(0.45);
+});
+
+test('watch mode shows a placeholder for a missing recording', async ({ page }) => {
+  await page.route(/infinity-cube-desktop\.(mp4|webm)$/, route => route.fulfill({ status: 404 }));
+  await page.goto('/demo/casa');
+  await page.getByRole('button', { name: 'Watch' }).click();
+  await page.getByRole('tab', { name: 'Infinity Cube' }).click();
+  await expect(
+    page.locator('[data-frame="laptop"]').getByText('Preview unavailable')
+  ).toBeVisible();
+  await expect(page.locator('[data-frame="phone"] video')).toHaveCount(1);
+  await expect(page.getByRole('link', { name: LINK })).toHaveAttribute(
+    'href',
+    'https://casadilumo.com/products/infinity-cube'
+  );
+  // The chips keep working
+  await page.getByRole('tab', { name: 'Calini Coffee Table' }).click();
+  await expect(page.locator('[data-frame="laptop"] video')).toHaveCount(1);
+  await expect(page.getByRole('link', { name: LINK })).toHaveAttribute(
+    'href',
+    'https://casadilumo.com/products/calini-coffee-table'
+  );
+});
+
+test('the tabpanel is focusable in watch mode, and not in scroll mode', async ({ page }) => {
+  await page.goto('/demo/casa');
+  const panel = page.getByRole('tabpanel');
+  // Scroll mode: the frames themselves are the panel's focusable content
+  await expect(panel).not.toHaveAttribute('tabindex', /.*/);
+  await page.getByRole('button', { name: 'Watch' }).click();
+  await expect(panel).toHaveAttribute('tabindex', '0');
+  // The panel comes after the Scroll / Watch toggle in tab order
+  await page.getByRole('button', { name: 'Watch' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(panel).toBeFocused();
+});
+
+test('the capture layout does not depend on :has()', async ({ page }) => {
+  await page.goto('/demo/casa');
+  const picture = page.locator('[data-frame="laptop"] picture');
+  await expect(picture).toHaveCount(1);
+  expect(await picture.evaluate(el => getComputedStyle(el).display)).toBe('contents');
+  // No rule that styles the <picture> may need :has (Firefox before 121 drops it)
+  const hasRules = await page.evaluate(() => {
+    const found = [];
+    const walk = rules => {
+      for (const rule of rules) {
+        if (rule.cssRules) walk(rule.cssRules);
+        if (rule.selectorText?.includes(':has(') && rule.selectorText.includes('picture')) {
+          found.push(rule.selectorText);
+        }
+      }
+    };
+    for (const sheet of document.styleSheets) {
+      try {
+        walk(sheet.cssRules);
+      } catch {
+        // cross-origin sheet
+      }
+    }
+    return found;
+  });
+  expect(hasRules).toEqual([]);
+});

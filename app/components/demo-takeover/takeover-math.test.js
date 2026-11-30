@@ -3,6 +3,7 @@ import {
   DIVE_MS,
   HANDOVER_START,
   clipInset,
+  coverRect,
   handoverProgress,
   lerpRect,
   rectTransform,
@@ -58,5 +59,34 @@ describe('takeover math', () => {
     expect(visibleRect({ x: 10, y: -500, width: 100, height: 100 }, full)).toBe(false);
     expect(visibleRect({ x: 10, y: 10, width: 0, height: 100 }, full)).toBe(false);
     expect(visibleRect(null, full)).toBe(false);
+  });
+});
+
+describe('coverRect', () => {
+  const viewport = { x: 0, y: 0, width: 1000, height: 500 };
+  const parse = transform => {
+    const m = transform.match(
+      /translate3d\(([-\d.]+)px, ([-\d.]+)px, 0\) scale\(([-\d.]+)\)/
+    );
+    return m && { dx: +m[1], dy: +m[2], s: +m[3] };
+  };
+  const insets = clip => clip.match(/[-\d.]+/g).map(Number);
+
+  it('uses one scale on both axes, covering the rect, and clips to it', () => {
+    // A tall rect: 100 x 200 in a 2:1 window
+    const rect = { x: 300, y: 100, width: 100, height: 200 };
+    const { transform, clipPath } = coverRect(rect, viewport);
+    const { dx, dy, s } = parse(transform);
+    expect(s).toBeCloseTo(0.4); // max(100 / 1000, 200 / 500)
+    // The clip, mapped through the transform, is exactly the rect
+    const [top, right, bottom, left] = insets(clipPath);
+    expect(dx + left * s).toBeCloseTo(rect.x, 1);
+    expect(dy + top * s).toBeCloseTo(rect.y, 1);
+    expect(dx + (viewport.width - right) * s).toBeCloseTo(rect.x + rect.width, 1);
+    expect(dy + (viewport.height - bottom) * s).toBeCloseTo(rect.y + rect.height, 1);
+  });
+
+  it('is the identity at the viewport', () => {
+    expect(coverRect(viewport, viewport)).toEqual({ transform: 'none', clipPath: '' });
   });
 });
