@@ -17,12 +17,14 @@ const laptop = { viewport: { width: 1280, height: 800 }, size: { width: 1280, he
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
 const scripts = {
   // The real Chronolex site, not a demo page: scroll to its demo, type the sample, predict.
-  // Recorded at 1920 x 1200 device px (the home loop's size) from a 1280 px wide page.
+  // Recorded at 1920 x 1200 (the home loop's size), the page zoomed 1.5x so it lays out
+  // as at 1280 px. A 1.5 deviceScaleFactor does not work: the recorder drew the 1280 x 800
+  // page into the top-left corner of the frame and filled the rest with grey.
   mais: [
     {
-      viewport: { width: 1280, height: 800 },
-      deviceScaleFactor: 1.5,
+      viewport: { width: 1920, height: 1200 },
       size: { width: 1920, height: 1200 },
+      zoom: 1.5,
       url: 'https://mais-frontend-psi.vercel.app/',
       colorScheme: 'light',
     },
@@ -100,7 +102,7 @@ try {
   const offsets = (() => { try { return JSON.parse(readFileSync(`${srcDir}loop-offsets.json`, 'utf8')); } catch { return {}; } })();
   for (const [id, [cfg, run]] of Object.entries(scripts)) {
     if (only && !only.includes(id)) continue;
-    const { size, url, ...rest } = cfg;
+    const { size, url, zoom, ...rest } = cfg;
     const context = await browser.newContext({
       colorScheme: 'dark',
       ...rest,
@@ -114,6 +116,7 @@ try {
     await page.goto(url ?? `${origin}/demo/${id}`, { waitUntil: 'networkidle' });
     // The standalone page's home link is not part of the demo
     await page.addStyleTag({ content: '[data-demo-home] { display: none !important; }' });
+    if (zoom) await page.addStyleTag({ content: `html { zoom: ${zoom}; }` });
     offsets[id] = Number(((Date.now() - t0) / 1000).toFixed(2));
     // A script may return when its clip should end; the encoder keeps the 10 s before it
     const end = await run(page);
