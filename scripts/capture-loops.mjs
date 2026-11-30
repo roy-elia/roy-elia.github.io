@@ -1,7 +1,7 @@
 // Records a scripted interaction of each local demo into media-src/<id>.webm.
 // Builds the site and serves build/client on port 4995 (SKIP_BUILD=1 reuses build/client).
 import { spawn, execSync } from 'node:child_process';
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 
@@ -14,13 +14,14 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const laptop = { viewport: { width: 1280, height: 800 }, size: { width: 1280, height: 800 } };
 const phone = {
   viewport: { width: 390, height: 844 },
-  size: { width: 780, height: 1688 },
+  size: { width: 390, height: 844 }, // recordVideo captures CSS pixels; the encoder upscales 2x
   deviceScaleFactor: 2,
   isMobile: true,
   hasTouch: true,
 };
 
 // Each script runs ~12 s after the page settles; the encoder keeps 10 s of it.
+const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
 const scripts = {
   pipeline: [
     phone,
@@ -103,8 +104,9 @@ const server = spawn('npx', ['serve', 'build/client', '-s', '-l', port], { cwd: 
 try {
   await waitForServer();
   const browser = await chromium.launch();
-  const offsets = {};
+  const offsets = (() => { try { return JSON.parse(readFileSync(`${srcDir}loop-offsets.json`, 'utf8')); } catch { return {}; } })();
   for (const [id, [cfg, run]] of Object.entries(scripts)) {
+    if (only && !only.includes(id)) continue;
     const { size, ...rest } = cfg;
     const context = await browser.newContext({
       ...rest,

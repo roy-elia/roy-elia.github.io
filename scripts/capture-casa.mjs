@@ -1,7 +1,7 @@
 // Records the five Casa Di Lumo product pages (desktop + mobile) and saves full-page captures.
 // Raw recordings: media-src/casa/<handle>-<kind>.webm. Captures: public/media/casa/<handle>-<kind>-capture.jpg.
 // Writes app/media-casa-heights.json. Sequential and paced on purpose: it is a live store.
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium, devices } from '@playwright/test';
 import sharp from 'sharp';
@@ -27,7 +27,8 @@ const kinds = {
       ...devices['iPhone 13'],
       viewport: { width: 390, height: 844 },
       deviceScaleFactor: 2,
-      recordVideo: { dir: srcDir, size: { width: 780, height: 1688 } },
+      // recordVideo captures CSS pixels, so record at the viewport size; the encoder upscales 2x.
+      recordVideo: { dir: srcDir, size: { width: 390, height: 844 } },
     },
     shot: { ...devices['iPhone 13'], viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 },
     width: 390,
@@ -101,14 +102,21 @@ async function smoothScroll(page, fraction, ms) {
 }
 
 const browser = await chromium.launch();
-const heights = {};
+// KINDS=mobile / HANDLES=a,b re-record only those; VIDEO_ONLY=1 skips the full-page captures.
+const onlyKinds = process.env.KINDS ? process.env.KINDS.split(',') : null;
+const onlyHandles = process.env.HANDLES ? process.env.HANDLES.split(',') : null;
+const videoOnly = !!process.env.VIDEO_ONLY;
+const readJson = file => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return {}; } };
+const heights = readJson(heightsFile);
 // Seconds into each raw recording where the page has loaded; the encoder trims from here.
-const offsets = {};
+const offsets = readJson(`${srcDir}offsets.json`);
 try {
   for (const [handle] of casaHandles) {
+    if (onlyHandles && !onlyHandles.includes(handle)) continue;
     const page = { handle, url: `https://casadilumo.com/products/${handle}` };
-    heights[page.handle] = {};
+    heights[page.handle] ??= {};
     for (const [kind, cfg] of Object.entries(kinds)) {
+      if (onlyKinds && !onlyKinds.includes(kind)) continue;
       // 1. Recording
       const context = await browser.newContext(cfg.record);
       const tab = await context.newPage();
@@ -122,6 +130,10 @@ try {
       await context.close();
       renameSync(await video.path(), `${srcDir}${page.handle}-${kind}.webm`);
 
+      if (videoOnly) {
+        console.log(`recorded ${page.handle} ${kind}`);
+        continue;
+      }
       // 2. Full-page capture
       const shotContext = await browser.newContext(cfg.shot);
       const shotTab = await shotContext.newPage();

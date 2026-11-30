@@ -61,7 +61,9 @@ function run(segments, size, outFile, codec) {
   throw new Error(`${outFile} is still over 1.5 MB after 3 retries`);
 }
 
+// ONLY_PHONE=1 re-encodes just the phone-sized clips.
 function encode(segments, size, base, poster = false) {
+  if (process.env.ONLY_PHONE && size !== PHONE) return;
   const lines = [];
   for (const [codec, ext] of [['vp9', 'webm'], ['h264', 'mp4']]) {
     const { bytes, crf } = run(segments, size, `${base}.${ext}`, codec);

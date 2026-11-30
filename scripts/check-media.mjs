@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ffprobe } from './ffmpeg-bin.mjs';
+import { ffmpeg, ffprobe } from './ffmpeg-bin.mjs';
 import { createServer } from 'vite';
 
 const LIMIT = 1_572_864;
@@ -49,6 +49,28 @@ for (const path of new Set(files)) {
     })
   );
   if (!(seconds >= 8 && seconds <= 12)) fail(`${path} is ${seconds.toFixed(1)} s (need 8-12)`);
+
+  // Phone clips (portrait): the page must fill the frame. A recording at the wrong scale leaves
+  // the bottom-right quadrant flat grey, so its pixel spread would be near zero.
+  const [w, h] = execFileSync(
+    ffprobe,
+    ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0:s=x', file],
+    { encoding: 'utf8' }
+  )
+    .trim()
+    .split('x')
+    .map(Number);
+  if (h > w) {
+    const gray = execFileSync(
+      ffmpeg,
+      ['-v', 'error', '-ss', String(seconds / 2), '-i', file, '-frames:v', '1',
+       '-vf', 'crop=iw/2:ih/2:iw/2:ih/2,format=gray', '-f', 'rawvideo', '-'],
+      { maxBuffer: 64 * 1024 * 1024 }
+    );
+    const mean = gray.reduce((a, b) => a + b, 0) / gray.length;
+    const std = Math.sqrt(gray.reduce((a, b) => a + (b - mean) ** 2, 0) / gray.length);
+    if (std < 8) fail(`${path} bottom-right quadrant is near-uniform (std ${std.toFixed(1)}): page not filling the frame`);
+  }
 }
 
 for (const page of media.casaPages) {
