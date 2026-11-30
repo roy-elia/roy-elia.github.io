@@ -1,4 +1,5 @@
 // Fails (exit 1) if any file in app/media.js is missing, over 1.5 MB, or not 8-12 s long.
+// The home page's Casa loops (a whole page in one pass, scripts/encode-media.mjs) may run 15-40 s, up to 3 MB.
 import { execFileSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +8,8 @@ import sharp from 'sharp';
 import { createServer } from 'vite';
 
 const LIMIT = 1_572_864;
+const CASA_LIMIT = 3_145_728;
+const isCasa = path => /^\/media\/casa-(laptop|phone)\./.test(path);
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 
 // app/media.js imports JSON, which plain Node ESM cannot do without attributes, so load it through Vite.
@@ -34,6 +37,7 @@ for (const entry of [...Object.values(media.loops), ...Object.values(media.real)
 for (const page of media.casaPages) {
   for (const side of [page.desktop, page.mobile]) {
     files.push(side.webm, side.mp4, side.capture, side.fold);
+    for (const tile of side.tiles ?? []) files.push(...tile.srcs.map(item => item.src));
     if (side.captureSmall) files.push(side.captureSmall);
   }
   if (!page.desktop.captureSmall) fail(`${page.handle} desktop has no 720 px capture in the manifest`);
@@ -48,13 +52,15 @@ for (const path of new Set(files)) {
   }
   if (!/\.(webm|mp4)$/.test(path)) continue;
   const bytes = statSync(file).size;
-  if (bytes >= LIMIT) fail(`${path} is ${bytes} bytes (limit ${LIMIT})`);
+  const limit = isCasa(path) ? CASA_LIMIT : LIMIT;
+  if (bytes >= limit) fail(`${path} is ${bytes} bytes (limit ${limit})`);
   const seconds = Number(
     execFileSync(ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], {
       encoding: 'utf8',
     })
   );
-  if (!(seconds >= 8 && seconds <= 12)) fail(`${path} is ${seconds.toFixed(1)} s (need 8-12)`);
+  const [low, high] = isCasa(path) ? [15, 40] : [8, 12];
+  if (!(seconds >= low && seconds <= high)) fail(`${path} is ${seconds.toFixed(1)} s (need ${low}-${high})`);
 
   // Phone clips (portrait): the page must fill the frame. A recording at the wrong scale leaves
   // the bottom-right quadrant flat grey, so its pixel spread would be near zero.

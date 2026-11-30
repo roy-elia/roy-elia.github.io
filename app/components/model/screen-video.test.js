@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createScreenVideo } from './screen-video';
+import { LinearMipmapLinearFilter } from 'three';
+import { SCREEN_PLAYBACK_RATE, createScreenVideo } from './screen-video';
 
 // Vitest runs in node here: a minimal DOM with just what createScreenVideo touches
 class FakeElement {
@@ -128,5 +129,19 @@ describe('createScreenVideo', () => {
     const { video, texture } = createScreenVideo(sources);
     expect(texture.isVideoTexture).toBe(true);
     expect(texture.image).toBe(video);
+  });
+
+  it('mipmaps the texture so a clip drawn smaller than its pixels stays crisp', () => {
+    const { texture } = createScreenVideo(sources);
+    expect(texture.generateMipmaps).toBe(true);
+    expect(texture.minFilter).toBe(LinearMipmapLinearFilter);
+  });
+
+  it('plays at a calmer rate by default, and the rate survives a reload', () => {
+    const { video } = createScreenVideo(sources);
+    expect(video.playbackRate).toBe(SCREEN_PLAYBACK_RATE);
+    expect(video.defaultPlaybackRate).toBe(SCREEN_PLAYBACK_RATE);
+    expect(SCREEN_PLAYBACK_RATE).toBeLessThan(1);
+    expect(createScreenVideo({ ...sources, playbackRate: 1 }).video.playbackRate).toBe(1);
   });
 });

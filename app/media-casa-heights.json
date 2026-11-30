@@ -1,22 +1,22 @@
 {
   "phoenix-floor-lamp": {
     "desktop": 11118,
-    "mobile": 12808
+    "mobile": 13263
   },
   "apollo-floor-lamp": {
     "desktop": 11064,
-    "mobile": 11585
+    "mobile": 11313
   },
   "infinity-cube": {
-    "desktop": 11058,
-    "mobile": 11017
+    "desktop": 11001,
+    "mobile": 10745
   },
   "infinity-octamirror": {
     "desktop": 11245,
-    "mobile": 12763
+    "mobile": 12492
   },
   "calini-coffee-table": {
     "desktop": 10892,
-    "mobile": 12286
+    "mobile": 12316
   }
 }

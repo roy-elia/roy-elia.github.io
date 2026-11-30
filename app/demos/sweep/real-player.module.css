@@ -12,8 +12,11 @@
   box-sizing: border-box;
   padding: 28px 32px 24px;
   overflow: auto;
-  background:
-    radial-gradient(90% 70% at 20% 0%, var(--player-glow, oklch(30% 0.06 250)) 0%, transparent 70%),
+  background: radial-gradient(
+      90% 70% at 20% 0%,
+      var(--player-glow, oklch(30% 0.06 250)) 0%,
+      transparent 70%
+    ),
     oklch(13% 0.01 260);
   color: var(--ink);
   font-family: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif;
@@ -37,9 +40,7 @@
   overflow: hidden;
   border-radius: 14px;
   background: oklch(20% 0.01 260);
-  box-shadow:
-    0 0 0 1px var(--line),
-    0 30px 80px oklch(0% 0 0 / 0.55);
+  box-shadow: 0 0 0 1px var(--line), 0 30px 80px oklch(0% 0 0 / 0.55);
 }
 
 .video {

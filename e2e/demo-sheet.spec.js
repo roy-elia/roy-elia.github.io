@@ -70,6 +70,8 @@ test('shift+tab wraps inside the dialog', async ({ page }) => {
 test('demo route', async ({ page }) => {
   const ok = await page.goto('/demo/iris');
   expect(ok.status()).toBe(200);
+  await expect(page.getByRole('button', { name: /^beach\.heic/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Watch the real app' }).click();
   await expect(page.getByRole('list', { name: 'Chapters' })).toBeVisible();
   await expect(page.locator('video')).toHaveAttribute('poster', /iris-footage/);
   await expect(page.getByRole('navigation')).toHaveCount(0);
@@ -84,19 +86,26 @@ test('demo route', async ({ page }) => {
   expect(res.status()).toBe(404);
 });
 
-test('Iris in the sheet shows its poster and chapters, and Esc closes the sheet', async ({ page }) => {
+test('Iris in the sheet: Esc closes the wheel first, then the sheet', async ({ page }) => {
   await page.goto('/');
   const trigger = page.locator('#project-3').getByRole('button', { name: 'Try it live' });
   await trigger.scrollIntoViewIfNeeded();
   await trigger.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  // The demo is lazy-loaded: the poster and chapter list appear once it has loaded.
-  await expect(dialog.locator('video')).toHaveAttribute('poster', /iris-footage/, { timeout: 10000 });
-  const chapters = dialog.getByRole('list', { name: 'Chapters' });
-  await chapters.getByRole('button', { name: /Done/ }).click();
-  await expect(chapters.getByRole('button', { name: /Done/ })).toHaveAttribute('aria-current', 'step');
+  // The demo is lazy-loaded: the desktop appears once it has loaded.
+  const file = dialog.getByRole('button', { name: /^beach\.heic/ });
+  await expect(file).toBeVisible({ timeout: 10000 });
+  await file.focus();
+  await page.keyboard.press('Enter');
+  const wheel = dialog.getByRole('group', { name: /Convert wheel/ });
+  await expect(wheel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(wheel).toHaveCount(0);
   await expect(dialog).toBeVisible();
+  // The real footage is one click away
+  await dialog.getByRole('button', { name: 'Watch the real app' }).click();
+  await expect(dialog.locator('video')).toHaveAttribute('poster', /iris-footage/);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0, { timeout: 15000 }); // a close under heavy load can take longer than 5 s
   await expect(trigger).toBeFocused();

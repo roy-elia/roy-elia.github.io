@@ -19,3 +19,122 @@ export const TOP_PIPELINE_SHORT = {
   views: 25277,
   published: 'Aug 23, 2026',
 };
+
+// ---------------------------------------------------------------------------------------
+// The phone's Telegram review. Everything the bot "says" is copied from the pipeline repo
+// (services/telegram.py, approval_worker.py, services/brief_revision.py). The creator's
+// handle and the channel ID are left out.
+
+// The Short under review: a real run on the channel, published after this approval. It is
+// on the channel's Shorts tab (channel-data.js), where the laptop finds it.
+export const REVIEW = {
+  id: 'yTkmdnpiO8w',
+  title: 'Alcaraz slices forehand crosscourt 🔥',
+  caption: 'Alcaraz vs Medvedev.\nAlcaraz slices forehand crosscourt.',
+  hashtags: '#Alcaraz #Medvedev #IndianWells #tennis #shorts',
+  duration: '0:21', // ceil(20.373 s), as sendVideo is given it
+  sizeLabel: '1080×1920',
+};
+
+// telegram.py -> _build_approval_caption (YouTube Shorts, queue off, a revision left)
+export const APPROVAL_TITLE = '[APPROVAL] Ready to publish for YouTube Shorts';
+export const APPROVAL_PREVIEW =
+  'Preview: YouTube channel: Alcaraz Attack (@alcarazattack)';
+export const APPROVAL_NEXT =
+  'The exact post details are in the reply below. Next: Tap Approve to publish, or Reject to choose a reason and say what should change.';
+
+// telegram.py -> _reply_markup
+export const APPROVE_LABEL = 'Approve & Publish to YouTube';
+export const REJECT_LABEL = 'Reject';
+
+// telegram.py -> _build_approval_text, first lines of the brief summary
+export const DETAILS_TITLE = '[APPROVAL] Exact post details';
+export const DETAILS_ACTION = 'Approval action: publish to YouTube immediately.';
+export const DETAILS_LINES = [
+  ['Privacy', 'public'],
+  ['Altered or synthetic media', 'no'],
+  ['Title', REVIEW.title],
+  ['Caption', 'Alcaraz vs Medvedev. Alcaraz slices forehand crosscourt.'],
+  ['Hashtags', REVIEW.hashtags],
+];
+
+// telegram.py -> REJECT_REASONS; brief_revision.py -> plan_revision routes each reason
+// back to the node that can repair it. "Other" names nothing the pipeline can repair.
+export const REJECT_REASONS = [
+  {
+    id: 'bad_metadata',
+    label: 'Bad title/caption',
+    route: 'optimize',
+    fix: 'Regenerating the title, caption and hashtags',
+  },
+  { id: 'weak_hook', label: 'Weak hook', route: 'strategy', fix: 'Rewriting the hook' },
+  {
+    id: 'too_long',
+    label: 'Too long',
+    route: 'render',
+    fix: 'Cutting up to 20% from the tail',
+  },
+  {
+    id: 'source_watermark',
+    label: 'Watermark visible',
+    route: 'render',
+    fix: 'Re-rendering with the creator’s mark removed',
+  },
+  {
+    id: 'weak_moment',
+    label: 'Wrong moment',
+    route: 'strategy',
+    fix: 'Re-cutting the same clip',
+  },
+  {
+    id: 'boring_source',
+    label: 'Wrong clip',
+    route: 'strategy',
+    fix: 'Trying the next clip',
+  },
+  { id: 'other', label: 'Other', route: null, fix: null },
+];
+
+// telegram.py -> answerCallbackQuery texts
+export const TOAST = { approved: 'Approved', why: 'Why?', rejected: 'Rejected' };
+
+// approval_worker.py -> _edit_review_status and _review_status_message
+export const STATUS = {
+  publishing: [
+    '[PIPELINE UPDATE] Publishing',
+    'Update: Uploading the approved video now.',
+  ],
+  published: ['[PIPELINE UPDATE] Run complete', 'Update: Published successfully.'],
+  revising: [
+    '[PIPELINE UPDATE] Revising',
+    'Update: Rebuilding the video from your feedback.',
+  ],
+  rejected: [
+    '[PIPELINE UPDATE] Review complete',
+    'Update: Rejected. Feedback was saved and nothing was published.',
+  ],
+};
+
+// What runs between Approve and "Published successfully", in order (graph.py approval ->
+// publish; services/publish_ledger.py claim; services/media_integrity.py
+// require_matching_sha256; services/publisher.py). Any failed check stops the run before
+// the upload: publishing fails closed.
+export const PUBLISH_STEPS = [
+  {
+    id: 'resume',
+    label: 'Approval recorded',
+    detail: 'The run resumes from its SQLite checkpoint',
+  },
+  {
+    id: 'claim',
+    label: 'Publish claimed',
+    detail: 'Ledger reserves this clip once, with SHA-256 content + approval digests',
+  },
+  {
+    id: 'hash',
+    label: 'SHA-256 verified',
+    detail: 'The file must match the render you approved, or nothing uploads',
+  },
+  { id: 'upload', label: 'Uploading to YouTube', detail: 'YouTube Data API, public' },
+  { id: 'done', label: 'Published', detail: 'Recorded in the publish ledger' },
+];

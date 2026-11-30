@@ -101,7 +101,18 @@ test('Casa opens from the home page after a slow frame, and its live pages run',
   const zone = apollo.locator('[data-mls-mode="zone"]');
   await expect(async () => {
     await zone.evaluate(el => el.scrollIntoView({ block: 'center' }));
-    await zone.click({ timeout: 2000 });
+    // A real click where the button shows. The frame is scaled with CSS zoom, which
+    // Playwright's own click does not map (it aims at the unscaled position)
+    const inner = await zone.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    const frame = await dialog.locator('[data-frame="laptop"] iframe').evaluate(el => {
+      const r = el.getBoundingClientRect();
+      const zoom = parseFloat(el.style.zoom) || 1;
+      return { x: r.x, y: r.y, zoom };
+    });
+    await page.mouse.click(frame.x + inner.x * frame.zoom, frame.y + inner.y * frame.zoom);
     await expect(zone).toHaveAttribute('aria-selected', 'true', { timeout: 1000 });
   }).toPass({ timeout: 30_000 });
   await expect(apollo.locator('[data-mls-mode="sync"]')).toHaveAttribute(
@@ -161,7 +172,7 @@ test('from the home page: every mode, every page, Esc and the close button', asy
     /phoenix-floor-lamp\.html$/
   );
   await dialog.getByRole('button', { name: 'Snapshot', exact: true }).click();
-  await expect(dialog.locator('[data-frame="laptop"] img')).toBeVisible();
+  await expect(dialog.locator('[data-frame="laptop"] img').first()).toBeVisible();
   await dialog.getByRole('button', { name: 'Watch', exact: true }).click();
   await expect(dialog.locator('[data-frame="laptop"] video')).toHaveCount(1);
   await dialog.getByRole('button', { name: 'Live', exact: true }).click();

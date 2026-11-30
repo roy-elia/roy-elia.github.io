@@ -1,6 +1,7 @@
 // Manifest of encoded screen recordings and captures under public/media/.
 // Written by scripts/capture-*.mjs and scripts/encode-media.mjs; checked by scripts/check-media.mjs.
 import heights from './media-casa-heights.json';
+import tiles from './media-casa-tiles.json';
 import realIds from './media-real.json';
 import { casaHandles } from './media-pages.js';
 
@@ -40,6 +41,15 @@ const side = (handle, kind) => ({
   // Mobile captures are 390 px wide already.
   captureSmall: kind === 'desktop' ? `/media/casa/${handle}-${kind}-capture-720.jpg` : null,
   captureHeight: heights[handle]?.[kind] ?? 0,
+  // The same page at 2x in screen-high bands, each in 1x and 2x widths (scripts/casa-tiles.mjs):
+  // what Snapshot mode shows. Each band: its height in CSS px and its files by pixel width.
+  tiles: (tiles[handle]?.[kind] ?? []).map((height, index) => ({
+    height,
+    srcs: (kind === 'desktop' ? [720, 1440, 2880] : [390, 780]).map(width => ({
+      width,
+      src: `/media/casa/tiles/${handle}-${kind}-${index}-${width}.webp`,
+    })),
+  })),
   // The live page's first screen at 1.5x (desktop) or 2x (phone), shown while it loads
   // (scripts/capture-casa-folds.mjs)
   fold: `/media/casa/${handle}-${kind}-fold.webp`,

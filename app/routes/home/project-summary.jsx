@@ -118,19 +118,25 @@ export function ProjectSummary({
           </ul>
         )}
         <div className={styles.button} data-visible={visible}>
-          {buttonLink && (
-            <Button iconHoverShift href={buttonLink} iconEnd="arrow-right">
-              {buttonText}
-            </Button>
-          )}
+          {/* The live demo is the point of each project: it leads, the code follows */}
           {demoId && (
             <Button
-              secondary={!!buttonLink}
+              icon="play"
               onClick={openDemo}
               onPointerEnter={preload}
               onFocus={preload}
             >
               Try it live
+            </Button>
+          )}
+          {buttonLink && (
+            <Button
+              secondary={!!demoId}
+              iconHoverShift
+              href={buttonLink}
+              iconEnd="arrow-right"
+            >
+              {buttonText}
             </Button>
           )}
         </div>
@@ -195,12 +201,30 @@ export function ProjectSummary({
     };
   }
 
+  // Says the device is a way in, once it has arrived. The device button's label already
+  // says this to assistive tech, so the pill is hidden from it.
+  function renderHint(visible) {
+    return (
+      <span
+        aria-hidden
+        className={styles.hint}
+        data-visible={visible && modelLoaded}
+        data-device={model.type}
+      >
+        <span className={styles.hintDot} />
+        <span className={styles.hintPointer}>Click to try the live demo</span>
+        <span className={styles.hintTouch}>Tap to try the live demo</span>
+      </span>
+    );
+  }
+
   function renderScene(visible) {
     const { cameraPosition, showDelay, models } = getSceneProps();
     return (
       <>
         <div className={styles.model} data-device={model.type}>
           {renderFloor(model.type, visible)}
+          {demoId && renderHint(visible)}
           {!modelLoaded && (
             <Loader center className={styles.loader} data-visible={visible} />
           )}

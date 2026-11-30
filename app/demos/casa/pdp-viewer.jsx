@@ -29,9 +29,45 @@ const captureSources = side =>
 // Shown in a frame whose capture or recording failed to load
 const Unavailable = () => <p className={styles.unavailable}>Preview unavailable</p>;
 
+// The banded 2x captures (scripts/casa-tiles.mjs): srcset gives each band its width at the
+// screen's density, so text is sharp on 2x screens without decoding a ~64 MP page; the
+// bands below the first screen load as the frame scrolls to them
+const TILE_SIZES = {
+  desktop: `(max-width: 767px) 100vw, ${LAPTOP_SIZES}`,
+  // The phone screen is ~260-330 CSS px wide at every layout
+  mobile: '330px',
+};
+const EAGER_TILES = 2;
+
+const tileSources = (tile, cssWidth) => ({
+  src: (tile.srcs.find(item => item.width === cssWidth) ?? tile.srcs[0]).src,
+  srcSet: tile.srcs.map(item => `${item.src} ${item.width}w`).join(', '),
+});
+
 // Full-page capture of one side of a page, or a placeholder when it fails to load
-function Capture({ side, width, alt, failed, onError }) {
+function Capture({ side, kind, width, alt, failed, onError }) {
   if (failed) return <Unavailable />;
+  if (side.tiles?.length) {
+    return (
+      <div className={styles.tiles} role="img" aria-label={alt} data-capture>
+        {side.tiles.map((tile, index) => (
+          <img
+            key={tile.srcs[0].src}
+            className={styles.capture}
+            {...tileSources(tile, width)}
+            sizes={TILE_SIZES[kind]}
+            width={width}
+            height={tile.height}
+            alt=""
+            loading={index < EAGER_TILES ? 'eager' : 'lazy'}
+            decoding="async"
+            draggable={false}
+            onError={onError}
+          />
+        ))}
+      </div>
+    );
+  }
   const sources = captureSources(side);
   const img = (
     <img
@@ -57,8 +93,20 @@ function Capture({ side, width, alt, failed, onError }) {
   );
 }
 
-// Downloads a capture into the HTTP cache, choosing the file the <picture> above would
-function prefetchCapture(side) {
+// Downloads the first screen of a capture into the HTTP cache, choosing the files the
+// frame above would. Returns the detached images, so a caller can cancel them.
+function prefetchCapture(side, kind, width) {
+  if (side.tiles?.length) {
+    return side.tiles.slice(0, EAGER_TILES).map(tile => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.sizes = TILE_SIZES[kind];
+      const { src, srcSet } = tileSources(tile, width);
+      img.srcset = srcSet;
+      img.src = src;
+      return img;
+    });
+  }
   const img = new Image();
   img.decoding = 'async';
   const sources = captureSources(side);
@@ -70,7 +118,7 @@ function prefetchCapture(side) {
   } else {
     img.src = side.capture;
   }
-  return img;
+  return [img];
 }
 
 // useLayoutEffect warns during the build-time render
@@ -100,6 +148,15 @@ function firstScreenDrawn(doc) {
   });
 }
 
+// CSS zoom on the <iframe> scales the page inside it as the browser draws it: the page
+// keeps its 1440 / 390 px viewport, sees a matching devicePixelRatio (so it picks images
+// for the pixels it fills) and paints at the final size. A transform: scale() made the
+// compositor redraw the whole page at a fractional scale as it scrolled: about one frame
+// in four ran late at 1440 x 900, against about one in ten with zoom. A browser whose
+// zoom does not reach into the frame (the page's width comes out wrong) gets the transform.
+const zoomSupported = () =>
+  typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('zoom', '0.5');
+
 // The real product page, running at its own width (1440 or 390 CSS px) and scaled to fit
 // the screen, so the theme's animations, galleries and scroll effects all work. A sharp
 // still of its first screen stays on top until the page has drawn that screen itself.
@@ -107,6 +164,7 @@ function LiveFrame({ side, handle, width, title, frameRef, onReady, start = true
   const boxRef = useRef(null);
   const [fit, setFit] = useState(null);
   const [loaded, setLoaded] = useState(false);
+  const [useZoom, setUseZoom] = useState(zoomSupported);
   const iframeRef = useRef(null);
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
@@ -133,6 +191,9 @@ function LiveFrame({ side, handle, width, title, frameRef, onReady, start = true
         return;
       }
       if (!doc || doc.readyState === 'loading' || doc.URL === 'about:blank') return;
+      if (!parsedAt && useZoom && Math.abs((doc.defaultView?.innerWidth ?? width) - width) > 2) {
+        setUseZoom(false);
+      }
       if (!parsedAt) {
         parsedAt = performance.now();
         attached = doc.defaultView;
@@ -156,7 +217,7 @@ function LiveFrame({ side, handle, width, title, frameRef, onReady, start = true
         }
       }
     };
-  }, [hasFrame, loaded]);
+  }, [hasFrame, loaded, useZoom, width]);
 
   useClientLayoutEffect(() => {
     const box = boxRef.current;
@@ -197,7 +258,7 @@ function LiveFrame({ side, handle, width, title, frameRef, onReady, start = true
           tabIndex={loaded ? undefined : -1}
           width={width}
           height={fit.height}
-          style={{ transform: `scale(${fit.scale})` }}
+          style={useZoom ? { zoom: fit.scale } : { transform: `scale(${fit.scale})` }}
         />
       )}
     </div>
@@ -369,7 +430,10 @@ export function PdpViewer({ active = true }) {
   // bitmaps alive and cost a long task on every frame of the home scene behind the sheet.
   useEffect(() => {
     if (mode !== 'scroll' || next === page) return;
-    const images = [next.desktop, next.mobile].map(prefetchCapture);
+    const images = [
+      ...prefetchCapture(next.desktop, 'desktop', LAPTOP_WIDTH),
+      ...prefetchCapture(next.mobile, 'mobile', PHONE_WIDTH),
+    ];
     return () =>
       images.forEach(img => {
         img.removeAttribute('srcset');
@@ -525,6 +589,7 @@ export function PdpViewer({ active = true }) {
                   <Capture
                     key={item.side.capture}
                     side={item.side}
+                    kind={item.kind === 'laptop' ? 'desktop' : 'mobile'}
                     width={item.width}
                     alt={item.label}
                     failed={failed[item.failKey]}

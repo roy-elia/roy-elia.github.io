@@ -1,0 +1,188 @@
+/* The radial wheel. The box holds the disc plus room for the lit petal's swell, centred
+   on the wheel's centre; the parent positions it with left/top at that centre. */
+
+.wheel {
+  --spring: cubic-bezier(0.34, 1.5, 0.64, 1);
+
+  position: absolute;
+  z-index: 5;
+  width: var(--box);
+  height: var(--box);
+  margin: calc(var(--box) / -2) 0 0 calc(var(--box) / -2);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif;
+  color: #fff;
+  opacity: 0;
+  transform: scale(0.4);
+  transition: transform 360ms var(--spring), opacity 180ms ease-out;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.wheel[data-open] {
+  opacity: 1;
+  transform: none;
+}
+
+/* Reduce Motion: a plain fade */
+.wheel[data-reduced] {
+  transform: none;
+  transition: opacity 150ms ease;
+}
+
+/* Liquid Glass: the disc blurs and brightens what's behind it */
+.glass {
+  position: absolute;
+  inset: calc((var(--box) - var(--d)) / 2);
+  border-radius: 50%;
+  backdrop-filter: blur(14px) saturate(1.5);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  box-shadow: 0 calc(var(--d) * 0.06) calc(var(--d) * 0.14) rgb(14 10 36 / 0.35),
+    0 1px 2px rgb(14 10 36 / 0.25);
+}
+
+.art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.petal {
+  transition: transform 340ms var(--spring);
+}
+
+.wheel[data-reduced] .petal {
+  transition: transform 150ms ease;
+}
+
+.petal[data-hot] {
+  /* Over its neighbours */
+  isolation: isolate;
+}
+
+.petalBase {
+  opacity: 0.82;
+}
+
+.petal[data-disabled] .petalBase {
+  opacity: 0.5;
+}
+
+.petalHot {
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+
+.petal[data-hot] .petalHot {
+  opacity: 0.94;
+}
+
+.petal[data-hot] .sheen {
+  opacity: 0;
+}
+
+/* Labels sit on the petals' centre lines */
+.labels {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 140ms ease-out 110ms;
+}
+
+.wheel[data-open] .labels {
+  opacity: 1;
+}
+
+.label {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(3px * var(--s));
+  padding: 2px 3px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: var(--label);
+  font-weight: 700;
+  letter-spacing: calc(0.3px * var(--s));
+  line-height: 1.2;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  transition: left 340ms var(--spring), top 340ms var(--spring), color 120ms ease-out;
+  /* The parent hit-tests the whole petal; the button is for the keyboard */
+  pointer-events: none;
+  outline: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.wheel[data-reduced] .label {
+  transition: color 120ms ease-out;
+}
+
+.label[data-hot] {
+  color: #22184a;
+}
+
+.label[aria-disabled='true'] {
+  color: rgb(255 255 255 / 0.35);
+}
+
+.label:focus-visible {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px #7559e3;
+}
+
+.symbol {
+  width: var(--symbol);
+  height: var(--symbol);
+}
+
+.hub {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: calc(var(--d) * 84 / 252);
+  height: calc(var(--d) * 84 / 252);
+  transform: translate(-50%, -50%);
+}
+
+.pill {
+  max-width: calc(var(--d) * 62 / 252);
+  overflow: hidden;
+  font-size: var(--pill);
+  font-weight: 700;
+  letter-spacing: calc(0.2px * var(--s));
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transition: opacity 140ms ease-out 110ms;
+  -webkit-font-smoothing: antialiased;
+}
+
+.wheel[data-open] .pill {
+  opacity: 1;
+}
+
+.pillCaps {
+  text-transform: uppercase;
+}
+
+.pageButton {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  pointer-events: none;
+  outline: none;
+}
+
+.pageButton:focus-visible {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px #7559e3;
+}

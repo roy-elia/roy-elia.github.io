@@ -1170,6 +1170,11 @@ const Device = ({
           material.color = new Color(0xffffff);
           material.needsUpdate = true;
         }
+        // Same sampling as the stills: mipmapped (screen-video.js) plus anisotropy for the tilt
+        screen.texture.anisotropy = Math.min(
+          maxScreenAnisotropy,
+          renderer.current.capabilities.getMaxAnisotropy()
+        );
         material.map = screen.texture;
         videoShown.current = true;
         video.dataset.shown = 'true';
@@ -1198,6 +1203,9 @@ const Device = ({
     // Some browsers keep a preload="none" element idle until load() is called
     if (video.paused && video.readyState === 0) video.load();
   }, [screenVideo, isNearViewport]);
+
+  // Set when the screen scrolls out of view; the next play rewinds the clip
+  const leftViewport = useRef(false);
 
   // Play only while on screen, the tab is visible, the scene may render and a slot is free
   useEffect(() => {
@@ -1246,6 +1254,12 @@ const Device = ({
     const start = async () => {
       if (playing || !shouldPlay() || !acquireSlot(slotId)) return;
       playing = true;
+      // Scrolled back into view: start the flow from its beginning, so the viewer sees
+      // the whole recording rather than whatever second it was paused at
+      if (leftViewport.current) {
+        leftViewport.current = false;
+        if (video.currentTime > 0) video.currentTime = 0;
+      }
       const current = ++generation;
       const ok = await screenVideo.play();
 
@@ -1274,6 +1288,7 @@ const Device = ({
       else stop();
     };
 
+    if (!isInViewport) leftViewport.current = true;
     update();
     document.addEventListener('visibilitychange', update);
     const unsubscribeGate = subscribeRenderGate(update);
