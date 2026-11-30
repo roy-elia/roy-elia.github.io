@@ -1,3 +1,6 @@
 Roy Elia
 Developer
 Based on Hamish Williams' open-source portfolio (MIT): https://github.com/HamishMW/portfolio
+
+Fonts: Montserrat by The Montserrat Project Authors (SIL Open Font License 1.1), via @fontsource/montserrat
+3D device models from the upstream HamishMW/portfolio project
