@@ -65,6 +65,17 @@ const hideShopifyCss =
   'shopify-payment-terms, shop-follow-button, shop-cart-sync { display: none !important; } ' +
   'html, body { overflow-x: clip !important; }';
 
+// Time-limited promotions that would date the captures: the rotating announcement bar above the
+// header (Black Friday / free-gift slides), Klaviyo's floating "25% off · Get code" teaser, and the
+// footer newsletter block whose headline switches to "Black Friday: Take 25% Off". Prices and offers
+// inside the buy box are the store's real state and stay.
+const hidePromoCss =
+  '.casa-announcement-section, .casa-announcement, [class*="kl-teaser-"], .casa-footer__newsletter ' +
+  '{ display: none !important; }';
+
+// Full-page captures only: un-sticking leaves the mobile "add to cart" bar floating mid-page.
+const hideStickyCartCss = 'casa-sticky-cart, .casa-sticky-cart { display: none !important; }';
+
 // Forces scroll-reveal elements to their revealed state, for the full-page screenshot only.
 // The theme pauses every section's animations until it scrolls into view (and pauses them again
 // when it leaves), freezing entrance animations at opacity 0. Let them all run.
@@ -78,7 +89,7 @@ async function open(page, url) {
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
   // The store keeps polling, so networkidle may never arrive; settle for 10 s at most.
   await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
-  await page.addStyleTag({ content: hideShopifyCss });
+  await page.addStyleTag({ content: hideShopifyCss + ' ' + hidePromoCss });
   await page.keyboard.press('Escape').catch(() => {});
   // The email pop-up arrives about 15 s after load: wait for it, close it, stop.
   const deadline = Date.now() + 30000;
@@ -95,7 +106,7 @@ async function open(page, url) {
 // Scroll-reveal animations and lazy images only fire when scrolled into view, so walk the whole
 // page in viewport-height steps, force images eager, then return to the top for the screenshot.
 async function revealWholePage(page) {
-  if (revealCss) await page.addStyleTag({ content: revealCss });
+  await page.addStyleTag({ content: revealCss + ' ' + hideStickyCartCss });
   await page.evaluate(() => {
     for (const img of document.querySelectorAll('img[loading="lazy"]')) img.loading = 'eager';
     for (const el of document.querySelectorAll('[data-src], [data-srcset]')) {
@@ -194,7 +205,8 @@ try {
         offsets[`${page.handle}-${kind}`] = Number(((Date.now() - t0) / 1000).toFixed(2));
         await pause(1200);
         await smoothScroll(tab, 0.6, 8000);
-        await pause(500);
+        // Hold the end frame so every clip has a full 10 s after the offset (1.2 + 8 + 2.5 s).
+        await pause(2500);
         const video = tab.video();
         await context.close();
         renameSync(await video.path(), `${srcDir}${page.handle}-${kind}.webm`);
