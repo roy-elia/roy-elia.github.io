@@ -6,12 +6,46 @@ import { classes } from '~/utils/style';
 import styles from './decoder-text.module.css';
 
 // Numbers and symbols that trickle into place before resolving to the real text
-const glyphs = '0123456789#$%&@*+=/\<>{}[]!?_~^'.split('');
+const glyphs = '0123456789#$%&@*+=/<>{}[]!?_~^'.split('');
 
 const CharType = {
   Glyph: 'glyph',
   Value: 'value',
 };
+
+// Slow (terminal) mode: how many scrambling glyphs run ahead of the cursor,
+// and how long each glyph holds before it changes
+const TRAIL = 3;
+const GLYPH_HOLD_MS = 90;
+
+/** How long a slow decode of `text` takes, in seconds */
+export function decodeDuration(text) {
+  return Math.max(2, text.length * 0.16);
+}
+
+function randomGlyph() {
+  return glyphs[Math.floor(Math.random() * glyphs.length)];
+}
+
+// Types the text in left to right: resolved characters, then a short trail of
+// glyphs that change at a steady terminal pace, then nothing
+function type(content, output, position, refresh) {
+  const end = Math.min(content.length, Math.ceil(position) + TRAIL);
+  const next = [];
+
+  for (let index = 0; index < end; index++) {
+    if (index < Math.floor(position)) {
+      next.push({ type: CharType.Value, value: content[index] });
+      continue;
+    }
+
+    const previous = output[index];
+    const keep = !refresh && previous?.type === CharType.Glyph && previous.value;
+    next.push({ type: CharType.Glyph, value: keep ? previous.value : randomGlyph() });
+  }
+
+  return next;
+}
 
 function shuffle(content, output, position) {
   return content.map((value, index) => {
@@ -66,11 +100,19 @@ export const DecoderText = memo(
 
         if (slow) {
           // A timed tween (not a spring) so the slow decode always finishes
+          let lastRefresh = 0;
           tween = animate(0, content.length, {
-            duration: Math.max(2.6, content.length * 0.18),
-            ease: [0.25, 0.6, 0.35, 1],
+            duration: decodeDuration(text),
+            ease: 'linear',
             onUpdate: value => {
-              output.current = shuffle(content, output.current, value);
+              const now = performance.now();
+              const refresh = now - lastRefresh >= GLYPH_HOLD_MS;
+              if (refresh) lastRefresh = now;
+              output.current = type(content, output.current, value, refresh);
+              renderOutput();
+            },
+            onComplete: () => {
+              output.current = content.map(value => ({ type: CharType.Value, value }));
               renderOutput();
             },
           });

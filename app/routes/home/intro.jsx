@@ -1,4 +1,4 @@
-import { DecoderText } from '~/components/decoder-text';
+import { DecoderText, decodeDuration } from '~/components/decoder-text';
 import { Heading } from '~/components/heading';
 import { Section } from '~/components/section';
 import { useTheme } from '~/components/theme-provider';
@@ -6,7 +6,7 @@ import { tokens } from '~/components/theme-provider/theme';
 import { Transition } from '~/components/transition';
 import { VisuallyHidden } from '~/components/visually-hidden';
 import { Link as RouterLink } from '@remix-run/react';
-import { useInterval, usePrevious, useScrollToHash } from '~/hooks';
+import { useScrollToHash } from '~/hooks';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { cssProps } from '~/utils/style';
 import config from '~/config.json';
@@ -20,12 +20,17 @@ const DisplacementSphere = lazy(() =>
 export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
   const { theme } = useTheme();
   const { disciplines } = config;
-  const [disciplineIndex, setDisciplineIndex] = useState(0);
-  const prevTheme = usePrevious(theme);
   const introLabel = [disciplines.slice(0, -1).join(', '), disciplines.slice(-1)[0]].join(
     ', and '
   );
-  const currentDiscipline = disciplines.find((item, index) => index === disciplineIndex);
+  // Each line types in only after the line above it has finished
+  const lineGap = 250;
+  const lines = [config.name, config.role, ...disciplines];
+  const lineDelays = lines.reduce((delays, line, index) => {
+    const previous = index === 0 ? 400 - lineGap : delays[index - 1] + decodeDuration(lines[index - 1]) * 1000;
+    return [...delays, previous + lineGap];
+  }, []);
+  const [nameDelay, roleDelay, ...disciplineDelays] = lineDelays;
   const titleId = `${id}-title`;
   const scrollToHash = useScrollToHash();
   const isHydrated = useHydrated();
@@ -36,21 +41,6 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
     const timer = setTimeout(() => setSphereReady(true), 2500);
     return () => clearTimeout(timer);
   }, []);
-
-  useInterval(
-    () => {
-      const index = (disciplineIndex + 1) % disciplines.length;
-      setDisciplineIndex(index);
-    },
-    7000,
-    theme
-  );
-
-  useEffect(() => {
-    if (prevTheme && prevTheme !== theme) {
-      setDisciplineIndex(0);
-    }
-  }, [theme, prevTheme]);
 
   const handleScrollClick = event => {
     event.preventDefault();
@@ -77,7 +67,7 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
             )}
             <header className={styles.text}>
               <h1 className={styles.name} data-visible={visible} id={titleId}>
-                <DecoderText text={config.name} delay={500} slow />
+                <DecoderText text={config.name} delay={nameDelay} slow />
               </h1>
               <Heading level={0} as="h2" className={styles.title}>
                 <VisuallyHidden className={styles.label}>
@@ -89,33 +79,22 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
                     data-status={status}
                     style={cssProps({ delay: tokens.base.durationXS })}
                   >
-                    <DecoderText text={config.role} delay={900} slow />
+                    <DecoderText text={config.role} delay={roleDelay} slow />
                   </span>
                   <span className={styles.line} data-status={status} />
                 </span>
-                <div className={styles.row}>
-                  {disciplines.map(item => (
-                    <Transition
-                      unmount
-                      in={item === currentDiscipline}
-                      timeout={{ enter: 3000, exit: 2000 }}
-                      key={item}
+                {disciplines.map((item, index) => (
+                  <span aria-hidden className={styles.row} key={item}>
+                    <span
+                      className={styles.word}
+                      data-plus={true}
+                      data-status={status}
+                      style={cssProps({ delay: tokens.base.durationL })}
                     >
-                      {({ status, nodeRef }) => (
-                        <span
-                          aria-hidden
-                          ref={nodeRef}
-                          className={styles.word}
-                          data-plus={true}
-                          data-status={status}
-                          style={cssProps({ delay: tokens.base.durationL })}
-                        >
-                          <DecoderText text={item} delay={1300} slow />
-                        </span>
-                      )}
-                    </Transition>
-                  ))}
-                </div>
+                      <DecoderText text={item} delay={disciplineDelays[index]} slow />
+                    </span>
+                  </span>
+                ))}
               </Heading>
             </header>
             <RouterLink

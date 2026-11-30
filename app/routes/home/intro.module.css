@@ -139,6 +139,12 @@
     content: '+';
     margin-right: 10px;
     opacity: 0.4;
+    transition: opacity 0.3s ease;
+  }
+
+  /* Keep the plus hidden until its line starts typing */
+  &[data-plus='true']:has([aria-hidden]:empty)::before {
+    opacity: 0;
   }
 
   &[data-status='entering'] {
