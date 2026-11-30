@@ -89,6 +89,7 @@ const loopIds = {
   iris: LAPTOP,
   'roy-flow': LAPTOP,
   clipper: LAPTOP,
+  sweep: LAPTOP,
 };
 const realIds = ['iris', 'clipper', 'roy-flow'];
 const done = [];

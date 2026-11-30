@@ -39,7 +39,10 @@ const server = spawn('npx', ['serve', 'build/client', '-s', '-l', port], {
 try {
   await waitForServer();
   const browser = await chromium.launch();
+  // ONLY=id,id captures just those projects
+  const only = process.env.ONLY?.split(',');
   for (const project of projects) {
+    if (only && !only.includes(project.id)) continue;
     const [width, height] = sizes[project.device];
     for (const [scale, suffix] of [[1, ''], [2, '-large']]) {
       const context = await browser.newContext({

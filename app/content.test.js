@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { about, experience, projects, resumeUrl } from './content';
 
 describe('content', () => {
-  it('lists the six projects in order', () => {
+  it('lists the seven projects in order', () => {
     expect(projects.map(p => p.id)).toEqual([
       'casa',
       'pipeline',
@@ -10,6 +10,7 @@ describe('content', () => {
       'mais',
       'roy-flow',
       'clipper',
+      'sweep',
     ]);
   });
 
