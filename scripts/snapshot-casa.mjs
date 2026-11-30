@@ -73,7 +73,7 @@ const guard = `<script>
       const target = window.frameElement || window.parent.document.body;
       target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     } catch {}
-  });
+  }, true); // capture: the theme's menus stop Esc from bubbling
   // The store's JSON endpoints refuse cross-origin calls: the product data and the
   // recommendations were saved next to this page, and the cart answers empty
   const own = name => new URL('__HANDLE__.' + name, location.href).href;
@@ -91,7 +91,9 @@ const guard = `<script>
       return nativeFetch(input, init);
     }
     const path = url.pathname;
-    if (path.endsWith('.html.js') || path === '/products/__HANDLE__.js') {
+    // The theme asks for its own path + '.js'; some static hosts drop the .html
+    if (path.endsWith('.html.js') || path === location.pathname + '.js' ||
+        path === '/products/__HANDLE__.js') {
       return nativeFetch(own('product.json'));
     }
     if (path.startsWith('/recommendations/products')) return nativeFetch(own('recs.html'));
