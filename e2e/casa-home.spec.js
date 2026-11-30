@@ -161,7 +161,7 @@ test('from the home page: every mode, every page, Esc and the close button', asy
     /phoenix-floor-lamp\.html$/
   );
   await dialog.getByRole('button', { name: 'Snapshot', exact: true }).click();
-  await expect(dialog.locator('[data-frame="laptop"] img')).toBeVisible();
+  await expect(dialog.locator('[data-frame="laptop"] img').first()).toBeVisible();
   await dialog.getByRole('button', { name: 'Watch', exact: true }).click();
   await expect(dialog.locator('[data-frame="laptop"] video')).toHaveCount(1);
   await dialog.getByRole('button', { name: 'Live', exact: true }).click();

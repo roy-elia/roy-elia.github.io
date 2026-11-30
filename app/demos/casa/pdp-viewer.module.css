@@ -232,6 +232,9 @@
     width: calc(var(--h) * 390 / 844);
     height: var(--h);
     border-radius: calc(var(--h) * 0.075);
+    /* The status bar: the notch sits in it, as on the phone, instead of over the store's
+       header and logo. The page runs in the screen below it. */
+    border-top: calc(var(--h) * 0.056) solid var(--bezel);
   }
 }
 
@@ -283,6 +286,10 @@
    Firefox before 121 drops) */
 .picture {
   display: contents;
+}
+
+.tiles {
+  display: block;
 }
 
 .capture {

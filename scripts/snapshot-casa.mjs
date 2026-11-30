@@ -34,6 +34,14 @@ const blockedSrc = [
   'origin_trials',
   'standard-actions',
   'shop.app',
+  // Session recording (Microsoft Clarity): ~1 s of main-thread work per few seconds of
+  // scrolling, which the demo's own frames share with the frame running it
+  'clarity.ms',
+  // Shopify's performance beacons and consent banner: nothing a visitor sees
+  'perf-kit',
+  'privacy-banner',
+  // Vitals: draws nothing on these pages, and its scroll watchers cost frames
+  'vitals.app',
 ];
 
 // Inline scripts that set up analytics
@@ -47,6 +55,22 @@ const blockedInline = [
   'gtag(',
   'fbq(',
   'ttq.',
+  'clarity',
+];
+
+// Inline scripts dropped by their attributes: Shopify's "leaving the store" interstitial and
+// the contact-form captcha (neither can run in a copy: links open the store in a new tab)
+const blockedInlineAttrs = ['shopify.exit_interstitial', 'captcha-bootstrap'];
+
+// Hosts that only count visits; calls to them are answered empty inside the copy
+const beaconHosts = [
+  'monorail-edge.shopifysvc.com',
+  'otlp-http-production.shopifysvc.com',
+  'error-analytics-sessions-production.shopifysvc.com',
+  'get.geojs.io',
+  'tracking.aws.judge.me',
+  'www.shopify.com',
+  'clarity.ms',
 ];
 
 // Runs first inside the copy: keeps navigation out of the frame (the store refuses to be
@@ -117,6 +141,30 @@ const guard = `<script data-casa-demo>
   const json = body => new Response(JSON.stringify(body), {
     headers: { 'Content-Type': 'application/json' } });
   const nativeFetch = window.fetch.bind(window);
+  // Visit counters and telemetry: nothing to count in a demo, and each call costs the frame
+  const beacons = __BEACONS__;
+  const isBeacon = value => {
+    try {
+      const host = new URL(String(value), document.baseURI).hostname;
+      return beacons.some(part => host === part || host.endsWith('.' + part));
+    } catch {
+      return false;
+    }
+  };
+  if (navigator.sendBeacon) {
+    const beacon = navigator.sendBeacon.bind(navigator);
+    navigator.sendBeacon = (url, data) => (isBeacon(url) ? true : beacon(url, data));
+  }
+  const xhrOpen = XMLHttpRequest.prototype.open;
+  const xhrSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+    this.__casaBeacon = isBeacon(url);
+    return xhrOpen.call(this, method, url, ...rest);
+  };
+  XMLHttpRequest.prototype.send = function (...args) {
+    if (this.__casaBeacon) return;
+    return xhrSend.apply(this, args);
+  };
   window.fetch = (input, init) => {
     let url;
     try {
@@ -124,6 +172,7 @@ const guard = `<script data-casa-demo>
     } catch {
       return nativeFetch(input, init);
     }
+    if (isBeacon(url.href)) return Promise.resolve(new Response(null, { status: 204 }));
     const path = url.pathname;
     // The theme asks for its own path + '.js'; some static hosts drop the .html
     if (path.endsWith('.html.js') || path === location.pathname + '.js' ||
@@ -168,12 +217,15 @@ const hideCss =
   'html, body { overflow-x: clip !important; }</style>';
 
 const guardFor = handle =>
-  guard.replace('__PRODUCT__', `${STORE}/products/${handle}`).replaceAll('__HANDLE__', handle);
+  guard
+    .replace('__PRODUCT__', `${STORE}/products/${handle}`)
+    .replace('__BEACONS__', JSON.stringify(beaconHosts))
+    .replaceAll('__HANDLE__', handle);
 
 function clean(html, handle) {
   let out = html;
   // Drop blocked external scripts
-  out = out.replace(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>\s*<\/script>/gi, (tag, src) =>
+  out = out.replace(/<script\b[^>]*\bsrc=(["'])([^"']+)\1[^>]*>\s*<\/script>/gi, (tag, _q, src) =>
     blockedSrc.some(part => src.includes(part)) ? '' : tag
   );
   // Drop analytics inline scripts (JSON data blocks are kept)
@@ -182,6 +234,7 @@ function clean(html, handle) {
     if (/type="application\/(ld\+)?json"/.test(attrs) || /type="importmap"/.test(attrs)) {
       return tag;
     }
+    if (blockedInlineAttrs.some(part => attrs.includes(part))) return '';
     return blockedInline.some(part => body.includes(part)) ? '' : tag;
   });
   // Prefetch / preconnect hints for the stripped hosts
