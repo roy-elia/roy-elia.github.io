@@ -458,6 +458,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       const ms =
         (duration ?? durations[state.path] * Math.abs(target - from)) *
         (window.__takeoverProbe?.timeScale ?? 1);
+      // Test probe only: tweens records each move, so a test can check its length, not the clock
+      window.__takeoverProbe?.tweens?.push({ target, from, ms });
       if (ms <= 0) {
         state.anim = null;
         progress.set(target);

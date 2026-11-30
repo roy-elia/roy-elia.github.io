@@ -26,13 +26,16 @@ test.describe('iris', () => {
     }
     // Hovering a petal lights it and names it in the centre
     const jpeg = wheel.getByRole('button', { name: 'JPEG', exact: true });
-    const target = await centre(jpeg);
-    await page.mouse.move(target.x, target.y, { steps: 8 });
-    await expect(jpeg).toHaveAttribute('data-hot', 'true');
+    // The wheel grows open under the pointer: aim again until the petal sits where it lands
+    await expect(async () => {
+      const target = await centre(jpeg);
+      await page.mouse.move(target.x, target.y, { steps: 4 });
+      await expect(jpeg).toHaveAttribute('data-hot', 'true', { timeout: 500 });
+    }).toPass({ timeout: 15_000 });
     await page.mouse.up();
     await expect(wheel).toHaveCount(0);
     await expect(page.getByRole('status').filter({ hasText: 'Convert to JPEG' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^beach\.jpg/ })).toBeVisible({ timeout: 4000 });
+    await expect(page.getByRole('button', { name: /^beach\.jpg/ })).toBeVisible();
     await expect(page.getByText('Convert to JPEG: saved 1 file')).toBeVisible();
     // Reset puts the desktop back
     await page.getByRole('button', { name: 'Reset' }).click();

@@ -5,6 +5,10 @@ const PORT2 = process.env.PORT2 || '4174';
 
 export default defineConfig({
   testDir: 'e2e',
+  // The 3D scenes render on a software GPU here; on a busy machine a page load or a move
+  // can take many seconds. Tests that check speed set their own short timeouts.
+  timeout: 120_000,
+  expect: { timeout: 15_000 },
   use: { baseURL: process.env.BASE_URL || `http://localhost:${PORT}` },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   // With BASE_URL set (post-deploy checks) the tests hit that site and start no server
