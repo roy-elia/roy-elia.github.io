@@ -3,6 +3,8 @@ import { casaPages } from '~/media';
 import styles from './pdp-viewer.module.css';
 
 const LAPTOP_WIDTH = 1440;
+// The longest the phone's live page waits for the laptop's to show before it starts
+const PHONE_DELAY_MS = 2500;
 const PHONE_WIDTH = 390;
 // The most the phone recording may run apart from the laptop's before it is pulled back
 const MAX_DRIFT_S = 0.3;
@@ -77,23 +79,52 @@ const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLay
 // The page's own HTML, saved by scripts/snapshot-casa.mjs: the store refuses to be framed
 const liveSrc = handle => `${import.meta.env.BASE_URL ?? '/'}casa-live/${handle}.html`;
 
+// The longest a parsed page stays behind its poster while its first screen draws
+const REVEAL_CAP_MS = 6000;
+
+// Every large image on the page's first screen (the gallery, the hero) has finished, drawn
+// or failed: shown any earlier, the page flashes a white box where its gallery will be.
+// Thumbnails and fonts may still arrive, as they do on the store itself.
+const LARGE_SHARE = 0.08;
+function firstScreenDrawn(doc) {
+  const win = doc.defaultView;
+  if (!win) return false;
+  const area = win.innerWidth * win.innerHeight;
+  return [...doc.images].every(img => {
+    if (img.complete) return true;
+    const r = img.getBoundingClientRect();
+    const w = Math.min(r.right, win.innerWidth) - Math.max(r.left, 0);
+    const h = Math.min(r.bottom, win.innerHeight) - Math.max(r.top, 0);
+    const large = w > 0 && h > 0 && w * h >= area * LARGE_SHARE;
+    return !large || win.getComputedStyle(img).visibility === 'hidden';
+  });
+}
+
 // The real product page, running at its own width (1440 or 390 CSS px) and scaled to fit
-// the screen, so the theme's animations, galleries and scroll effects all work. The
-// capture stays underneath until the page has painted.
-function LiveFrame({ side, handle, width, title, frameRef, onReady }) {
+// the screen, so the theme's animations, galleries and scroll effects all work. A sharp
+// still of its first screen stays on top until the page has drawn that screen itself.
+function LiveFrame({ side, handle, width, title, frameRef, onReady, start = true }) {
   const boxRef = useRef(null);
   const [fit, setFit] = useState(null);
   const [loaded, setLoaded] = useState(false);
   const iframeRef = useRef(null);
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
-  const hasFrame = fit != null;
+  const hasFrame = fit != null && start;
 
-  // Ready once the frame's document is parsed, not fully loaded: opened over the home page,
-  // the page's videos hold the connections and the load event can take many seconds
+  // Shown once the page is parsed and its first screen has drawn, not at its load event,
+  // which the store's apps and videos can hold back for many seconds. A visitor who
+  // scrolls, taps or types into it first, or a first screen that takes over
+  // REVEAL_CAP_MS, shows it at once.
   useEffect(() => {
     const el = iframeRef.current;
     if (!el || loaded) return;
+    let parsedAt = 0;
+    let attached = null;
+    const reveal = () => {
+      setLoaded(true);
+      readyRef.current?.(el);
+    };
     const check = () => {
       let doc = null;
       try {
@@ -102,15 +133,28 @@ function LiveFrame({ side, handle, width, title, frameRef, onReady }) {
         return;
       }
       if (!doc || doc.readyState === 'loading' || doc.URL === 'about:blank') return;
-      setLoaded(true);
-      readyRef.current?.(el);
+      if (!parsedAt) {
+        parsedAt = performance.now();
+        attached = doc.defaultView;
+        for (const type of ['wheel', 'pointerdown', 'touchstart', 'keydown']) {
+          attached?.addEventListener(type, reveal, { capture: true, passive: true });
+        }
+      }
+      if (firstScreenDrawn(doc) || performance.now() - parsedAt > REVEAL_CAP_MS) reveal();
     };
     el.addEventListener('load', check);
-    const timer = setInterval(check, 250);
+    const timer = setInterval(check, 150);
     check();
     return () => {
       el.removeEventListener('load', check);
       clearInterval(timer);
+      for (const type of ['wheel', 'pointerdown', 'touchstart', 'keydown']) {
+        try {
+          attached?.removeEventListener(type, reveal, { capture: true });
+        } catch {
+          // The frame's window is gone
+        }
+      }
     };
   }, [hasFrame, loaded]);
 
@@ -131,12 +175,12 @@ function LiveFrame({ side, handle, width, title, frameRef, onReady }) {
     <div ref={boxRef} className={styles.live} data-loaded={loaded}>
       <img
         className={styles.livePoster}
-        src={side.captureSmall ?? side.capture}
+        src={side.fold}
         alt=""
         aria-hidden
         draggable={false}
       />
-      {fit && (
+      {hasFrame && (
         <iframe
           ref={el => {
             iframeRef.current = el;
@@ -146,6 +190,7 @@ function LiveFrame({ side, handle, width, title, frameRef, onReady }) {
           className={styles.liveFrame}
           src={liveSrc(handle)}
           title={title}
+          data-handle={handle}
           width={width}
           height={fit.height}
           style={{ transform: `scale(${fit.scale})` }}
@@ -238,9 +283,48 @@ export function PdpViewer() {
 
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
+  // Once the first live page shows, fetch the other pages' first-screen stills and HTML
+  // at low priority: switching then shows a sharp still at once and the page swaps in
+  // from the HTTP cache (the theme's files are shared and cached by the first page)
+  const warmed = useRef(null);
+  useEffect(
+    () => () => {
+      warmed.current?.forEach(img => img.removeAttribute('src'));
+    },
+    []
+  );
+  const warmUp = useCallback(() => {
+    if (warmed.current) return;
+    warmed.current = [];
+    for (const item of casaPages) {
+      for (const side of [item.desktop, item.mobile]) {
+        const img = new Image();
+        img.decoding = 'async';
+        img.fetchPriority = 'low';
+        img.src = side.fold;
+        warmed.current.push(img);
+      }
+      fetch(liveSrc(item.handle), { priority: 'low' }).catch(() => {});
+    }
+  }, []);
+
+  // The phone's copy of a page starts once the laptop's has shown (or after a moment): the
+  // two load the same ~100 store images in two sizes, and the laptop's first screen should
+  // not queue behind the phone's
+  const [phoneStart, setPhoneStart] = useState(null);
+  useEffect(() => {
+    if (mode !== 'live') return;
+    const timer = setTimeout(() => setPhoneStart(page.handle), PHONE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [mode, page.handle]);
+
   // Live mode: keep the two running pages at the same share of their length
   const liveSync = useRef({ busy: null, frame: 0 });
   const attachLive = useCallback(iframe => {
+    warmUp();
+    if (iframe === laptopLive.current) {
+      setPhoneStart(iframe.getAttribute('data-handle'));
+    }
     const win = iframe?.contentWindow;
     if (!win || win.__casaSync) return;
     win.__casaSync = true;
@@ -270,7 +354,7 @@ export function PdpViewer() {
       },
       { passive: true }
     );
-  }, []);
+  }, [warmUp]);
 
   useEffect(() => () => cancelAnimationFrame(liveSync.current.frame), []);
 
@@ -428,6 +512,7 @@ export function PdpViewer() {
                     title={item.label}
                     frameRef={item.liveRef}
                     onReady={attachLive}
+                    start={item.kind === 'laptop' || phoneStart === page.handle}
                   />
                 ) : mode === 'scroll' ? (
                   <Capture

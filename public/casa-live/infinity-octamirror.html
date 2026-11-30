@@ -2,9 +2,22 @@
   
   lang="en"
 >
-  <head><base href="https://casadilumo.com/products/infinity-octamirror"><meta name="robots" content="noindex"><style data-casa-demo>.casa-announcement-section, .casa-announcement, [class*="kl-teaser-"], .casa-footer__newsletter, shopify-accelerated-checkout, shopify-accelerated-checkout-cart, shop-pay-wallet-button, shopify-payment-terms, shop-follow-button { display: none !important; } html, body { overflow-x: clip !important; }</style><script>
+  <head><base href="https://casadilumo.com/products/infinity-octamirror"><meta name="robots" content="noindex"><style data-casa-demo>.casa-announcement-section, .casa-announcement, [class*="kl-teaser-"], .casa-footer__newsletter, shopify-accelerated-checkout, shopify-accelerated-checkout-cart, shop-pay-wallet-button, shopify-payment-terms, shop-follow-button { display: none !important; } html, body { overflow-x: clip !important; }</style><script data-casa-demo>
 (() => {
   const store = "https://casadilumo.com";
+  // Keep the console to the page's own messages: Chrome refuses unload handlers in a
+  // frame (a policy violation per handler), and Shop's sign-in frame refuses to be framed
+  const addListener = window.addEventListener;
+  window.addEventListener = function (type, ...rest) {
+    if (type === 'unload') return;
+    return addListener.call(this, type, ...rest);
+  };
+  const frameSrc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'src');
+  Object.defineProperty(HTMLIFrameElement.prototype, 'src', {
+    configurable: true,
+    get() { return frameSrc.get.call(this); },
+    set(value) { if (!String(value).startsWith('https://shop.app/')) frameSrc.set.call(this, value); },
+  });
   document.addEventListener('click', event => {
     const link = event.target.closest?.('a[href]');
     if (!link) return;
@@ -48,6 +61,20 @@
       return nativeFetch(own('product.json'));
     }
     if (path.startsWith('/recommendations/products')) return nativeFetch(own('recs.html'));
+    // Analytics: the store refuses it cross-origin, and a demo has nothing to count
+    if (path === '/api/collect') return Promise.resolve(new Response(null, { status: 204 }));
+    // The delivery-date feed is refused cross-origin too: answer empty, as that failure did,
+    // and the card keeps the dates saved in the page
+    if (url.searchParams.get('view') === 'casa-edd') {
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
+    // The search's empty state is a section the page asks its own URL for; a static copy
+    // answers with the whole page, which has none, and the theme throws
+    if (url.searchParams.get('section_id') === 'predictive-search-empty') {
+      return Promise.resolve(new Response(
+        '<div class="predictive-search-empty-section"></div>',
+        { headers: { 'Content-Type': 'text/html' } }));
+    }
     if (path === '/cart.js' || path === '/cart' || path.startsWith('/cart/')) {
       return Promise.resolve(json(emptyCart));
     }

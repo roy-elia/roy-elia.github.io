@@ -35,6 +35,9 @@ const side = (handle, kind) => ({
   // Mobile captures are 390 px wide already.
   captureSmall: kind === 'desktop' ? `/media/casa/${handle}-${kind}-capture-720.jpg` : null,
   captureHeight: heights[handle]?.[kind] ?? 0,
+  // The live page's first screen at 1.5x (desktop) or 2x (phone), shown while it loads
+  // (scripts/capture-casa-folds.mjs)
+  fold: `/media/casa/${handle}-${kind}-fold.webp`,
 });
 
 export const casaPages = casaHandles.map(([handle, name]) => ({

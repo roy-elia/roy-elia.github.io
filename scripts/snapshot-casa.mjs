@@ -6,7 +6,7 @@
 // Analytics, chat, loyalty and checkout preloads are stripped: they track or pop up, and
 // none of them is part of the page a visitor came to see. Run again after a theme change.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { casaHandles } from '../app/media-pages.js';
 
@@ -51,9 +51,22 @@ const blockedInline = [
 
 // Runs first inside the copy: keeps navigation out of the frame (the store refuses to be
 // framed, so a link followed in place would show an error) and answers the store's JSON calls
-const guard = `<script>
+const guard = `<script data-casa-demo>
 (() => {
   const store = ${JSON.stringify(STORE)};
+  // Keep the console to the page's own messages: Chrome refuses unload handlers in a
+  // frame (a policy violation per handler), and Shop's sign-in frame refuses to be framed
+  const addListener = window.addEventListener;
+  window.addEventListener = function (type, ...rest) {
+    if (type === 'unload') return;
+    return addListener.call(this, type, ...rest);
+  };
+  const frameSrc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'src');
+  Object.defineProperty(HTMLIFrameElement.prototype, 'src', {
+    configurable: true,
+    get() { return frameSrc.get.call(this); },
+    set(value) { if (!String(value).startsWith('https://shop.app/')) frameSrc.set.call(this, value); },
+  });
   document.addEventListener('click', event => {
     const link = event.target.closest?.('a[href]');
     if (!link) return;
@@ -97,6 +110,20 @@ const guard = `<script>
       return nativeFetch(own('product.json'));
     }
     if (path.startsWith('/recommendations/products')) return nativeFetch(own('recs.html'));
+    // Analytics: the store refuses it cross-origin, and a demo has nothing to count
+    if (path === '/api/collect') return Promise.resolve(new Response(null, { status: 204 }));
+    // The delivery-date feed is refused cross-origin too: answer empty, as that failure did,
+    // and the card keeps the dates saved in the page
+    if (url.searchParams.get('view') === 'casa-edd') {
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
+    // The search's empty state is a section the page asks its own URL for; a static copy
+    // answers with the whole page, which has none, and the theme throws
+    if (url.searchParams.get('section_id') === 'predictive-search-empty') {
+      return Promise.resolve(new Response(
+        '<div class="predictive-search-empty-section"></div>',
+        { headers: { 'Content-Type': 'text/html' } }));
+    }
     if (path === '/cart.js' || path === '/cart' || path.startsWith('/cart/')) {
       return Promise.resolve(json(emptyCart));
     }
@@ -136,6 +163,23 @@ function clean(html, handle) {
   const base = `<base href="${STORE}/products/${handle}">`;
   out = out.replace(/<head([^>]*)>/i, `<head$1>${base}<meta name="robots" content="noindex">${hideCss}${guardFor(handle)}`);
   return out;
+}
+
+// What clean() put in <head>: the old guard had no marker, the new one has data-casa-demo
+const injected =
+  /<base href="https:\/\/casadilumo\.com\/products\/[^"]+"><meta name="robots" content="noindex"><style data-casa-demo>[\s\S]*?<\/style><script(?: data-casa-demo)?>[\s\S]*?<\/script>/;
+
+// --reclean: apply the current rules to the saved pages, without fetching them again
+if (process.argv.includes('--reclean')) {
+  for (const [handle, name] of casaHandles) {
+    const file = `${outDir}${handle}.html`;
+    const saved = readFileSync(file, 'utf8');
+    if (!injected.test(saved)) throw new Error(`${file}: no injected block found`);
+    const html = clean(saved.replace(injected, ''), handle);
+    writeFileSync(file, html);
+    console.log(`${name}: re-cleaned, ${(html.length / 1024).toFixed(0)} KB`);
+  }
+  process.exit(0);
 }
 
 for (const [handle, name] of casaHandles) {
