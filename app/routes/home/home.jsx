@@ -97,11 +97,15 @@ export const Home = () => {
   // What was clicked to open it, so the demo can grow out of that device
   const opener = useRef({ id: null, trigger: null, modelRef: null });
   const lastDemoId = useRef(demoId);
-  if (lastDemoId.current && !demoId) opener.current = { id: null, trigger: null, modelRef: null };
+  // The history entry a close has already left, so a second close never goes back twice.
+  // Cleared once the demo is gone: Forward can bring the same entry (and key) back.
+  const closedKey = useRef(null);
+  if (lastDemoId.current && !demoId) {
+    opener.current = { id: null, trigger: null, modelRef: null };
+    closedKey.current = null;
+  }
   lastDemoId.current = demoId;
   const fromClick = !!demoId && opener.current.id === demoId;
-  // The history entry a close has already left, so a second close never goes back twice
-  const closedKey = useRef(null);
 
   function openDemo(id, trigger, modelRef) {
     // A second click on the device mid-dive (it sits inside the button) closes it again

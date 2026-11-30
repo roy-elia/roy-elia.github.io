@@ -39,7 +39,7 @@ const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLay
 
 const clamp01 = value => Math.min(1, Math.max(0, value));
 
-function getViewport() {
+function measureViewport() {
   return {
     x: 0,
     y: 0,
@@ -73,6 +73,11 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   const progress = useMotionValue(0);
   // Everything the running transition needs, kept out of React state
   const run = useRef({ phase: 'closed' });
+  // The newest props, for work that outlives the render that started it (a queued reopen)
+  const latest = useRef({});
+  latest.current = { projectId: project?.id ?? null, trigger, modelRef };
+  // The window's size, cached while a demo is up and refreshed on resize
+  const getViewport = useCallback(() => run.current.viewport ?? measureViewport(), []);
   const demoMounted = useRef(null);
 
   const shown = projects.find(item => item.id === shownId) ?? null;
@@ -201,7 +206,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         style.clipPath = clipInset(lerpRect(screen, viewport, h), viewport);
       }
     },
-    [drawFrames, getDeviceRect, getFrames]
+    [drawFrames, getDeviceRect, getFrames, getViewport]
   );
 
   const clearLayerStyle = useCallback(() => {
@@ -254,7 +259,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       return true;
     }
     return false;
-  }, [getDeviceRect]);
+  }, [getDeviceRect, getViewport]);
 
   const setRunPath = useCallback(next => {
     run.current.path = next;
@@ -266,16 +271,21 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
     state.anim?.stop();
     state.anim = null;
     syncHandle();
+    // Another demo was asked for while this one closed: it opens right after
+    const queued = latest.current.projectId;
     if (state.diving) {
       state.handle.setHidden(false);
-      state.handle.endDive();
+      state.handle.endDive(queued ? { holdGate: TAKEOVER_SCENE } : undefined);
       state.diving = false;
     }
     clearFrames();
-    setActiveScene(null);
+    // Keep the scenes paused straight through into the next demo
+    if (!queued) setActiveScene(null);
     unlockScroll();
     delete document.documentElement.dataset.diveFallback;
     window.removeEventListener('resize', state.onResize);
+    state.viewport = null;
+    state.frozenDive = false;
     const focusTarget = state.trigger?.isConnected
       ? state.trigger
       : document.querySelector(`[data-device-button="${state.id}"]`);
@@ -283,20 +293,37 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
     setShownId(null);
     setRunPath(null);
     progress.set(0);
+    if (queued) {
+      state.startOpen(queued);
+      return;
+    }
     if (focusTarget) {
       if (!visibleRect(elementRect(focusTarget), getViewport())) {
         focusTarget.scrollIntoView({ block: 'center' });
       }
       focusTarget.focus({ preventScroll: true });
     }
-  }, [clearFrames, progress, setPhaseBoth, setRunPath, syncHandle, unlockScroll]);
+  }, [
+    clearFrames,
+    getViewport,
+    progress,
+    setPhaseBoth,
+    setRunPath,
+    syncHandle,
+    unlockScroll,
+  ]);
 
   const finishOpen = useCallback(() => {
     const state = run.current;
     state.anim?.stop();
     state.anim = null;
     syncHandle();
-    if (state.diving) {
+    if (state.diving && state.frozenDive) {
+      // A dropped dive kept its last frame under the expand; the demo covers it now
+      state.handle.endDive({ holdGate: TAKEOVER_SCENE });
+      state.diving = false;
+      state.frozenDive = false;
+    } else if (state.diving) {
       // The demo covers the window: hide the canvas and stop even this scene
       state.handle.setHidden(true);
       setActiveScene(TAKEOVER_SCENE);
@@ -327,9 +354,12 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
           const live = run.current;
           try {
             if (live.path === 'dive' && live.phase === 'opening') {
-              const gone = !live.handle?.isMounted();
-              if (gone || (live.monitor && live.monitor.tick(performance.now()) === 'drop')) {
-                live.dropToExpand(value);
+              if (!live.handle?.isMounted()) {
+                live.dropToExpand(value, 'gone');
+                return;
+              }
+              if (live.monitor && live.monitor.tick(performance.now()) === 'drop') {
+                live.dropToExpand(value, 'drop');
                 return;
               }
             }
@@ -349,7 +379,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
 
   // This device cannot keep up with the dive: finish the opening in 2D from the screen
   const dropToExpand = useCallback(
-    value => {
+    (value, reason) => {
       const state = run.current;
       state.anim?.stop();
       state.anim = null;
@@ -359,12 +389,14 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         mounted && state.twoScreens
           ? [state.handle.getScreenRect(0), state.handle.getScreenRect(1)]
           : [];
-      if (mounted) state.handle.endDive({ holdGate: TAKEOVER_SCENE });
-      else setActiveScene(TAKEOVER_SCENE);
-      state.diving = false;
+      // The canvas keeps the dive's last frame (no device-at-rest flash) and stops
+      // drawing; the camera lands once the demo covers it (finishOpen)
+      setActiveScene(TAKEOVER_SCENE);
+      if (mounted) state.frozenDive = true;
+      else state.diving = false;
       state.monitor = null;
       syncHandle();
-      document.documentElement.dataset.diveFallback = 'expand';
+      if (reason === 'drop') document.documentElement.dataset.diveFallback = 'expand';
       setRunPath('expand');
       state.fromRect = rect ?? elementRect(state.trigger) ?? getViewport();
       state.frameFrom = frameFrom;
@@ -373,7 +405,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       draw(0);
       tween(1, finishOpen, remaining);
     },
-    [draw, finishOpen, getDeviceRect, progress, setRunPath, syncHandle, tween]
+    [draw, finishOpen, getDeviceRect, getViewport, progress, setRunPath, syncHandle, tween]
   );
 
   // Test probe only (window.__takeoverProbe): seek the transition by hand
@@ -398,6 +430,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       const state = run.current;
       const seq = (state.seq ?? 0) + 1;
       const project = projects.find(item => item.id === id);
+      const { trigger, modelRef } = latest.current;
       const handle = modelRef?.current ?? null;
       Object.assign(state, {
         seq,
@@ -411,6 +444,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         diving: false,
         resized: false,
         closeRequested: false,
+        frozenDive: false,
+        viewport: measureViewport(),
         dropToExpand,
       });
 
@@ -419,6 +454,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       state.onResize = () => {
         run.current.resized = true;
         run.current.frames = null;
+        run.current.viewport = measureViewport();
       };
       window.addEventListener('resize', state.onResize);
 
@@ -480,33 +516,53 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       exposeProbe,
       finishOpen,
       getDeviceRect,
+      getViewport,
       lockScroll,
       measureExpandFrom,
-      modelRef,
       progress,
       setPhaseBoth,
       setRunPath,
       syncHandle,
-      trigger,
       tween,
     ]
   );
+  run.current.startOpen = startOpen;
 
   const startClose = useCallback(() => {
     const state = run.current;
     const wasOpen = state.phase === 'open';
-    state.seq = (state.seq ?? 0) + 1;
+    const seq = (state.seq ?? 0) + 1;
+    state.seq = seq;
     state.monitor = null;
     setPhaseBoth('closing');
-    syncHandle();
-    // The dived scene was remounted under the demo: close in 2D instead
-    if (state.path === 'dive' && !state.diving) setRunPath('expand');
 
     // Not moving yet (still waiting on the demo's code): nothing to reverse
     if (!state.anim && !wasOpen) {
       finishClose();
       return;
     }
+
+    // Back is a POP: the router restores the page's scroll after this commit. Measure
+    // the device on the next frame, once the page sits where the close will land.
+    requestAnimationFrame(() => {
+      if (run.current.seq !== seq || run.current.phase !== 'closing') return;
+      run.current.reverse(wasOpen);
+    });
+  }, [finishClose, setPhaseBoth]);
+
+  // The second half of startClose, a frame later; rebuilt each render, read through run
+  run.current.reverse = wasOpen => {
+    const state = run.current;
+    syncHandle();
+    if (state.frozenDive) {
+      // Reversing a dropped dive: land the camera, then shrink to the device at rest
+      state.handle.endDive({ holdGate: TAKEOVER_SCENE });
+      state.diving = false;
+      state.frozenDive = false;
+      if (!measureExpandFrom()) setRunPath('fade');
+    }
+    // The dived scene was remounted under the demo: close in 2D instead
+    if (state.path === 'dive' && !state.diving) setRunPath('expand');
 
     if (wasOpen) {
       // The window may have changed size: put the device on screen before measuring it
@@ -537,18 +593,12 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         return;
       }
     }
-    if (window.__takeoverProbe?.holdClose) return;
+    if (window.__takeoverProbe?.holdClose) {
+      layerRef.current.dataset.probeHeld = 'close';
+      return;
+    }
     tween(0, finishClose);
-  }, [
-    draw,
-    finishClose,
-    measureExpandFrom,
-    progress,
-    setPhaseBoth,
-    setRunPath,
-    syncHandle,
-    tween,
-  ]);
+  };
 
   // The URL drives open and closed: a click, Back, Forward or a /?demo= link
   useClientLayoutEffect(() => {
@@ -558,6 +608,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         startOpen(project.id);
       } else if (state.phase === 'closing' && state.id === project.id) {
         // Forward mid-close: run the same path open again from here
+        state.seq = (state.seq ?? 0) + 1;
         state.closeRequested = false;
         setPhaseBoth('opening');
         if (state.diving) {
@@ -565,7 +616,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
           state.monitor = null;
         }
         tween(1, finishOpen);
-      } else if (state.id !== project.id) {
+      } else if (state.phase !== 'closing' && state.id !== project.id) {
+        // While closing, another id waits for finishClose, which opens it next
         state.id = project.id;
         setShowReal(false);
         setShownId(project.id);
@@ -667,6 +719,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
             controls
             autoPlay
             muted
+            loop
             playsInline
           >
             <source src={realClip.webm} type="video/webm" />

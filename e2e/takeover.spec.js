@@ -202,6 +202,11 @@ test('a second click on the device mid-dive closes it', async ({ page }) => {
 });
 
 test('resize while open', async ({ page }) => {
+  // Hold the close once it has measured, so the test can check where it lands
+  await page.addInitScript(() => {
+    window.__takeoverProbe = { holdClose: true };
+    window.__diveProbe = true;
+  });
   await page.goto('/');
   const button = await settle(page, 'iris');
   await button.click();
@@ -213,9 +218,79 @@ test('resize while open', async ({ page }) => {
   const box = await dialog.boundingBox();
   expect(box).toEqual({ x: 0, y: 0, width: 1000, height: 700 });
   await page.keyboard.press('Escape');
+  await expect(dialog).toHaveAttribute('data-probe-held', 'close');
+
+  // The close shrinks to where the device is now (after Back restored the scroll)
+  await dialog.evaluate(node => node.__takeover.seek(0));
+  const landed = await dialog.evaluate(node => {
+    const { x, y, width, height } = node.getBoundingClientRect();
+    return { x, y, width, height };
+  });
+  const expected = await button.evaluate(node => {
+    const viewport = { width: innerWidth, height: innerHeight };
+    const onScreen = r =>
+      r && r.width > 0 && r.x < viewport.width && r.x + r.width > 0 &&
+      r.y < viewport.height && r.y + r.height > 0;
+    const screen = node.querySelector('canvas')?.parentElement.__diveHandle?.getScreenRect(0);
+    if (onScreen(screen)) return screen;
+    const { x, y, width, height } = node.getBoundingClientRect();
+    return { x, y, width, height };
+  });
+  for (const key of ['x', 'y', 'width', 'height']) {
+    expect(Math.abs(landed[key] - expected[key]), key).toBeLessThanOrEqual(3);
+  }
+  const scrollY = await page.evaluate(() => window.scrollY);
+  await dialog.evaluate(node => node.__takeover.close());
   await expect(dialog).toHaveCount(0);
+  await page.waitForTimeout(300);
+  // Nothing scrolls after the close lands
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
   await expect(button).toBeFocused();
   await expect(button).toBeInViewport();
+});
+
+test('closing, then Forward, then the close button closes again', async ({ page }) => {
+  await page.goto('/');
+  const button = device(page, 'pipeline');
+  await button.scrollIntoViewIfNeeded();
+  await button.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  await dialog.getByRole('button', { name: 'Close demo' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL('/');
+  await page.goForward();
+  await expect(page).toHaveURL('/?demo=pipeline');
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  await dialog.getByRole('button', { name: 'Close demo' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL('/');
+  // And Esc too
+  await page.goForward();
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL('/');
+});
+
+test('opening another device while one closes opens it next', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/');
+  const iris = await settle(page, 'iris');
+  await iris.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveAttribute('data-phase', 'closing');
+  await expect(page).toHaveURL('/');
+  // The demo still covers the page, so click the other device from script
+  await page.evaluate(() => document.querySelector('[data-device-button="casa"]').click());
+  await expect(page).toHaveURL('/?demo=casa');
+  await expect(dialog).toHaveAccessibleName('Casa Di Lumo');
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL('/');
 });
 
 test('deep link has no dive', async ({ page }) => {
