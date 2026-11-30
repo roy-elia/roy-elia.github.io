@@ -1,6 +1,8 @@
 // Times the first frames of a dive. Too many slow frames early on means this
 // device cannot keep up, so the caller hands the rest of the move to the 2D expand.
-// A drop is final; a slow frame that lands after the window does not count.
+// A drop is final. A slow gap counts when it starts inside the window, even if it
+// ends after it, and a long stall counts once for every `slowMs` it lasted
+// (a 250 ms stall is five slow frames, not one).
 export function createFrameMonitor({ windowMs = 200, slowMs = 50, maxSlow = 2 } = {}) {
   let start = null;
   let last = null;
@@ -12,7 +14,8 @@ export function createFrameMonitor({ windowMs = 200, slowMs = 50, maxSlow = 2 } 
       if (dropped) return 'drop';
       if (start === null) start = now;
       else {
-        if (now - start <= windowMs && now - last > slowMs) slow += 1;
+        const gap = now - last;
+        if (last - start < windowMs && gap > slowMs) slow += Math.max(1, Math.floor(gap / slowMs));
         if (slow >= maxSlow) dropped = true;
       }
       last = now;

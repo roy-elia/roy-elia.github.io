@@ -80,6 +80,25 @@ describe('fitCameraToScreen', () => {
   });
 });
 
+describe('fitCameraToScreen with degenerate input', () => {
+  const finite = pose =>
+    [pose.position, pose.target, pose.up].every(v => v.toArray().every(Number.isFinite));
+
+  it('returns a finite pose for a zero-size viewport', () => {
+    const pose = fitCameraToScreen({ corners: screen, fov: 36, aspect: 0 / 0 });
+    expect(finite(pose)).toBe(true);
+    expect(pose.position.distanceTo(pose.target)).toBeGreaterThan(0);
+  });
+
+  it('returns a finite pose for a zero-size screen', () => {
+    const point = new Vector3(1, 2, 3);
+    const pose = fitCameraToScreen({ corners: [point, point, point, point], fov: 36, aspect: 1.6 });
+    expect(finite(pose)).toBe(true);
+    expect(pose.position.distanceTo(pose.target)).toBeGreaterThan(0);
+    expect(pose.up.length()).toBeCloseTo(1, 6);
+  });
+});
+
 describe('screenCornersFromBox', () => {
   it('finds the face, normal and up of a thin box under any rotation', () => {
     const box = { min: new Vector3(-0.8, -0.5, -0.01), max: new Vector3(0.8, 0.5, 0.01) };
@@ -131,6 +150,12 @@ describe('lerpViewOffset', () => {
   const from = { x: 100, y: 200, width: 400, height: 300 };
   const to = { x: 0, y: 0, width: 1600, height: 1000 };
 
+  it('writes into a reused rect when given one', () => {
+    const out = { x: 0, y: 0, width: 0, height: 0 };
+    expect(lerpViewOffset(from, to, 0.5, out)).toBe(out);
+    expect(out).toEqual({ x: 50, y: 100, width: 1000, height: 650 });
+  });
+
   it('gives the from rect, the midpoint and the to rect', () => {
     expect(lerpViewOffset(from, to, 0)).toEqual(from);
     expect(lerpViewOffset(from, to, 0.5)).toEqual({ x: 50, y: 100, width: 1000, height: 650 });
@@ -158,5 +183,18 @@ describe('interpolatePose', () => {
     expect(interpolatePose(rest, fit, 0).position.toArray()).toEqual([0, 0, 8]);
     expect(interpolatePose(rest, fit, 1).target.toArray()).toEqual([1, 0, 0]);
     expect(interpolatePose(rest, fit, 0.5).position.toArray()).toEqual([0.5, 0, 5]);
+  });
+
+  it('writes into reused vectors when given them', () => {
+    const rest = { position: new Vector3(0, 0, 8), target: new Vector3(), up: new Vector3(0, 1, 0) };
+    const fit = { position: new Vector3(1, 0, 2), target: new Vector3(1, 0, 0), up: new Vector3(0, 1, 0) };
+    const out = { position: new Vector3(), target: new Vector3(), up: new Vector3() };
+    const { position } = out;
+    expect(interpolatePose(rest, fit, 0.5, out)).toBe(out);
+    expect(out.position).toBe(position);
+    expect(out.position.toArray()).toEqual([0.5, 0, 5]);
+    expect(out.target.toArray()).toEqual([0.5, 0, 0]);
+    // The inputs are left alone
+    expect(rest.position.toArray()).toEqual([0, 0, 8]);
   });
 });

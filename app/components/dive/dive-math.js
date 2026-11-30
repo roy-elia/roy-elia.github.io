@@ -101,11 +101,18 @@ export function fitCameraToScreen({ corners, fov, aspect, fill = 1.04, normal, u
     corners.reduce((sum, corner) => sum.add(corner), new Vector3()).divideScalar(4);
   const facing = normal?.clone().normalize() ?? new Vector3().crossVectors(across, upward).normalize();
   const cameraUp = up?.clone().normalize() ?? upward.clone().normalize();
+  // A degenerate screen has no normal or up of its own: face +z, up +y
+  if (facing.lengthSq() === 0) facing.set(0, 0, 1);
+  if (cameraUp.lengthSq() === 0) cameraUp.set(0, 1, 0);
 
   // At distance d the view is 2·d·tan(fov/2) tall and `aspect` times that wide.
   // Cover means the screen reaches `fill` on its tighter axis, so take the nearer distance.
+  // A zero-size screen or viewport gives no usable distance; ignore that axis, and
+  // fall back to one unit if neither axis works, so the pose stays finite.
   const span = 2 * Math.tan(MathUtils.degToRad(fov) / 2) * fill;
-  const distance = Math.min(height / span, width / (span * aspect));
+  const usable = value => (Number.isFinite(value) && value > 0 ? value : Infinity);
+  let distance = Math.min(usable(height / span), usable(width / (span * aspect)));
+  if (!Number.isFinite(distance)) distance = 1;
 
   return {
     position: target.clone().addScaledVector(facing, distance),
@@ -116,18 +123,23 @@ export function fitCameraToScreen({ corners, fov, aspect, fill = 1.04, normal, u
 }
 
 // The camera between its rest pose and the fitted pose. Position, aim point and up
-// move together, so the camera never swings past its target.
-export function interpolatePose(from, to, t) {
-  return {
-    position: from.position.clone().lerp(to.position, t),
-    target: from.target.clone().lerp(to.target, t),
-    up: from.up.clone().lerp(to.up, t).normalize(),
-  };
+// move together, so the camera never swings past its target. Pass `out` (three
+// Vector3s) to reuse it every frame instead of allocating.
+export function interpolatePose(from, to, t, out) {
+  const result = out ?? { position: new Vector3(), target: new Vector3(), up: new Vector3() };
+  result.position.lerpVectors(from.position, to.position, t);
+  result.target.lerpVectors(from.target, to.target, t);
+  result.up.lerpVectors(from.up, to.up, t).normalize();
+  return result;
 }
 
-export function lerpViewOffset(from, to, t) {
-  const mix = key => from[key] + (to[key] - from[key]) * t;
-  return { x: mix('x'), y: mix('y'), width: mix('width'), height: mix('height') };
+// Pass `out` to reuse a rect every frame instead of allocating.
+export function lerpViewOffset(from, to, t, out = {}) {
+  out.x = from.x + (to.x - from.x) * t;
+  out.y = from.y + (to.y - from.y) * t;
+  out.width = from.width + (to.width - from.width) * t;
+  out.height = from.height + (to.height - from.height) * t;
+  return out;
 }
 
 // The bounding rect of the corners as the camera draws them into `viewport`.

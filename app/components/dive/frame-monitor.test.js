@@ -36,4 +36,26 @@ describe('createFrameMonitor', () => {
     expect(monitor.tick(0)).toBe('ok');
     expect(monitor.tick(40)).toBe('drop');
   });
+
+  it('drops on one long stall that starts inside the window', () => {
+    // A first frame held up by a shader compile or resize: 250 ms is five frames' worth
+    const monitor = createFrameMonitor();
+    expect(monitor.tick(0)).toBe('ok');
+    expect(monitor.tick(250)).toBe('drop');
+    expect(monitor.done()).toBe(true);
+  });
+
+  it('counts a slow gap by when it starts, even if it ends after the window', () => {
+    const monitor = createFrameMonitor();
+    expect(monitor.tick(0)).toBe('ok');
+    expect(monitor.tick(70)).toBe('ok');
+    expect(monitor.tick(280)).toBe('drop');
+  });
+
+  it('ignores a slow gap that starts after the window', () => {
+    const monitor = createFrameMonitor();
+    const steady = Array.from({ length: 14 }, (_, i) => i * 16); // 0 … 208
+    run(monitor, steady);
+    expect(monitor.tick(400)).toBe('ok');
+  });
 });

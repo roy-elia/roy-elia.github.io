@@ -91,3 +91,30 @@ for (const { id, label } of [
     expect(errors).toEqual([]);
   });
 }
+
+test('closing back to t = 0 keeps the tilt it started with', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error));
+  await openProject(page, 'project-3');
+
+  const canvas = page.locator('#project-3 canvas');
+  const call = (method, ...args) =>
+    canvas.evaluate(
+      (node, [name, params]) => node.parentElement.__diveHandle[name](...params),
+      [method, args]
+    );
+
+  const rest = await call('getScreenRect', 0);
+  await call('beginDive');
+  await call('setDiveProgress', 0.5);
+  await call('setDiveProgress', 0);
+  await call('endDive');
+  // No mouse moves since: the model must still show the tilt it had, not snap to 0
+  const ended = await call('getScreenRect', 0);
+  expectClose(ended, rest);
+
+  // And the canvas actually draws it: the tilt springs hold that value too
+  await page.waitForTimeout(300);
+  expectClose(await call('getScreenRect', 0), rest);
+  expect(errors).toEqual([]);
+});

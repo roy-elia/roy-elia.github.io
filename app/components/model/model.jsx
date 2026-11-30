@@ -451,7 +451,7 @@ export const Model = forwardRef(function Model(
     const poses = getDivePoses(state.index);
 
     if (poses) {
-      const pose = interpolatePose(poses.rest, poses.fit, state.t);
+      const pose = interpolatePose(poses.rest, poses.fit, state.t, state.pose);
       cam.position.copy(pose.position);
       cam.up.copy(pose.up);
       cam.lookAt(pose.target);
@@ -460,7 +460,7 @@ export const Model = forwardRef(function Model(
     // The rect the camera's full view lands on grows from the model's old box to the
     // window; the canvas shows the window's part of it. setViewOffset sets the aspect.
     const { viewport } = state;
-    const frame = lerpViewOffset(state.startRect, viewport, state.t);
+    const frame = lerpViewOffset(state.startRect, viewport, state.t, state.frame);
     cam.setViewOffset(
       frame.width,
       frame.height,
@@ -552,6 +552,9 @@ export const Model = forwardRef(function Model(
         up: cam.up.clone(),
       },
       poses: new Map(),
+      // Reused every frame, so a dive allocates nothing per frame
+      pose: { position: new Vector3(), target: new Vector3(), up: new Vector3() },
+      frame: { x: 0, y: 0, width: 0, height: 0 },
       viewport: null,
       t: 0,
       index: 0,
@@ -582,6 +585,11 @@ export const Model = forwardRef(function Model(
     const state = dive.current;
     if (!state) return;
 
+    // Hand the tilt the dive is showing back to the springs, so a close that ends
+    // before t = 1 (a reverse close ends at 0) keeps it instead of snapping to 0
+    rotationX.jump(state.rotation.x * (1 - state.t));
+    rotationY.jump(state.rotation.y * (1 - state.t));
+
     const element = container.current;
     Object.assign(element.style, state.savedStyle);
 
@@ -601,7 +609,7 @@ export const Model = forwardRef(function Model(
     setActiveScene(null);
     dive.current = null;
     renderFrame();
-  }, [renderFrame]);
+  }, [renderFrame, rotationX, rotationY]);
 
   useImperativeHandle(
     ref,
@@ -610,7 +618,6 @@ export const Model = forwardRef(function Model(
       // Test probe only: e2e tests set window.__diveProbe to reach the handle
       if (typeof window !== 'undefined' && window.__diveProbe) {
         container.current.__diveHandle = handle;
-        window.__lastModelHandle = handle;
       }
       return handle;
     },
