@@ -6,12 +6,21 @@ export const SCREEN_PLAYBACK_RATE = 0.7;
 
 // A muted looping <video> and the texture that maps it onto a device screen.
 // Nothing downloads until preload is raised or play() is called.
-export function createScreenVideo({ webm, mp4, poster, playbackRate = SCREEN_PLAYBACK_RATE }) {
+// With a playlist ([{ webm, mp4 }, ...], the first entry being this clip) the clips play
+// one after another and start over after the last, so the screen never rests on an end.
+export function createScreenVideo({
+  webm,
+  mp4,
+  poster,
+  playlist,
+  playbackRate = SCREEN_PLAYBACK_RATE,
+}) {
+  const clips = playlist?.length > 1 ? playlist : null;
   const video = document.createElement('video');
   video.muted = true;
   video.defaultMuted = true;
   video.playsInline = true;
-  video.loop = true;
+  video.loop = !clips;
   video.preload = 'none';
   // load() resets playbackRate to the default rate: set both
   video.defaultPlaybackRate = playbackRate;
@@ -25,16 +34,49 @@ export function createScreenVideo({ webm, mp4, poster, playbackRate = SCREEN_PLA
   let lastSource;
 
   // H.264 first: Safari and iPhone take the first playable source and decode it in hardware
-  for (const [src, type] of [
-    [mp4, 'video/mp4'],
-    [webm, 'video/webm'],
-  ]) {
+  const sourceList = clip => [
+    [clip.mp4, 'video/mp4'],
+    [clip.webm, 'video/webm'],
+  ];
+  const sourceElements = [];
+  for (const [src, type] of sourceList({ webm, mp4 })) {
     if (!src) continue;
     const source = document.createElement('source');
     source.src = src;
     source.type = type;
     video.appendChild(source);
+    sourceElements.push(source);
     lastSource = source;
+  }
+
+  // Playlist: on each clip's end, load the next into the same element and keep playing.
+  // The texture keeps showing the last frame until the next clip has one, so there is no
+  // blank frame between clips. The next clip is fetched ahead into the HTTP cache.
+  let clipIndex = 0;
+  const prefetched = new Set();
+  const prefetchNext = () => {
+    if (!clips || typeof fetch === 'undefined') return;
+    const next = clips[(clipIndex + 1) % clips.length];
+    const url = next.mp4 ?? next.webm;
+    if (!url || prefetched.has(url)) return;
+    prefetched.add(url);
+    fetch(url, { priority: 'low' }).catch(() => prefetched.delete(url));
+  };
+  const onEnded = () => {
+    if (!clips || failed) return;
+    clipIndex = (clipIndex + 1) % clips.length;
+    const next = clips[clipIndex];
+    sourceElements.forEach((source, i) => {
+      const src = sourceList(next).filter(([url]) => url)[i]?.[0];
+      if (src) source.src = src;
+    });
+    video.load();
+    // load() resets the rate to the default rate, which is already playbackRate
+    video.play().catch(() => {});
+  };
+  if (clips) {
+    video.addEventListener('ended', onEnded);
+    video.addEventListener('playing', prefetchNext);
   }
 
   // When every <source> fails the element waits for another one forever and a
@@ -71,6 +113,8 @@ export function createScreenVideo({ webm, mp4, poster, playbackRate = SCREEN_PLA
 
   const dispose = () => {
     lastSource?.removeEventListener('error', onSourcesFailed);
+    video.removeEventListener('ended', onEnded);
+    video.removeEventListener('playing', prefetchNext);
     video.pause();
     // Drop the sources and reload so the browser frees the decoder and buffers
     [...video.children].forEach(child => child.remove());

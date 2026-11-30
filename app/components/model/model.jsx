@@ -58,6 +58,7 @@ import {
 } from '~/components/dive/dive-math';
 import { createFrameCoalescer } from './frame-coalescer';
 import { getPixelRatio } from './pixel-ratio';
+import { sharpenScreenMaterial } from './screen-material';
 import { createScreenVideo } from './screen-video';
 import { acquireSlot, onSlotFreed, releaseSlot } from './video-slots';
 import { throttle } from '~/utils/throttle';
@@ -90,6 +91,9 @@ function sizeRenderer(renderer, width, height) {
   renderer.setPixelRatio(ratio);
   renderer.setSize(width, height);
 }
+// A screen recording whose play() was refused is tried again this often, this many times
+const playRetryDelay = 2000;
+const maxPlayRetries = 3;
 // The contact shadow is re-baked this long after the tilt stops moving
 const shadowSettleDelay = 150;
 // The screen is seen at a slant at rest; full anisotropy keeps its text from smearing
@@ -1013,18 +1017,20 @@ const Device = ({
         if (node.name === MeshType.Screen) {
           // A screen emits its own light: unlit, so the scene's lights neither dim its
           // colours (they rendered at ~80%) nor lift its blacks with a rough-plastic sheen
-          node.material = new MeshBasicMaterial({
-            color: 0x1f2025,
-            side: node.material.side,
-            toneMapped: false,
-          });
+          node.material = sharpenScreenMaterial(
+            new MeshBasicMaterial({
+              color: 0x1f2025,
+              side: node.material.side,
+              toneMapped: false,
+            })
+          );
           screenNode.current = node;
           screenNodes.current[index] = node;
 
           // Create a copy of the screen mesh so we can fade it out
           // over the full resolution screen texture
           placeholderScreen.current = node.clone();
-          placeholderScreen.current.material = node.material.clone();
+          placeholderScreen.current.material = sharpenScreenMaterial(node.material.clone());
           node.parent.add(placeholderScreen.current);
           placeholderScreen.current.material.opacity = 1;
           placeholderScreen.current.position.z += 0.001;
@@ -1236,6 +1242,8 @@ const Device = ({
     let failed = false;
     let cancelled = false;
     let frameHandle;
+    let retries = 0;
+    let retryTimer;
 
     const shouldPlay = () =>
       isInViewport && !document.hidden && canRender(sceneId) && !failed;
@@ -1287,14 +1295,22 @@ const Device = ({
       }
 
       if (!ok) {
-        // Autoplay blocked or the file failed: keep the still, give the slot back,
-        // and do not retry until the model scrolls out and back in
-        failed = true;
+        // Autoplay refused or the file failed: keep the still and give the slot back.
+        // A refusal is often brief (a tab switch, Safari deciding late that the muted
+        // clip may play), so try again a few times before giving up until the model
+        // scrolls out and back in. A screen should never sit frozen while in view.
         playing = false;
         generation += 1;
         releaseSlot(slotId);
+        if (retries < maxPlayRetries) {
+          retries += 1;
+          retryTimer = setTimeout(update, playRetryDelay);
+        } else {
+          failed = true;
+        }
         return;
       }
+      retries = 0;
 
       scheduleFrame(current);
     };
@@ -1313,6 +1329,7 @@ const Device = ({
 
     return () => {
       cancelled = true;
+      clearTimeout(retryTimer);
       document.removeEventListener('visibilitychange', update);
       unsubscribeGate();
       unsubscribeSlots();

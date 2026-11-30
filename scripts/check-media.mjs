@@ -11,8 +11,8 @@ import { createServer } from 'vite';
 const LIMIT = 2_621_440;
 const CASA_LIMIT = 4_194_304;
 const LAPTOP_LOOP_WIDTH = 1920;
-const isLaptopLoop = path => /^\/media\/(casa-laptop|mais|iris|clipper)\./.test(path);
-const isCasa = path => /^\/media\/casa-(laptop|phone)\./.test(path);
+const isLaptopLoop = path => /^\/media\/(casa-laptop|mais|iris|clipper|casa-home\/.*-laptop)\./.test(path);
+const isCasa = path => /^\/media\/(casa-(laptop|phone)|casa-home\/.*)\./.test(path);
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 
 // app/media.js imports JSON, which plain Node ESM cannot do without attributes, so load it through Vite.
@@ -36,7 +36,12 @@ const fail = message => {
 };
 
 const files = [];
-for (const entry of [...Object.values(media.loops), ...Object.values(media.real)]) files.push(...Object.values(entry));
+for (const entry of [...Object.values(media.loops), ...Object.values(media.real)]) {
+  const { playlist, ...clip } = entry;
+  files.push(...Object.values(clip));
+  // Casa's home playlist: every page's laptop and phone pass
+  for (const item of playlist ?? []) files.push(...Object.values(item));
+}
 for (const page of media.casaPages) {
   for (const side of [page.desktop, page.mobile]) {
     files.push(side.webm, side.mp4, side.capture, side.fold);
