@@ -38,3 +38,39 @@ test('project summaries list their stack', async ({ page }) => {
   const stack = page.locator('#project-1').getByRole('list', { name: 'Built with' });
   await expect(stack.getByRole('listitem').first()).toHaveText('Shopify');
 });
+
+// Casa is the first project
+test('casa shows a laptop and a phone', async ({ page }) => {
+  await page.goto('/');
+  const casa = page.locator('section#project-1');
+  await casa.scrollIntoViewIfNeeded();
+  await expect(casa.locator('[data-device="laptop-phone"]').first()).toBeAttached();
+  await expect(
+    casa.getByRole('button', { name: 'Open the Casa Di Lumo demo, full screen' })
+  ).toBeVisible();
+  await expect(casa.locator('video[data-screen="casa-laptop"]')).toHaveCount(1);
+  await expect(casa.locator('video[data-screen="casa-phone"]')).toHaveCount(1);
+});
+
+test('a device opens its demo, like Try it live', async ({ page }) => {
+  await page.goto('/');
+  const device = page.getByRole('button', { name: 'Open the Iris demo, full screen' });
+  await device.scrollIntoViewIfNeeded();
+  await device.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(device).toBeFocused();
+});
+
+test('hovering a device preloads its demo', async ({ page }) => {
+  const requested = [];
+  page.on('request', request => requested.push(request.url()));
+  await page.goto('/');
+  const device = page.getByRole('button', { name: 'Open the Iris demo, full screen' });
+  await device.scrollIntoViewIfNeeded();
+  expect(requested.some(url => /iris-demo/.test(url))).toBe(false);
+  await device.hover();
+  await expect.poll(() => requested.some(url => /iris-demo/.test(url))).toBe(true);
+});

@@ -22,17 +22,26 @@ function getTexture(id, width) {
   const image = demoImages[`../../assets/demo-${id}.jpg`];
   const large = demoImages[`../../assets/demo-${id}-large.jpg`];
   const placeholder = demoImages[`../../assets/demo-${id}-placeholder.jpg`];
-  return { srcSet: `${image} ${width}w, ${large} ${width * 2}w`, placeholder };
+  const srcSet = large ? `${image} ${width}w, ${large} ${width * 2}w` : `${image} ${width}w`;
+  return { srcSet, placeholder };
 }
 
-// Screen recording per project; casa uses its phone clip until its laptop+phone scene lands
-function getVideo(id) {
-  const clip = loops[id === 'casa' ? 'casa-phone' : id];
-  return clip && { ...clip, id };
+// Screen recording for a device; `screen` names the video element (data-screen)
+function getVideo(key, screen = key) {
+  const clip = loops[key];
+  return clip && { ...clip, id: screen };
 }
 
 function getModel(project) {
   const alt = `${project.title} preview`;
+  if (project.device === 'laptop-phone') {
+    return {
+      type: 'laptop-phone',
+      alt,
+      textures: [getTexture(`${project.id}-laptop`, 1280), getTexture(project.id, 375)],
+      videos: [getVideo(`${project.id}-laptop`), getVideo(`${project.id}-phone`)],
+    };
+  }
   const video = getVideo(project.id);
   if (project.device === 'phone') {
     // The phone scene has two handsets, both showing the demo; only the front one plays the video
@@ -80,6 +89,7 @@ export const Home = () => {
   const [demoId, setDemoId] = useState(null);
   const demoTrigger = useRef(null);
 
+  // The third argument is the device's Model handle; the dive (Task 4) will use it
   function openDemo(id, trigger) {
     demoTrigger.current = trigger;
     setDemoId(id);

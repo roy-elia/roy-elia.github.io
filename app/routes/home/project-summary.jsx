@@ -2,13 +2,14 @@ import { Button } from '~/components/button';
 import { Divider } from '~/components/divider';
 import { Heading } from '~/components/heading';
 import { deviceModels } from '~/components/model/device-models';
+import { preloadDemo } from '~/demos';
 import { Section } from '~/components/section';
 import { Text } from '~/components/text';
 import { useTheme } from '~/components/theme-provider';
 import { Transition } from '~/components/transition';
 import { Loader } from '~/components/loader';
 import { useWindowSize } from '~/hooks';
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useRef, useState } from 'react';
 import { cssProps, media } from '~/utils/style';
 import { useHydrated } from '~/hooks/useHydrated';
 import styles from './project-summary.module.css';
@@ -37,6 +38,7 @@ export function ProjectSummary({
 }) {
   const [focused, setFocused] = useState(false);
   const [modelLoaded, setModelLoaded] = useState(false);
+  const modelRef = useRef();
   const { theme } = useTheme();
   const { width } = useWindowSize();
   const isHydrated = useHydrated();
@@ -49,6 +51,15 @@ export function ProjectSummary({
 
   function handleModelLoad() {
     setModelLoaded(true);
+  }
+
+  // The device and "Try it live" open the same demo. The Model handle is attached in Task 4.
+  function openDemo(event) {
+    onTryDemo?.(demoId, event.currentTarget, modelRef);
+  }
+
+  function preload() {
+    preloadDemo(demoId);
   }
 
   function renderKatakana(device, visible) {
@@ -127,7 +138,7 @@ export function ProjectSummary({
           {demoId && (
             <Button
               secondary={!!buttonLink}
-              onClick={event => onTryDemo?.(demoId, event.currentTarget)}
+              onClick={openDemo}
             >
               Try it live
             </Button>
@@ -137,80 +148,107 @@ export function ProjectSummary({
     );
   }
 
+  function getSceneProps() {
+    if (model.type === 'laptop-phone') {
+      const [laptopVideo, phoneVideo] = model.videos ?? [];
+      return {
+        cameraPosition: { x: 0, y: 0, z: 9 },
+        showDelay: 700,
+        models: [
+          {
+            ...deviceModels.laptop,
+            position: { x: -0.7, y: 0, z: 0 },
+            texture: { ...model.textures[0], sizes: laptopSizes },
+            video: laptopVideo,
+          },
+          {
+            ...deviceModels.phone,
+            position: { x: 1.35, y: -0.45, z: 0.9 },
+            scale: 0.5,
+            texture: { ...model.textures[1], sizes: phoneSizes },
+            video: phoneVideo,
+          },
+        ],
+      };
+    }
+
+    if (model.type === 'phone') {
+      return {
+        cameraPosition: { x: 0, y: 0, z: 11.5 },
+        showDelay: 300,
+        models: [
+          {
+            ...deviceModels.phone,
+            position: { x: -0.6, y: 1.1, z: 0 },
+            texture: { ...model.textures[0], sizes: phoneSizes },
+            video: model.video,
+          },
+          {
+            ...deviceModels.phone,
+            position: { x: 0.6, y: -0.5, z: 0.3 },
+            texture: { ...model.textures[1], sizes: phoneSizes },
+          },
+        ],
+      };
+    }
+
+    return {
+      cameraPosition: { x: 0, y: 0, z: 8 },
+      showDelay: 700,
+      models: [
+        {
+          ...deviceModels.laptop,
+          texture: { ...model.textures[0], sizes: laptopSizes },
+          video: model.video,
+        },
+      ],
+    };
+  }
+
+  function renderScene(visible) {
+    const { cameraPosition, showDelay, models } = getSceneProps();
+    return (
+      <>
+        {renderKatakana(model.type, visible)}
+        <div className={styles.model} data-device={model.type}>
+          {!modelLoaded && (
+            <Loader center className={styles.loader} data-visible={visible} />
+          )}
+          {isHydrated && visible && (
+            <Suspense>
+              <Model
+                alt={model.alt}
+                cameraPosition={cameraPosition}
+                showDelay={showDelay}
+                onLoad={handleModelLoad}
+                show={visible}
+                models={models}
+              />
+            </Suspense>
+          )}
+        </div>
+      </>
+    );
+  }
+
   function renderPreview(visible) {
+    if (!demoId) {
+      return <div className={styles.preview}>{renderScene(visible)}</div>;
+    }
+
     return (
       <div className={styles.preview}>
-        {model.type === 'laptop' && (
-          <>
-            {renderKatakana('laptop', visible)}
-            <div className={styles.model} data-device="laptop">
-              {!modelLoaded && (
-                <Loader center className={styles.loader} data-visible={visible} />
-              )}
-              {isHydrated && visible && (
-                <Suspense>
-                  <Model
-                    alt={model.alt}
-                    cameraPosition={{ x: 0, y: 0, z: 8 }}
-                    showDelay={700}
-                    onLoad={handleModelLoad}
-                    show={visible}
-                    models={[
-                      {
-                        ...deviceModels.laptop,
-                        texture: {
-                          ...model.textures[0],
-                          sizes: laptopSizes,
-                        },
-                        video: model.video,
-                      },
-                    ]}
-                  />
-                </Suspense>
-              )}
-            </div>
-          </>
-        )}
-        {model.type === 'phone' && (
-          <>
-            {renderKatakana('phone', visible)}
-            <div className={styles.model} data-device="phone">
-              {!modelLoaded && (
-                <Loader center className={styles.loader} data-visible={visible} />
-              )}
-              {isHydrated && visible && (
-                <Suspense>
-                  <Model
-                    alt={model.alt}
-                    cameraPosition={{ x: 0, y: 0, z: 11.5 }}
-                    showDelay={300}
-                    onLoad={handleModelLoad}
-                    show={visible}
-                    models={[
-                      {
-                        ...deviceModels.phone,
-                        position: { x: -0.6, y: 1.1, z: 0 },
-                        texture: {
-                          ...model.textures[0],
-                          sizes: phoneSizes,
-                        },
-                        video: model.video,
-                      },
-                      {
-                        ...deviceModels.phone,
-                        position: { x: 0.6, y: -0.5, z: 0.3 },
-                        texture: {
-                          ...model.textures[1],
-                          sizes: phoneSizes,
-                        },
-                      },
-                    ]}
-                  />
-                </Suspense>
-              )}
-            </div>
-          </>
-        )}
+        <button
+          type="button"
+          className={styles.deviceButton}
+          data-device-button={demoId}
+          aria-label={`Open the ${title} demo, full screen`}
+          onClick={openDemo}
+          onPointerEnter={preload}
+          onFocus={preload}
+        >
+          {renderScene(visible)}
+        </button>
       </div>
     );
   }

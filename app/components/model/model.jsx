@@ -1,7 +1,6 @@
 import { animate, useReducedMotion, useSpring } from 'framer-motion';
 import { useInViewport } from '~/hooks';
 import {
-  createRef,
   startTransition,
   useCallback,
   useEffect,
@@ -40,6 +39,7 @@ import {
 } from '~/utils/three';
 import { ModelAnimationType } from './device-models';
 import { canRender, subscribe as subscribeRenderGate } from './render-gate';
+import { createFrameCoalescer } from './frame-coalescer';
 import { createScreenVideo } from './screen-video';
 import { acquireSlot, onSlotFreed, releaseSlot } from './video-slots';
 import { throttle } from '~/utils/throttle';
@@ -90,6 +90,7 @@ export const Model = ({
   const lights = useRef();
   const blurPlane = useRef();
   const fillPlane = useRef();
+  const screenFrame = useRef();
   const isInViewport = useInViewport(container, false, { threshold: 0.2 });
   const isNearViewport = useInViewport(container, true, nearViewportOptions);
   const sceneId = useId();
@@ -257,6 +258,9 @@ export const Model = ({
   const renderFrame = useCallback(() => {
     const blurAmount = 5;
 
+    // This full pass also draws the newest video frames
+    screenFrame.current?.cancel();
+
     // Remove the background
     const initialBackground = scene.current.background;
     scene.current.background = null;
@@ -291,12 +295,20 @@ export const Model = ({
   // A new video frame changes only the screen, so skip the shadow passes.
   // Anything that moves the model still goes through renderFrame.
   const renderScreen = useCallback(() => {
-    if (!renderer.current) return;
+    if (!renderer.current || !canRender(sceneId)) return;
     modelGroup.current.rotation.x = rotationX.get();
     modelGroup.current.rotation.y = rotationY.get();
     renderer.current.setRenderTarget(null);
     renderer.current.render(scene.current, camera.current);
-  }, [rotationX, rotationY]);
+  }, [rotationX, rotationY, sceneId]);
+
+  // Several videos in one scene each report new frames; draw the scene once per frame
+  const requestScreenRender = useCallback(() => {
+    if (!screenFrame.current) screenFrame.current = createFrameCoalescer(renderScreen);
+    screenFrame.current.request();
+  }, [renderScreen]);
+
+  useEffect(() => () => screenFrame.current?.cancel(), []);
 
   // Handle mouse move animation
   useEffect(() => {
@@ -362,7 +374,7 @@ export const Model = ({
           show={show}
           showDelay={showDelay}
           renderFrame={renderFrame}
-          renderScreen={renderScreen}
+          requestScreenRender={requestScreenRender}
           container={container}
           sceneId={sceneId}
           isInViewport={isInViewport}
@@ -382,7 +394,7 @@ const Device = ({
   model,
   modelGroup,
   renderFrame,
-  renderScreen,
+  requestScreenRender,
   container,
   sceneId,
   isInViewport,
@@ -395,16 +407,29 @@ const Device = ({
 }) => {
   const [loadDevice, setLoadDevice] = useState();
   const reduceMotion = useReducedMotion();
-  const placeholderScreen = createRef();
+  const placeholderScreen = useRef();
   const screenNode = useRef();
   const videoShown = useRef(false);
+  const stillFailed = useRef(false);
+  const placeholderFaded = useRef(false);
   const [screenVideo, setScreenVideo] = useState();
-  // Resolves once the full-resolution still is on the screen
+  // Settles once the full-resolution still is on the screen, or failed to load
   const [stillApplied] = useState(() => {
     let resolve;
     const promise = new Promise(r => (resolve = r));
     return { promise, resolve };
   });
+
+  const fadeOutPlaceholder = () => {
+    if (placeholderFaded.current || !placeholderScreen.current) return;
+    placeholderFaded.current = true;
+    animate(1, 0, {
+      onUpdate: value => {
+        placeholderScreen.current.material.opacity = value;
+        renderFrame();
+      },
+    });
+  };
 
   useEffect(() => {
     const applyScreenTexture = async (texture, node) => {
@@ -453,22 +478,26 @@ const Device = ({
           applyScreenTexture(placeholder, placeholderScreen.current);
 
           loadFullResTexture = async () => {
-            const image = await resolveSrcFromSrcSet(texture);
-            const fullSize = await textureLoader.loadAsync(image);
-            await applyScreenTexture(fullSize, node);
-            stillApplied.resolve();
+            try {
+              const image = await resolveSrcFromSrcSet(texture);
+              const fullSize = await textureLoader.loadAsync(image);
+              await applyScreenTexture(fullSize, node);
+            } catch {
+              // Keep the placeholder; a screen recording may still take over
+              stillFailed.current = true;
+              return;
+            } finally {
+              stillApplied.resolve();
+            }
 
-            animate(1, 0, {
-              onUpdate: value => {
-                placeholderScreen.current.material.opacity = value;
-                renderFrame();
-              },
-            });
+            fadeOutPlaceholder();
           };
         }
       });
 
       const targetPosition = new Vector3(position.x, position.y, position.z);
+
+      if (model.scale) gltf.scene.scale.setScalar(model.scale);
 
       if (reduceMotion) {
         gltf.scene.position.set(...targetPosition.toArray());
@@ -587,9 +616,17 @@ const Device = ({
     const onLoadedData = () => {
       stillApplied.promise.then(() => {
         if (disposed || !screenNode.current) return;
-        screenNode.current.material.map = screen.texture;
+        const { material } = screenNode.current;
+        if (stillFailed.current) {
+          // No still was applied: the screen still has its dark tint and no map
+          material.color = new Color(0xffffff);
+          material.needsUpdate = true;
+        }
+        material.map = screen.texture;
         videoShown.current = true;
-        if (canRender(sceneId)) renderScreen();
+        video.dataset.shown = 'true';
+        if (stillFailed.current) fadeOutPlaceholder();
+        else requestScreenRender();
       });
     };
 
@@ -641,7 +678,7 @@ const Device = ({
       const onFrame = () => {
         frameHandle = undefined;
         if (current !== generation) return;
-        if (videoShown.current && canRender(sceneId)) renderScreen();
+        if (videoShown.current) requestScreenRender();
         scheduleFrame(current);
       };
       frameHandle = hasVideoFrameCallback
@@ -701,7 +738,7 @@ const Device = ({
       unsubscribeSlots();
       stop();
     };
-  }, [screenVideo, isInViewport, sceneId, index, renderScreen]);
+  }, [screenVideo, isInViewport, sceneId, index, requestScreenRender]);
 };
 
 export default Model;

@@ -51,3 +51,16 @@ test('broken video keeps the still', async ({ page }) => {
   await expect(canvas).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('a failed still lets the video take over the screen', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error));
+  // Fail the full-resolution stills only; the placeholder still loads
+  await page.route(
+    url => /demo-iris(-large)?-[^/]*\.jpg$/.test(url.pathname) && !/placeholder/.test(url.pathname),
+    route => route.fulfill({ status: 404, body: '' })
+  );
+  await scrollToIris(page);
+  await expect(page.locator(`${iris}[data-shown="true"]`)).toHaveCount(1, { timeout: 8000 });
+  expect(errors).toEqual([]);
+});

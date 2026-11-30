@@ -18,7 +18,7 @@ export const projects = [
     title: 'Casa Di Lumo',
     description:
       'A Shopify lamp store I co-founded: a custom Liquid theme with a Claude support agent that cut manual replies by 80%.',
-    device: 'phone',
+    device: 'laptop-phone',
     stack: ['Shopify', 'Liquid', 'Python', 'MCP', 'Claude'],
     links: [{ label: 'Live store', href: 'https://casadilumo.com' }],
     simulated: true,

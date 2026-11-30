@@ -15,8 +15,12 @@ describe('content', () => {
 
   it('gives every project a laptop or phone device', () => {
     for (const p of projects) {
-      expect(['laptop', 'phone']).toContain(p.device);
+      expect(['laptop', 'phone', 'laptop-phone']).toContain(p.device);
     }
+  });
+
+  it('shows casa on a laptop and a phone', () => {
+    expect(projects.find(p => p.id === 'casa').device).toBe('laptop-phone');
   });
 
   it('marks only MAIS as a real (non-simulated) demo', () => {
