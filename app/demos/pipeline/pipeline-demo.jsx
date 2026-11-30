@@ -166,8 +166,13 @@ export default function PipelineDemo() {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
   }, [log]);
 
+  // A pressed button leaves the page (or its keyboard changes): keep focus in the chat
+  // instead of letting it drop to <body>.
+  const keepFocus = () => threadRef.current?.focus({ preventScroll: true });
+
   // Decisions never cancel pending steps: the details reply may still be on its way.
   const approve = message => {
+    keepFocus();
     editVideo(message.id, { caption: STATUS.publishing, keyboard: null });
     note(`resume: Command(approved, approval_sha256=${short(digest.current)})`);
     play([
@@ -188,6 +193,7 @@ export default function PipelineDemo() {
   };
 
   const reject = message => {
+    keepFocus();
     if (message.roundsRemaining > 0) {
       editVideo(message.id, { keyboard: 'reasons' });
       note('telegram: Reject asks for a reason; the review stays open');
@@ -203,6 +209,7 @@ export default function PipelineDemo() {
   };
 
   const chooseReason = (message, reason) => {
+    keepFocus();
     editVideo(message.id, { caption: STATUS.revising, keyboard: null });
     note(`resume: Command(rejected, reason=${reason.id})`);
     play([
@@ -267,7 +274,7 @@ export default function PipelineDemo() {
           </button>
         </header>
 
-        <div className={styles.thread} ref={threadRef}>
+        <div className={styles.thread} ref={threadRef} tabIndex={-1}>
           <p className={styles.dayChip}>Recreated from the real bot's messages</p>
           {messages.map(message =>
             message.kind === 'video' ? (

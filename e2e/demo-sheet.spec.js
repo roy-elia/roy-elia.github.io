@@ -70,7 +70,8 @@ test('shift+tab wraps inside the dialog', async ({ page }) => {
 test('demo route', async ({ page }) => {
   const ok = await page.goto('/demo/iris');
   expect(ok.status()).toBe(200);
-  await expect(page.getByText('beach.heic').first()).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Chapters' })).toBeVisible();
+  await expect(page.locator('video')).toHaveAttribute('poster', /iris-footage/);
   await expect(page.getByRole('navigation')).toHaveCount(0);
 
   // The preview server rewrites to index.html, so the 404 shows in the page;
@@ -83,21 +84,20 @@ test('demo route', async ({ page }) => {
   expect(res.status()).toBe(404);
 });
 
-test('Esc in the Iris wheel closes the wheel, not the sheet', async ({ page }) => {
+test('Iris in the sheet shows its poster and chapters, and Esc closes the sheet', async ({ page }) => {
   await page.goto('/');
   const trigger = page.locator('#project-3').getByRole('button', { name: 'Try it live' });
   await trigger.scrollIntoViewIfNeeded();
   await trigger.click();
   const dialog = page.getByRole('dialog');
-  // The demo is lazy-loaded; retry the click until it has hydrated.
-  const convert = dialog.getByRole('button', { name: /Convert/ });
-  await expect(async () => {
-    await dialog.getByRole('button', { name: 'beach.heic' }).click();
-    await expect(convert).toBeFocused({ timeout: 500 });
-  }).toPass();
-  await page.keyboard.press('Escape');
-  await expect(convert).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  // The demo is lazy-loaded: the poster and chapter list appear once it has loaded.
+  await expect(dialog.locator('video')).toHaveAttribute('poster', /iris-footage/, { timeout: 10000 });
+  const chapters = dialog.getByRole('list', { name: 'Chapters' });
+  await chapters.getByRole('button', { name: /Done/ }).click();
+  await expect(chapters.getByRole('button', { name: /Done/ })).toHaveAttribute('aria-current', 'step');
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
 });
