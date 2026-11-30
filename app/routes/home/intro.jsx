@@ -23,12 +23,12 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
   const introLabel = [disciplines.slice(0, -1).join(', '), disciplines.slice(-1)[0]].join(
     ', and '
   );
-  // Each line types in only after the line above it has finished
-  const lineGap = 250;
+  // Lines are staggered: each starts once the line above is halfway typed
   const lines = [config.name, config.role, ...disciplines];
   const lineDelays = lines.reduce((delays, line, index) => {
-    const previous = index === 0 ? 400 - lineGap : delays[index - 1] + decodeDuration(lines[index - 1]) * 1000;
-    return [...delays, previous + lineGap];
+    if (index === 0) return [300];
+    const previous = delays[index - 1] + decodeDuration(lines[index - 1]) * 500;
+    return [...delays, previous];
   }, []);
   const [nameDelay, roleDelay, ...disciplineDelays] = lineDelays;
   const titleId = `${id}-title`;

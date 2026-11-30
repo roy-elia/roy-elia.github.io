@@ -16,11 +16,11 @@ const CharType = {
 // Slow (terminal) mode: how many scrambling glyphs run ahead of the cursor,
 // and how long each glyph holds before it changes
 const TRAIL = 3;
-const GLYPH_HOLD_MS = 90;
+const GLYPH_HOLD_MS = 45;
 
 /** How long a slow decode of `text` takes, in seconds */
 export function decodeDuration(text) {
-  return Math.max(2, text.length * 0.16);
+  return Math.max(0.6, text.length * 0.05);
 }
 
 function randomGlyph() {

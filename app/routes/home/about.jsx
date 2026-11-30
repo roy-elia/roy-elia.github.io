@@ -74,7 +74,7 @@ export const About = ({ id, visible, sectionRef }) => {
                 width={960}
                 height={1280}
                 sizes={`(max-width: ${media.mobile}px) 100vw, 480px`}
-                alt="Roy Elia smiling, in a grey blazer"
+                alt="Roy Elia smiling, in a navy blazer"
               />
             </div>
           </div>
