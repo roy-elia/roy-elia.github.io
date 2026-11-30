@@ -21,6 +21,9 @@ describe('media manifest', () => {
       expect(p.note).toBeNull();
       expect(p.desktop.captureHeight).toBeGreaterThan(0);
       expect(p.mobile.captureHeight).toBeGreaterThan(0);
+      // Phones and narrow frames decode a 720 px copy of the 1440 px desktop capture
+      expect(p.desktop.captureSmall).toBe(`/media/casa/${p.handle}-desktop-capture-720.jpg`);
+      expect(p.mobile.captureSmall).toBeNull();
     }
   });
 

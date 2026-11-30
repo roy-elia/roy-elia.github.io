@@ -10,17 +10,32 @@ const ratioOf = el => {
   return max > 0 ? el.scrollTop / max : 0;
 };
 
+// The desktop captures come in 1440 and 720 px. Below 768 px (the stacked layout) the
+// laptop screen is ~350 px wide, so a phone always gets the 720 px copy, whatever its
+// pixel ratio: a ~16 MP capture decodes to ~64 MB. Wider, the screen is
+// min(58vh, (100vw - 140px) / 2.15, 620px) x 1.6 wide (the stage's --h), and srcset picks.
+const NARROW = '(max-width: 767px)';
+const LAPTOP_SIZES = 'min(92.8vh, calc((100vw - 140px) * 0.744), 992px)';
+
+const captureSources = side =>
+  side.captureSmall
+    ? { srcSet: `${side.captureSmall} 720w, ${side.capture} ${LAPTOP_WIDTH}w`, sizes: LAPTOP_SIZES }
+    : null;
+
 // Full-page capture of one side of a page, or a placeholder when it fails to load
-function Capture({ src, width, height, alt, failed, onError }) {
+function Capture({ side, width, alt, failed, onError }) {
   if (failed) {
     return <p className={styles.unavailable}>Preview unavailable</p>;
   }
-  return (
+  const sources = captureSources(side);
+  const img = (
     <img
       className={styles.capture}
-      src={src}
+      src={side.capture}
+      srcSet={sources?.srcSet}
+      sizes={sources?.sizes}
       width={width}
-      height={height || undefined}
+      height={side.captureHeight || undefined}
       alt={alt}
       loading="eager"
       decoding="async"
@@ -28,6 +43,29 @@ function Capture({ src, width, height, alt, failed, onError }) {
       onError={onError}
     />
   );
+  if (!sources) return img;
+  return (
+    <picture>
+      <source media={NARROW} srcSet={side.captureSmall} />
+      {img}
+    </picture>
+  );
+}
+
+// Downloads a capture into the HTTP cache, choosing the file the <picture> above would
+function prefetchCapture(side) {
+  const img = new Image();
+  img.decoding = 'async';
+  const sources = captureSources(side);
+  if (sources && window.matchMedia(NARROW).matches) {
+    img.src = side.captureSmall;
+  } else if (sources) {
+    img.sizes = sources.sizes;
+    img.srcset = sources.srcSet;
+  } else {
+    img.src = side.capture;
+  }
+  return img;
 }
 
 function Recording({ clip, videoRef, onPlaying }) {
@@ -43,8 +81,8 @@ function Recording({ clip, videoRef, onPlaying }) {
       onPlaying={onPlaying}
       aria-hidden
     >
-      <source src={clip.webm} type="video/webm" />
       <source src={clip.mp4} type="video/mp4" />
+      <source src={clip.webm} type="video/webm" />
     </video>
   );
 }
@@ -101,17 +139,16 @@ export function PdpViewer() {
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
   // Fetch the next page's captures so switching feels instant. A detached Image downloads
-  // into the HTTP cache without being decoded; hidden <img> tags kept two more ~20 MP
+  // into the HTTP cache without being decoded; hidden <img> tags kept two more ~16 MP
   // bitmaps alive and cost a long task on every frame of the home scene behind the sheet.
   useEffect(() => {
     if (mode !== 'scroll' || next === page) return;
-    const images = [next.desktop, next.mobile].map(side => {
-      const img = new Image();
-      img.decoding = 'async';
-      img.src = side.capture;
-      return img;
-    });
-    return () => images.forEach(img => img.removeAttribute('src'));
+    const images = [next.desktop, next.mobile].map(prefetchCapture);
+    return () =>
+      images.forEach(img => {
+        img.removeAttribute('srcset');
+        img.removeAttribute('src');
+      });
   }, [mode, next, page]);
 
   const handleScroll = event => {
@@ -229,9 +266,8 @@ export function PdpViewer() {
                 {mode === 'scroll' ? (
                   <Capture
                     key={item.side.capture}
-                    src={item.side.capture}
+                    side={item.side}
                     width={item.width}
-                    height={item.side.captureHeight}
                     alt={item.label}
                     failed={failed[item.failKey]}
                     onError={fail(item.failKey)}

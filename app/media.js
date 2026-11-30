@@ -30,6 +30,9 @@ const side = (handle, kind) => ({
   webm: `/media/casa/${handle}-${kind}.webm`,
   mp4: `/media/casa/${handle}-${kind}.mp4`,
   capture: `/media/casa/${handle}-${kind}-capture.jpg`,
+  // Desktop captures are 1440 px wide (~16 MP); phones and narrow frames get a 720 px copy.
+  // Mobile captures are 390 px wide already.
+  captureSmall: kind === 'desktop' ? `/media/casa/${handle}-${kind}-capture-720.jpg` : null,
   captureHeight: heights[handle]?.[kind] ?? 0,
 });
 

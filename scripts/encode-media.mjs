@@ -1,11 +1,14 @@
 // Encodes raw recordings in media-src/ to WebM (VP9) + MP4 (H.264) under public/media/.
 // Every video must stay under 1.5 MB; if not, CRF goes up by 3 (max 3 retries), then it fails.
 // Roy's real Mac clips (media-src/<id>-real.mov) win over the scripted loops when present.
+// It also (re)writes the 720 px copies of the Casa desktop captures.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { casaHandles } from '../app/media-pages.js';
+import { writeSmallCapture } from './casa-small-capture.mjs';
 import { ffmpeg, ffprobe } from './ffmpeg-bin.mjs';
+import { mergeRealIds } from './real-clips.mjs';
 
 const rootUrl = new URL('..', import.meta.url);
 const srcDir = fileURLToPath(new URL('media-src/', rootUrl));
@@ -105,6 +108,17 @@ for (const [handle] of casaHandles) {
   }
 }
 
+// 1b. The 720 px desktop captures, from the full-size ones already in public/
+for (const [handle] of casaHandles) {
+  const capture = `${outDir}casa/${handle}-desktop-capture.jpg`;
+  if (!existsSync(capture)) {
+    console.warn(`missing ${capture}`);
+    continue;
+  }
+  const small = await writeSmallCapture(capture);
+  console.log(`${small.file.replace(outDir, '')}: ${small.width}x${small.height}, ${(statSync(small.file).size / 1024).toFixed(0)} KB`);
+}
+
 // 2. Casa montages: first 2 s of each page's clip, five pages = 10 s
 for (const [key, kind, size] of [['casa-laptop', 'desktop', LAPTOP], ['casa-phone', 'mobile', PHONE]]) {
   if (casaSources[kind].length !== casaHandles.length) {
@@ -132,5 +146,12 @@ for (const [id, size] of Object.entries(loopIds)) {
   }
   encode([seg(src, loopOffsets[id] ?? 1)], size, `${outDir}${id}`, true);
 }
-writeFileSync(realFile, JSON.stringify(real, null, 2) + '\n');
-console.log(`real clips: ${real.length ? real.join(', ') : 'none yet'}`);
+// Merge with the clips listed before: one encoded elsewhere stays while its mp4 exists
+const realList = mergeRealIds(
+  realIds,
+  existsSync(realFile) ? JSON.parse(readFileSync(realFile, 'utf8')) : [],
+  real,
+  id => existsSync(`${outDir}${id}-real.mp4`)
+);
+writeFileSync(realFile, JSON.stringify(realList, null, 2) + '\n');
+console.log(`real clips: ${realList.length ? realList.join(', ') : 'none yet'}`);

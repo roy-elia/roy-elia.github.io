@@ -83,11 +83,12 @@ describe('createScreenVideo', () => {
     expect(video.poster).toBe(sources.poster);
   });
 
-  it('lists the webm source before the mp4', () => {
+  // Safari and iPhone take the first playable source: H.264 decodes in hardware there
+  it('lists the mp4 (H.264) source before the webm', () => {
     const { video } = createScreenVideo(sources);
     expect(video.children.map(s => [s.src, s.type])).toEqual([
-      ['/media/iris.webm', 'video/webm'],
       ['/media/iris.mp4', 'video/mp4'],
+      ['/media/iris.webm', 'video/webm'],
     ]);
   });
 

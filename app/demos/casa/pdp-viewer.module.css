@@ -216,6 +216,11 @@
   }
 }
 
+/* The <picture> around a desktop capture adds no box of its own */
+picture:has(> .capture) {
+  display: contents;
+}
+
 .capture {
   display: block;
   width: 100%;

@@ -23,17 +23,22 @@ try {
   await server.close();
 }
 
-const files = [];
-for (const entry of [...Object.values(media.loops), ...Object.values(media.real)]) files.push(...Object.values(entry));
-for (const page of media.casaPages) {
-  for (const side of [page.desktop, page.mobile]) files.push(side.webm, side.mp4, side.capture);
-}
-
 let failures = 0;
 const fail = message => {
   console.error(`FAIL ${message}`);
   failures++;
 };
+
+const files = [];
+for (const entry of [...Object.values(media.loops), ...Object.values(media.real)]) files.push(...Object.values(entry));
+for (const page of media.casaPages) {
+  for (const side of [page.desktop, page.mobile]) {
+    files.push(side.webm, side.mp4, side.capture);
+    if (side.captureSmall) files.push(side.captureSmall);
+  }
+  if (!page.desktop.captureSmall) fail(`${page.handle} desktop has no 720 px capture in the manifest`);
+}
+
 
 for (const path of new Set(files)) {
   const file = `${publicDir}${path}`;
@@ -76,6 +81,20 @@ for (const path of new Set(files)) {
 
 for (const page of media.casaPages) {
   if (!(page.desktop.captureHeight > 0 && page.mobile.captureHeight > 0)) fail(`${page.handle} has no captureHeight`);
+}
+
+// The 720 px desktop captures: right size, same page, and small enough to decode on a phone
+const SMALL_PIXELS = 6_000_000;
+for (const page of media.casaPages) {
+  const { capture, captureSmall } = page.desktop;
+  if (!captureSmall || !existsSync(`${publicDir}${captureSmall}`) || !existsSync(`${publicDir}${capture}`)) continue;
+  const full = await sharp(`${publicDir}${capture}`).metadata();
+  const small = await sharp(`${publicDir}${captureSmall}`).metadata();
+  if (small.width !== 720) fail(`${captureSmall} is ${small.width} px wide (need 720)`);
+  if (Math.abs(small.height - (full.height * small.width) / full.width) > 2) {
+    fail(`${captureSmall} is ${small.width}x${small.height}, not a copy of ${capture} (${full.width}x${full.height}): run npm run media:encode`);
+  }
+  if (small.width * small.height > SMALL_PIXELS) fail(`${captureSmall} is over ${SMALL_PIXELS / 1e6} MP`);
 }
 
 // Full-page captures: slice into viewport-height bands. A near-uniform band (other than the last)

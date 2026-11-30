@@ -17,9 +17,10 @@ export function createScreenVideo({ webm, mp4, poster }) {
   let failed = false;
   let lastSource;
 
+  // H.264 first: Safari and iPhone take the first playable source and decode it in hardware
   for (const [src, type] of [
-    [webm, 'video/webm'],
     [mp4, 'video/mp4'],
+    [webm, 'video/webm'],
   ]) {
     if (!src) continue;
     const source = document.createElement('source');

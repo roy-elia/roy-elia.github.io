@@ -98,7 +98,7 @@ test('arrow keys switch pages', async ({ page }) => {
 });
 
 test('missing capture', async ({ page }) => {
-  await page.route('**/infinity-cube-desktop-capture.jpg', route =>
+  await page.route(/infinity-cube-desktop-capture(-720)?\.jpg$/, route =>
     route.fulfill({ status: 404 })
   );
   await page.goto('/demo/casa');
@@ -124,7 +124,7 @@ test('no note text when note is null', async ({ page }) => {
 test('only the current and next page captures load', async ({ page }) => {
   const requested = new Set();
   page.on('request', req => {
-    const match = req.url().match(/\/media\/casa\/([^/?]+-capture\.jpg)/);
+    const match = req.url().match(/\/media\/casa\/([^/?]+-capture(?:-720)?\.jpg)/);
     if (match) requested.add(match[1]);
   });
   await page.goto('/demo/casa');
@@ -135,10 +135,11 @@ test('only the current and next page captures load', async ({ page }) => {
     await expect(img).toHaveAttribute('loading', 'eager');
     await expect(img).toHaveAttribute('decoding', 'async');
   }
+  // The default 1280 x 720 window shows a laptop screen about 670 px wide: the 720 px variant
   const expected = [
-    'apollo-floor-lamp-desktop-capture.jpg',
+    'apollo-floor-lamp-desktop-capture-720.jpg',
     'apollo-floor-lamp-mobile-capture.jpg',
-    'phoenix-floor-lamp-desktop-capture.jpg',
+    'phoenix-floor-lamp-desktop-capture-720.jpg',
     'phoenix-floor-lamp-mobile-capture.jpg',
   ];
   await expect.poll(() => [...requested].sort()).toEqual(expected);
@@ -155,5 +156,49 @@ test.describe('on a phone', () => {
     const phone = await page.locator('[data-frame="phone"]').boundingBox();
     expect(phone.y).toBeGreaterThanOrEqual(laptop.y + laptop.height - 1);
     expect(laptop.x + laptop.width).toBeLessThanOrEqual(375);
+  });
+});
+
+// Collects the capture files the page asks for
+const captureRequests = page => {
+  const requested = new Set();
+  page.on('request', req => {
+    const match = req.url().match(/\/media\/casa\/([^/?]+-capture(?:-720)?\.jpg)/);
+    if (match) requested.add(match[1]);
+  });
+  return requested;
+};
+
+test.describe('on a 3x phone', () => {
+  test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 3 });
+
+  test('the laptop frame decodes the 720 px capture, never the 1440 px one', async ({ page }) => {
+    const requested = captureRequests(page);
+    await page.goto('/demo/casa');
+    const laptop = page.locator('[data-frame="laptop"] img');
+    // currentSrc: naturalWidth of a srcset `w` candidate is scaled by its density
+    await expect.poll(() => laptop.evaluate(img => img.complete && img.currentSrc)).toMatch(
+      /phoenix-floor-lamp-desktop-capture-720\.jpg$/
+    );
+    await expect
+      .poll(() => [...requested].sort())
+      .toEqual([
+        'apollo-floor-lamp-desktop-capture-720.jpg',
+        'apollo-floor-lamp-mobile-capture.jpg',
+        'phoenix-floor-lamp-desktop-capture-720.jpg',
+        'phoenix-floor-lamp-mobile-capture.jpg',
+      ]);
+  });
+});
+
+test.describe('on a large 2x screen', () => {
+  test.use({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2 });
+
+  test('the laptop frame decodes the full 1440 px capture', async ({ page }) => {
+    await page.goto('/demo/casa');
+    const laptop = page.locator('[data-frame="laptop"] img');
+    await expect.poll(() => laptop.evaluate(img => img.complete && img.currentSrc)).toMatch(
+      /phoenix-floor-lamp-desktop-capture\.jpg$/
+    );
   });
 });

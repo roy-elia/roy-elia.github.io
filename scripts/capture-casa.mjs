@@ -1,10 +1,12 @@
 // Records the five Casa Di Lumo product pages (desktop + mobile) and saves full-page captures.
-// Raw recordings: media-src/casa/<handle>-<kind>.webm. Captures: public/media/casa/<handle>-<kind>-capture.jpg.
+// Raw recordings: media-src/casa/<handle>-<kind>.webm. Captures: public/media/casa/<handle>-<kind>-capture.jpg,
+// plus <handle>-desktop-capture-720.jpg (a 720 px copy for phones and narrow frames).
 // Writes app/media-casa-heights.json. Sequential and paced on purpose: it is a live store.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium, devices } from '@playwright/test';
 import sharp from 'sharp';
+import { writeSmallCapture } from './casa-small-capture.mjs';
 import { casaHandles } from '../app/media-pages.js';
 
 const rootUrl = new URL('..', import.meta.url);
@@ -217,7 +219,9 @@ try {
         .jpeg({ quality: 72 })
         .toBuffer();
       const meta = await sharp(jpg).metadata();
-      writeFileSync(`${outDir}${page.handle}-${kind}-capture.jpg`, jpg);
+      const captureFile = `${outDir}${page.handle}-${kind}-capture.jpg`;
+      writeFileSync(captureFile, jpg);
+      if (kind === 'desktop') await writeSmallCapture(captureFile);
       heights[page.handle][kind] = meta.height;
       await shotContext.close();
       console.log(`captured ${page.handle} ${kind} (${meta.width}x${meta.height})`);
