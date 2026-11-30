@@ -57,12 +57,12 @@ export const projects = [
     id: 'mais',
     title: 'When was this written?',
     description:
-      'A RoBERTa model that guesses when a piece of text was written: 85%+ accuracy at telling older comments from newer ones, deployed live.',
+      'Chronolex, a RoBERTa model that guesses when a piece of text was written: 85%+ accuracy at telling older comments from newer ones, deployed live.',
     device: 'laptop',
     stack: ['RoBERTa', 'FastAPI', 'Next.js'],
     links: [
       { label: 'Live app', href: 'https://mais-frontend-psi.vercel.app' },
-      { label: 'Code', href: 'https://github.com/roy-elia/MAISProject' },
+      { label: 'Code', href: 'https://github.com/roy-elia/chronolex' },
     ],
     simulated: false,
     note: 'The real site, running inside the laptop screen. Scroll to the demo and type your own comment.',
