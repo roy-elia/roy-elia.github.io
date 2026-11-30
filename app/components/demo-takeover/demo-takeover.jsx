@@ -15,11 +15,11 @@ import { demos, preloadDemo } from '~/demos';
 import { useFocusTrap } from '~/hooks/useFocusTrap';
 import { real } from '~/media';
 import {
+  CLOSE_MS,
   DIVE_EASE,
   DIVE_MS,
   EXPAND_MS,
   FADE_MS,
-  clipInset,
   coverRect,
   handoverProgress,
   lerpRect,
@@ -38,6 +38,15 @@ const READY_WAIT_MS = 250;
 const posters = import.meta.glob('../../assets/demo-*.jpg', { eager: true, import: 'default' });
 const posterFor = ({ id, device }) =>
   posters[`../../assets/demo-${id}${device === 'laptop-phone' ? '-laptop' : ''}.jpg`] ?? null;
+// A fade waits less: it has no move to hide the wait behind
+const FADE_WAIT_MS = 100;
+const decodePoster = project => {
+  const src = project ? posterFor(project) : null;
+  if (!src) return Promise.resolve();
+  const image = new Image();
+  image.src = src;
+  return image.decode().catch(() => {});
+};
 const ease = cubicBezier(...DIVE_EASE);
 const durations = { dive: DIVE_MS, expand: EXPAND_MS, fade: FADE_MS };
 const frameKinds = ['laptop', 'phone'];
@@ -227,33 +236,17 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         return;
       }
 
-      // Dive: the camera moves; the demo takes over in the last 150 ms
+      // Dive: the camera moves; the demo takes over in the last 150 ms. It fades in
+      // over the whole window on its solid background, never clipped to the screen:
+      // a part-grown demo framed by the home page is two layouts on top of each other
       const t = ease(p);
       state.handle.setDiveProgress(t, 0);
       const h = handoverProgress(p);
-      if (h <= 0) {
-        style.opacity = '0';
-        // Clipped away entirely: nothing to paint or hit
-        style.clipPath = 'inset(50%)';
-        style.transform = '';
-        return;
-      }
-      style.opacity = String(h);
       style.transform = '';
-      const frames = getFrames();
-      if (frames) {
-        style.clipPath = '';
-        drawFrames(
-          frames,
-          [state.handle.getScreenRect(0), state.handle.getScreenRect(1)],
-          h
-        );
-      } else {
-        const screen = getDeviceRect() ?? viewport;
-        style.clipPath = clipInset(lerpRect(screen, viewport, h), viewport);
-      }
+      style.clipPath = h <= 0 ? 'inset(50%)' : '';
+      style.opacity = String(h);
     },
-    [drawFrames, getDeviceRect, getFrames, getViewport]
+    [drawFrames, getFrames, getViewport]
   );
 
   const clearLayerStyle = useCallback(() => {
@@ -380,7 +373,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
     state.anim = null;
     syncHandle();
     if (state.diving && state.frozenDive) {
-      // A dropped dive kept its last frame under the expand; the demo covers it now.
+      // A dropped dive kept its last frame under the fade; the demo covers it now.
       // Land the camera two frames later, once the demo is on screen: endDive's resize
       // and full redraw can block a frame for 150+ ms on the slow device that dropped,
       // and must not hold up the open. A close before then lands it itself (reverse).
@@ -427,11 +420,11 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
           try {
             if (live.path === 'dive' && live.phase === 'opening') {
               if (!live.handle?.isMounted()) {
-                live.dropToExpand(value, 'gone');
+                live.dropToFade(value, 'gone');
                 return;
               }
               if (live.monitor && tickMonitor(live.monitor, performance.now()) === 'drop') {
-                live.dropToExpand(value, 'drop');
+                live.dropToFade(value, 'drop');
                 return;
               }
             }
@@ -449,18 +442,15 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
     [draw, progress]
   );
 
-  // This device cannot keep up with the dive: finish the opening in 2D from the screen
-  const dropToExpand = useCallback(
+  // This device cannot keep up with the dive: stop the camera where it is and fade the
+  // demo in over it. Growing the demo out of the screen instead would draw it part-grown
+  // over the home page, at the very moment this device is struggling to draw at all.
+  const dropToFade = useCallback(
     (value, reason) => {
       const state = run.current;
       state.anim?.stop();
       state.anim = null;
       const mounted = state.handle?.isMounted();
-      const rect = mounted ? getDeviceRect() : null;
-      const frameFrom =
-        mounted && state.twoScreens
-          ? [state.handle.getScreenRect(0), state.handle.getScreenRect(1)]
-          : [];
       // The canvas keeps the dive's last frame (no device-at-rest flash) and stops
       // drawing; the camera lands once the demo covers it (finishOpen)
       setActiveScene(TAKEOVER_SCENE);
@@ -468,16 +458,13 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       else state.diving = false;
       state.monitor = null;
       syncHandle();
-      if (reason === 'drop') document.documentElement.dataset.diveFallback = 'expand';
-      setRunPath('expand');
-      state.fromRect = rect ?? elementRect(state.trigger) ?? getViewport();
-      state.frameFrom = frameFrom;
-      const remaining = DIVE_MS * (1 - value);
+      if (reason === 'drop') document.documentElement.dataset.diveFallback = 'fade';
+      setRunPath('fade');
       progress.set(0);
       draw(0);
-      tween(1, finishOpen, remaining);
+      tween(1, finishOpen, Math.min(FADE_MS, DIVE_MS * (1 - value)));
     },
-    [draw, finishOpen, getDeviceRect, getViewport, progress, setRunPath, syncHandle, tween]
+    [draw, finishOpen, progress, setRunPath, syncHandle, tween]
   );
 
   // Test probe only (window.__takeoverProbe): seek the transition by hand
@@ -518,7 +505,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         closeRequested: false,
         frozenDive: false,
         viewport: measureViewport(),
-        dropToExpand,
+        dropToFade,
       });
 
       lockScroll();
@@ -554,9 +541,13 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
 
       // A dive or an expand waits (briefly) for the demo's code, so that its download and
       // parse do not land mid-move; a fade starts at once. The demo mounts at the end.
+      // The poster is decoded up front too, so the demo never fades in as an empty
+      // (or, under a dark demo, black) window while its image loads
       const ready = Promise.race([
-        preloadDemo(id),
-        new Promise(resolve => setTimeout(resolve, next === 'fade' ? 0 : READY_WAIT_MS)),
+        Promise.all([preloadDemo(id), decodePoster(project)]),
+        new Promise(resolve =>
+          setTimeout(resolve, next === 'fade' ? FADE_WAIT_MS : READY_WAIT_MS)
+        ),
       ]);
 
       ready.then(() => {
@@ -587,7 +578,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       });
     },
     [
-      dropToExpand,
+      dropToFade,
       exposeProbe,
       finishOpen,
       getDeviceRect,
@@ -633,36 +624,28 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   run.current.reverse = wasOpen => {
     const state = run.current;
     syncHandle();
-    if (state.frozenDive) {
-      // Reversing a dropped dive: land the camera, then shrink to the device at rest
+    // The window may have changed size: put the device on screen before measuring it
+    if (wasOpen && state.resized && state.trigger) {
+      if (!visibleRect(elementRect(state.trigger), getViewport())) {
+        state.trigger.scrollIntoView({ block: 'center' });
+      }
+    }
+    // A finished or dropped dive: land the camera at rest under the demo, then shrink
+    // the demo back into the device in 2D. Running the camera backwards instead draws
+    // the device huge across the section's text for most of the close.
+    if (state.frozenDive || (wasOpen && state.diving)) {
+      state.handle.setHidden(false);
       state.handle.endDive({ holdGate: TAKEOVER_SCENE });
       state.diving = false;
       state.frozenDive = false;
-      if (!measureExpandFrom()) setRunPath('fade');
+      const found = measureExpandFrom();
+      if (wasOpen) setRunPath(found ? 'expand' : 'fade');
     }
     // The dived scene was remounted under the demo: close in 2D instead
     if (state.path === 'dive' && !state.diving) setRunPath('expand');
 
     if (wasOpen) {
-      // The window may have changed size: put the device on screen before measuring it
-      if (state.resized && state.trigger) {
-        if (!visibleRect(elementRect(state.trigger), getViewport())) {
-          state.trigger.scrollIntoView({ block: 'center' });
-        }
-      }
-      if (state.diving && state.resized) {
-        // The dive's start box is stale: land the camera, then shrink in 2D to where it is now
-        state.handle.setHidden(false);
-        state.handle.endDive({ holdGate: TAKEOVER_SCENE });
-        state.diving = false;
-        setRunPath('expand');
-        if (!measureExpandFrom()) setRunPath('fade');
-      } else if (state.diving) {
-        setActiveScene(state.handle.sceneId);
-        state.handle.setHidden(false);
-      } else if (run.current.path === 'expand' && !measureExpandFrom()) {
-        setRunPath('fade');
-      }
+      if (run.current.path === 'expand' && !measureExpandFrom()) setRunPath('fade');
       progress.set(1);
       try {
         draw(1);
@@ -676,7 +659,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       if (layerRef.current) layerRef.current.dataset.probeHeld = 'close';
       return;
     }
-    tween(0, finishClose);
+    tween(0, finishClose, wasOpen && run.current.path === 'expand' ? CLOSE_MS : undefined);
   };
 
   // The URL drives open and closed: a click, Back, Forward or a /?demo= link

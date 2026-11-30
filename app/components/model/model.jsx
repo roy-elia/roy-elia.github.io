@@ -83,6 +83,19 @@ const getPixelRatio = max =>
 const shadowSettleDelay = 150;
 // A screen texture sampled without mipmaps gains little past this
 const maxScreenAnisotropy = 4;
+// An ancestor with its own z-index is a stacking context that traps the fixed canvas
+// at that ancestor's level, so the section's text drew over the diving device. Lift each
+// such ancestor for the dive; endDive puts their inline z-index back.
+function liftStackingAncestors(element) {
+  const lifted = [];
+  for (let node = element.parentElement; node && node !== document.body; node = node.parentElement) {
+    if (getComputedStyle(node).zIndex === 'auto') continue;
+    lifted.push([node, node.style.zIndex]);
+    node.style.zIndex = diveZIndex;
+  }
+  return lifted;
+}
+
 // Inline styles a dive sets on the container, restored as they were by endDive
 const divedStyleKeys = ['position', 'inset', 'left', 'top', 'width', 'height', 'zIndex'];
 
@@ -580,6 +593,7 @@ export const Model = forwardRef(function Model(
     dive.current = {
       startRect: { x: box.x, y: box.y, width: box.width, height: box.height },
       savedStyle: Object.fromEntries(divedStyleKeys.map(key => [key, element.style[key]])),
+      lifted: liftStackingAncestors(element),
       rotation: { x: rotation.x, y: rotation.y },
       rotating: Math.abs(rotation.x) + Math.abs(rotation.y) > 1e-5,
       rest: {
@@ -630,6 +644,7 @@ export const Model = forwardRef(function Model(
 
     const element = container.current;
     Object.assign(element.style, state.savedStyle);
+    state.lifted.forEach(([node, zIndex]) => (node.style.zIndex = zIndex));
 
     const cam = camera.current;
     cam.clearViewOffset();

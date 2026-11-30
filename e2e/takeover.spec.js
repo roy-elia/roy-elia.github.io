@@ -84,7 +84,7 @@ test('a settled laptop on a desktop dives', async ({ page }) => {
   // A loaded machine may drop frames early and finish in 2D; either way the dive began
   const path = await dialog.getAttribute('data-path');
   const fallback = await page.evaluate(() => document.documentElement.dataset.diveFallback);
-  expect(path === 'dive' || fallback === 'expand').toBe(true);
+  expect(path === 'dive' || fallback === 'fade').toBe(true);
   expect(await page.evaluate(() => window.__fixedCanvas)).toBe(true);
   // Every page scroll is locked while the demo is open
   expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).toBe('hidden');
