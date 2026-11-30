@@ -14,6 +14,8 @@ import { projects } from '~/content';
 import { demos, preloadDemo } from '~/demos';
 import { useFocusTrap } from '~/hooks/useFocusTrap';
 import { real } from '~/media';
+
+const FOOTAGE_DEMOS = new Set(['iris', 'clipper', 'sweep', 'roy-flow']);
 import {
   CLOSE_MS,
   DIVE_EASE,
@@ -134,7 +136,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
 
   const shown = projects.find(item => item.id === shownId) ?? null;
   const Demo = shown ? demos[shown.id] : null;
-  const realClip = shown ? real[shown.id] : null;
+  // These demos already play the real footage, so they need no "Watch the real app" toggle
+  const realClip = shown && !FOOTAGE_DEMOS.has(shown.id) ? real[shown.id] : null;
 
   const setPhaseBoth = useCallback(next => {
     run.current.phase = next;

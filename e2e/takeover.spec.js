@@ -1,10 +1,4 @@
-import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
-
-// The ids with Roy's real Mac recordings, as app/media.js builds `real` from them
-const realIds = JSON.parse(
-  readFileSync(new URL('../app/media-real.json', import.meta.url), 'utf8')
-);
 
 const projects = [
   { id: 'casa', title: 'Casa Di Lumo' },
@@ -486,21 +480,13 @@ test('no home scene draws while a demo is open, the intro sphere included', asyn
   expect((await draws()).sphere).toBeGreaterThan(after.sphere);
 });
 
-test('watch the real app', async ({ page }) => {
+test('demos that already play real footage have no "watch the real app" toggle', async ({ page }) => {
   await page.goto('/');
   await device(page, 'iris').scrollIntoViewIfNeeded();
   await device(page, 'iris').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  const watch = dialog.getByRole('button', { name: 'Watch the real app' });
-  if (!realIds.includes('iris')) {
-    await expect(watch).toHaveCount(0);
-    return;
-  }
-  await watch.click();
-  await expect(dialog.locator('video[controls]')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Back to the demo' }).click();
-  await expect(dialog.locator('video[controls]')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Watch the real app' })).toHaveCount(0);
 });
 
 test('a double click on a device opens its demo and it stays open', async ({ page }) => {
