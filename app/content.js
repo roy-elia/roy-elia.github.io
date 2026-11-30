@@ -55,9 +55,9 @@ export const projects = [
   },
   {
     id: 'mais',
-    title: 'When was this written?',
+    title: 'Chronolex',
     description:
-      'Chronolex, a RoBERTa model that guesses when a piece of text was written: 85%+ accuracy at telling older comments from newer ones, deployed live.',
+      'A RoBERTa model that guesses when a piece of text was written: 85%+ accuracy at telling older comments from newer ones, deployed live.',
     device: 'laptop',
     stack: ['RoBERTa', 'FastAPI', 'Next.js'],
     links: [

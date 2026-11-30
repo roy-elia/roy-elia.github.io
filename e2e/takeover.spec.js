@@ -4,7 +4,7 @@ const projects = [
   { id: 'casa', title: 'Casa Di Lumo' },
   { id: 'pipeline', title: 'AlcarazAttack AI pipeline' },
   { id: 'iris', title: 'Iris' },
-  { id: 'mais', title: 'When was this written?' },
+  { id: 'mais', title: 'Chronolex' },
   { id: 'clipper', title: 'Clipper' },
 ];
 

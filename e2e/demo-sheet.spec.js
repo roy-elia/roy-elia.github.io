@@ -4,7 +4,7 @@ const titles = [
   'Casa Di Lumo',
   'AlcarazAttack AI pipeline',
   'Iris',
-  'When was this written?',
+  'Chronolex',
   'Clipper',
 ];
 
