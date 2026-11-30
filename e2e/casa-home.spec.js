@@ -223,3 +223,26 @@ test('a page switch shows a sharp still of the new page at once, then the live p
     timeout: 15_000,
   });
 });
+
+test('Esc closes Casa while its live pages are still loading', async ({ page }) => {
+  await offline(page);
+  // The store copies arrive late: the frames sit on about:blank, invisible
+  await page.route(/\/casa-live\/[^/]+\.html$/, async route => {
+    await new Promise(resolve => setTimeout(resolve, 15_000));
+    await route.continue().catch(() => {});
+  });
+  await page.goto('/');
+  const trigger = page.getByRole('button', { name: 'Try it live' }).first();
+  await trigger.scrollIntoViewIfNeeded();
+  await trigger.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-phase', 'open', { timeout: 5000 });
+  await expect(dialog.locator('[data-frame="laptop"] iframe')).toHaveCount(1);
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('IFRAME');
+  }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});

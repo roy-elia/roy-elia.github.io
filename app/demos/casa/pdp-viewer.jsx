@@ -191,6 +191,10 @@ function LiveFrame({ side, handle, width, title, frameRef, onReady, start = true
           src={liveSrc(handle)}
           title={title}
           data-handle={handle}
+          // Out of the Tab order until it shows: an invisible frame still on about:blank
+          // (the store page not in yet) took focus and swallowed Esc, as it has no guard
+          // to forward it to the demo
+          tabIndex={loaded ? undefined : -1}
           width={width}
           height={fit.height}
           style={{ transform: `scale(${fit.scale})` }}
