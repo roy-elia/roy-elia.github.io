@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { casaPages } from '~/media';
 import styles from './pdp-viewer.module.css';
 
 const LAPTOP_WIDTH = 1440;
 const PHONE_WIDTH = 390;
+// The most the phone recording may run apart from the laptop's before it is pulled back
+const MAX_DRIFT_S = 0.3;
 
 const ratioOf = el => {
   const max = el.scrollHeight - el.clientHeight;
@@ -22,11 +24,12 @@ const captureSources = side =>
     ? { srcSet: `${side.captureSmall} 720w, ${side.capture} ${LAPTOP_WIDTH}w`, sizes: LAPTOP_SIZES }
     : null;
 
+// Shown in a frame whose capture or recording failed to load
+const Unavailable = () => <p className={styles.unavailable}>Preview unavailable</p>;
+
 // Full-page capture of one side of a page, or a placeholder when it fails to load
 function Capture({ side, width, alt, failed, onError }) {
-  if (failed) {
-    return <p className={styles.unavailable}>Preview unavailable</p>;
-  }
+  if (failed) return <Unavailable />;
   const sources = captureSources(side);
   const img = (
     <img
@@ -45,7 +48,7 @@ function Capture({ side, width, alt, failed, onError }) {
   );
   if (!sources) return img;
   return (
-    <picture>
+    <picture className={styles.picture}>
       <source media={NARROW} srcSet={side.captureSmall} />
       {img}
     </picture>
@@ -68,7 +71,10 @@ function prefetchCapture(side) {
   return img;
 }
 
-function Recording({ clip, videoRef, onPlaying }) {
+// One side's recording, or a placeholder when neither file loads. A failed <source> fires
+// `error` on itself, not on the <video>: the last one failing means none could play.
+function Recording({ clip, videoRef, failed, onError, onPlaying, onTimeUpdate }) {
+  if (failed) return <Unavailable />;
   return (
     <video
       ref={videoRef}
@@ -79,10 +85,12 @@ function Recording({ clip, videoRef, onPlaying }) {
       autoPlay
       preload="auto"
       onPlaying={onPlaying}
+      onTimeUpdate={onTimeUpdate}
+      onError={onError}
       aria-hidden
     >
       <source src={clip.mp4} type="video/mp4" />
-      <source src={clip.webm} type="video/webm" />
+      <source src={clip.webm} type="video/webm" onError={onError} />
     </video>
   );
 }
@@ -91,6 +99,10 @@ export function PdpViewer() {
   const [index, setIndex] = useState(0);
   const [mode, setMode] = useState('scroll');
   const [failed, setFailed] = useState({});
+  // Unique per viewer: two can be mounted at once (mid-transition)
+  const uid = useId();
+  const stageId = `${uid}-stage`;
+  const tabId = handle => `${uid}-tab-${handle}`;
 
   const tabRefs = useRef([]);
   const laptopRef = useRef(null);
@@ -101,6 +113,8 @@ export function PdpViewer() {
   const source = useRef(null);
   const frame = useRef(0);
   const syncing = useRef(null);
+  // The laptop recording's last time, to tell when it loops
+  const laptopTime = useRef(0);
 
   const page = casaPages[index];
   const next = casaPages[(index + 1) % casaPages.length];
@@ -180,6 +194,19 @@ export function PdpViewer() {
     }
   };
 
+  // Clips of slightly different lengths drift apart as they loop: on each of the laptop
+  // clip's time updates (~4 a second), pull the phone back when it strays, and on each loop
+  const alignPhone = event => {
+    const now = event.currentTarget.currentTime;
+    const looped = now < laptopTime.current;
+    laptopTime.current = now;
+    const phone = phoneVideo.current;
+    if (!phone || phone.seeking || phone.readyState < 2) return;
+    // A shorter phone clip waits at its start for the laptop's loop
+    if (!looped && Number.isFinite(phone.duration) && now >= phone.duration) return;
+    if (looped || Math.abs(phone.currentTime - now) > MAX_DRIFT_S) phone.currentTime = now;
+  };
+
   const fail = key => () => setFailed(prev => ({ ...prev, [key]: true }));
 
   const frames = [
@@ -192,6 +219,7 @@ export function PdpViewer() {
       peerVideo: phoneVideo,
       label: `${page.name}, desktop`,
       failKey: `${page.handle}-desktop`,
+      onTimeUpdate: alignPhone,
     },
     {
       kind: 'phone',
@@ -213,12 +241,12 @@ export function PdpViewer() {
             <button
               key={item.handle}
               ref={el => (tabRefs.current[i] = el)}
-              id={`casa-tab-${item.handle}`}
+              id={tabId(item.handle)}
               className={styles.chip}
               type="button"
               role="tab"
               aria-selected={i === index}
-              aria-controls="casa-stage"
+              aria-controls={stageId}
               tabIndex={i === index ? 0 : -1}
               onClick={() => select(i)}
               onKeyDown={handleKeyDown}
@@ -247,9 +275,11 @@ export function PdpViewer() {
 
       <div
         className={styles.stage}
-        id="casa-stage"
+        id={stageId}
         role="tabpanel"
-        aria-labelledby={`casa-tab-${page.handle}`}
+        aria-labelledby={tabId(page.handle)}
+        // The frames are the panel's focusable content in scroll mode; videos have none
+        tabIndex={mode === 'watch' ? 0 : undefined}
       >
         {frames.map(item => (
           <figure key={item.kind} className={styles.device} data-frame={item.kind}>
@@ -277,7 +307,10 @@ export function PdpViewer() {
                     key={item.side.webm}
                     clip={item.side}
                     videoRef={item.videoRef}
+                    failed={failed[`${item.failKey}-video`]}
+                    onError={fail(`${item.failKey}-video`)}
                     onPlaying={syncVideo(item.peerVideo)}
+                    onTimeUpdate={item.onTimeUpdate}
                   />
                 )}
               </div>

@@ -216,8 +216,9 @@
   }
 }
 
-/* The <picture> around a desktop capture adds no box of its own */
-picture:has(> .capture) {
+/* The <picture> around a desktop capture adds no box of its own (no :has(), which
+   Firefox before 121 drops) */
+.picture {
   display: contents;
 }
 
