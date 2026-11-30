@@ -158,8 +158,8 @@ export default function PipelineDemo() {
   }, [start]);
 
   useEffect(() => {
-    const smooth = prefersReducedMotion() ? 'auto' : 'smooth';
-    threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight, behavior: smooth });
+    // Instant, so a new button is in view the moment it appears (bubbles animate in anyway)
+    threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight });
   }, [messages, typing]);
 
   useEffect(() => {
