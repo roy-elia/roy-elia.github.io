@@ -62,8 +62,8 @@
   --h: min(56vh, calc((100cqi - 2 * var(--spaceL)) / 1.75), 620px);
   --strip-h: calc(var(--h) * 0.0343);
   --glass: #050506;
-  --strip: #111114;
-  --ink: #020203;
+  --strip: #1c1c1f;
+  --ink: #000;
   --body: #2a2b30;
   --edge: #3a3b41;
   --bodyDark: #1b1c20;

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import styles from './mais-viewer.module.css';
+import { DeviceStatus } from '../device-status';
 
 export const LIVE_URL = 'https://mais-frontend-psi.vercel.app';
 // No load event by then: say so and offer the quick try
@@ -142,6 +143,7 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
       {mode === 'live' ? (
         <figure className={styles.device}>
           <div className={styles.bezel}>
+            <DeviceStatus kind="laptop" />
             <div className={styles.screen}>
               <LiveSite status={status} onStatus={onStatus} />
             </div>

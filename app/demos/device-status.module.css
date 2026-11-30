@@ -1,0 +1,111 @@
+/* A frame's status bar, in the strip above its screen. Lengths are shares of the frame's
+   --h (the screen height), in the display's own points: 956 pt tall on the phone, 1080 pt
+   for the laptop's 16:10 area. */
+.status {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #f2f2f4;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+
+  svg {
+    display: block;
+    fill: currentColor;
+  }
+}
+
+.dim {
+  color: #6c6c72;
+  fill: #6c6c72;
+}
+
+.battery .dim[fill='none'] {
+  fill: none;
+}
+
+/* Phone: the bar is the screen's top border, 59 pt; the clock centres in the left ear and
+   the icons in the right, either side of the 126 pt island */
+.status[data-kind='phone'] {
+  --pt: calc(var(--h) / 956);
+
+  top: calc(var(--h) * 0.0135);
+  left: calc(var(--h) * 0.0135);
+  width: calc(var(--h) * 0.4603);
+  /* 59 pt: its centre line is the island's (11 pt down plus half its 37 pt) */
+  height: calc(var(--pt) * 59);
+  /* Leave the island's width clear between the ears */
+  gap: calc(var(--pt) * 126);
+
+  .clock,
+  .icons {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .clock {
+    font-size: calc(var(--pt) * 17);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .icons {
+    gap: calc(var(--pt) * 5.5);
+  }
+
+  .signal {
+    width: calc(var(--pt) * 17);
+  }
+
+  .wifi {
+    width: calc(var(--pt) * 15.4);
+  }
+
+  .battery {
+    width: calc(var(--pt) * 27);
+  }
+}
+
+/* Laptop: the 37 pt menu bar, app menus left, status items and clock right, the notch
+   between */
+.status[data-kind='laptop'] {
+  --pt: calc(var(--h) / 1080);
+
+  top: calc(var(--h) * 0.016);
+  left: calc(var(--h) * 0.016);
+  width: calc(var(--h) * 1.6);
+  height: calc(var(--h) * 0.0343);
+  padding: 0 calc(var(--pt) * 20);
+  font-size: calc(var(--pt) * 13);
+
+  .menus,
+  .icons {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--pt) * 20);
+  }
+
+  b {
+    font-weight: 700;
+  }
+
+  .icons {
+    gap: calc(var(--pt) * 16);
+  }
+
+  .wifi {
+    width: calc(var(--pt) * 15.4);
+  }
+
+  .battery {
+    width: calc(var(--pt) * 27);
+  }
+}
