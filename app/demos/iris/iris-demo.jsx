@@ -7,19 +7,29 @@ import { IrisDesktop } from './iris-desktop';
 import { KINDS } from './wheel-data';
 import styles from './iris-demo.module.css';
 
-// Real footage: Iris's own views, rendered by the app and captured from its window
+// Real footage: Iris's own views (the wheels and the Metadata tool), driven by its `--demo-record` mode and
+// captured from its window. Every result is a real file made by Iris's engine from sample files.
 export const chapters = [
-  { start: 0, title: 'Drop a file', body: 'Drag a sample photo, beach.heic, across the desktop.' },
-  { start: 2.7, title: 'Pick a tool on the wheel', body: 'Hold the modifier: the wheel opens under the pointer.' },
-  { start: 5.6, title: 'Done', body: 'Iris converts the file and saves beach.jpg beside it.' },
+  { start: 0, title: 'Six sample files', body: 'An image, a photo with a location, two PDFs, a video and a voice memo.' },
+  { start: 4.3, title: 'Convert an image', body: 'Hold ⇧ while dragging: the Convert wheel opens. Drop on WebP.' },
+  { start: 14.5, title: 'Strip metadata', body: 'Hold ⌘ for Tools. Metadata lists what the photo gives away, then strips it.' },
+  { start: 29.0, title: 'Merge PDFs', body: 'Drop two PDFs on Merge and get one five-page PDF.' },
+  { start: 39.4, title: 'Video to GIF', body: 'A video gets its own segments. GIF runs through the bundled ffmpeg.' },
+  { start: 51.0, title: 'Audio to MP3', body: 'Audio gets its own segments too: WAV to MP3.' },
+  { start: 60.4, title: 'Zip everything', body: 'Hold ⌃ for Actions: share, AirDrop, copy paths, or zip.' },
 ];
 
 export const captions = [
-  { start: 0, end: 2.7, text: 'Pick up a file and drag it.' },
-  { start: 2.7, end: 3.4, text: 'Hold the modifier key: the Convert wheel opens under the pointer.' },
-  { start: 3.4, end: 5.6, text: 'Slide over a segment to light it: PNG, PDF, JPEG.' },
-  { start: 5.6, end: 7.1, text: 'Let go on JPEG: the conversion runs, with progress at the top of the screen.' },
-  { start: 7.1, end: 11, text: 'Saved: a real beach.jpg, written next to the original.' },
+  { start: 0, end: 4.3, text: 'Six sample files in a test folder.' },
+  { start: 4.3, end: 10.5, text: 'Drag the image and hold ⇧: the Convert wheel opens under it.' },
+  { start: 10.5, end: 14.5, text: 'Dropped on WebP: 405 KB became 17 KB.' },
+  { start: 14.5, end: 20.5, text: 'Hold ⌘ instead and the Tools wheel opens. Drop on Metadata.' },
+  { start: 20.5, end: 25.0, text: 'Iris’s Metadata tool reads the photo: location, camera, dates.' },
+  { start: 25.0, end: 29.0, text: 'Stripped: the copy keeps the picture and nothing else.' },
+  { start: 29.0, end: 39.4, text: 'Two PDFs at once: Tools offers Merge, and one five-page PDF comes out.' },
+  { start: 39.4, end: 51.0, text: 'Video to GIF, with progress while ffmpeg works.' },
+  { start: 51.0, end: 60.4, text: 'WAV to MP3: 706 KB became 194 KB.' },
+  { start: 60.4, end: 74, text: 'Hold ⌃ for Actions, which take any file: all six go into one zip.' },
 ];
 
 function useReducedMotion() {
@@ -87,7 +97,7 @@ export default function IrisDemo({ project }) {
         <div className={styles.real}>
           <FootagePlayer
             title="Iris"
-            label="Real app footage: Iris's own windows, scripted with a sample file"
+            label="Real app footage: Iris's own views and engine, scripted on sample files"
             clip={irisClip}
             chapters={chapters}
             captions={captions}

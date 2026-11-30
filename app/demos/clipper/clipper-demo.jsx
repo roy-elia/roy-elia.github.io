@@ -4,18 +4,29 @@ import { clipperClip } from '~/demos/iris/footage';
 import { ClipperDesktop } from './clipper-desktop';
 import styles from './clipper-desktop.module.css';
 
-// Real footage: Clipper's own panel, rendered by the app over sample clips and captured from its window
+// Real footage: Clipper's own SwiftUI views, driven by its `--demo-record` mode over sample clips and captured
+// from its window. The MCP chapter's calls are real JSON-RPC requests to a throwaway Clipper server.
 export const chapters = [
-  { start: 0, title: 'Copy something', body: 'Select a line of sample text and press ⌘C.' },
-  { start: 3.0, title: 'Open Clipper', body: 'Press ⇧⌘V. The new clip is first in the history.' },
-  { start: 5.0, title: 'Search and paste', body: 'Type a few letters, then press Return to paste.' },
+  { start: 0, title: 'Open the shelf', body: 'Press ⇧⌘V and the shelf rises from the bottom of the screen.' },
+  { start: 5.4, title: 'Copy anything', body: 'Code, links, rich text, images, files and colours each get their own card.' },
+  { start: 21.7, title: 'Search and filter', body: 'Type to search everything you copied, or filter by kind.' },
+  { start: 30.0, title: 'Pinboards', body: 'Keep the clips you reuse on named, coloured boards.' },
+  { start: 36.4, title: 'Paste Stack', body: 'Queue several clips, then paste them one after another.' },
+  { start: 44.3, title: 'Preview and edit', body: 'Space opens a clip full size; text can be edited in place.' },
+  { start: 50.5, title: 'AI tools over MCP', body: 'An agent creates, searches and updates clips through the local server.' },
 ];
 
 export const captions = [
-  { start: 0, end: 3.0, text: 'Copy a line of text, as you would in any app.' },
-  { start: 3.0, end: 5.0, text: 'Open Clipper: what you just copied is at the top, with your history below.' },
-  { start: 5.0, end: 7.6, text: 'Type "cart": the cards filter as you type.' },
-  { start: 7.6, end: 11, text: 'Press Return: the clip is pasted where you were typing.' },
+  { start: 0, end: 5.4, text: 'Press ⇧⌘V: the shelf opens over whatever you are doing.' },
+  { start: 5.4, end: 18.0, text: 'Each copy lands first on the shelf, as a card for its kind.' },
+  { start: 18.0, end: 21.7, text: 'A copied token is masked on its card, and expires on its own.' },
+  { start: 21.7, end: 25.6, text: 'Type "swift": only the clips that match stay.' },
+  { start: 25.6, end: 30.0, text: 'Filter by kind: images, then links.' },
+  { start: 30.0, end: 36.4, text: 'Make a "Launch" board, pin three clips, then open it.' },
+  { start: 36.4, end: 44.3, text: 'Queue three clips; Paste Next pastes them in order.' },
+  { start: 44.3, end: 50.5, text: 'Space previews the clip; Edit changes its text in place.' },
+  { start: 50.5, end: 55.0, text: 'Settings › AI Tools: a local server, with its own token for each tool.' },
+  { start: 55.0, end: 71, text: 'Real MCP calls: each one lands on the shelf as it runs.' },
 ];
 
 function ModeSwitch({ real, onChange }) {
@@ -43,7 +54,7 @@ export default function ClipperDemo({ project, active = true }) {
         </div>
         <FootagePlayer
           title="Clipper"
-          label="Real app footage: Clipper's own panel, scripted with sample clips"
+          label="Real app footage: Clipper's own views, scripted over sample clips"
           clip={clipperClip}
           chapters={chapters}
           captions={captions}

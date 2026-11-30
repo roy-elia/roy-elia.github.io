@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import styles from './footage-player.module.css';
 
 // Index of the last entry whose start is at or before `time`.
@@ -12,7 +12,7 @@ export function activeIndex(entries, time) {
 
 export function formatTime(seconds) {
   const s = Math.max(0, Math.floor(seconds));
-  return `0:${String(s).padStart(2, '0')}`;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
 function useReducedMotion() {
@@ -33,6 +33,8 @@ function useReducedMotion() {
  * Plays a real recording of one of Roy's Mac apps at its native size, with chapter markers
  * to jump between steps and captions synced to the footage.
  * clip: { webm, mp4, poster, width, height, duration } in video pixels (2x) and seconds.
+ * A long clip may instead list `parts`: [{ start, duration, webm, mp4 }], short files played back to back
+ * as one timeline, so each stays small and only the part on screen downloads.
  */
 export function FootagePlayer({ title, label, clip, chapters, captions, links = [] }) {
   const video = useRef(null);
@@ -41,6 +43,41 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [started, setStarted] = useState(false);
+  const parts = useMemo(
+    () => clip.parts ?? [{ start: 0, duration: clip.duration, webm: clip.webm, mp4: clip.mp4 }],
+    [clip]
+  );
+  const multi = parts.length > 1;
+  // The part loaded in the video element; its start turns the element's time into the clip's time.
+  const part = useRef(0);
+  const now = el => parts[part.current].start + el.currentTime;
+
+  // Loads part `index` (unless it is loaded already), seeks to `offset` seconds into it, and plays if asked.
+  const load = useCallback(
+    (index, offset, play) => {
+      const el = video.current;
+      if (!el) return;
+      const next = parts[index];
+      // Keep the format the browser picked from the <source> list for the first part
+      const current = el.currentSrc;
+      const mp4 = current ? current.endsWith('.mp4') : !el.canPlayType('video/webm; codecs="vp9"');
+      const src = mp4 ? next.mp4 : next.webm;
+      const go = () => {
+        el.currentTime = offset;
+        setTime(next.start + offset);
+        if (play) el.play()?.catch(() => {});
+      };
+      part.current = index;
+      if (current && new URL(current).pathname === src) {
+        if (el.readyState >= 1) go();
+        else el.addEventListener('loadedmetadata', go, { once: true });
+        return;
+      }
+      el.addEventListener('loadedmetadata', go, { once: true });
+      el.src = src;
+    },
+    [parts]
+  );
 
   // Autoplay (muted, looping) unless the visitor prefers reduced motion.
   useEffect(() => {
@@ -51,11 +88,20 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
     else el.play()?.catch(() => {});
   }, [reduced]);
 
+  // Parts play back to back, and the last one loops to the first.
+  useEffect(() => {
+    const el = video.current;
+    if (!el || !multi) return;
+    const onEnded = () => load((part.current + 1) % parts.length, 0, true);
+    el.addEventListener('ended', onEnded);
+    return () => el.removeEventListener('ended', onEnded);
+  }, [load, multi, parts.length]);
+
   useEffect(() => {
     const el = video.current;
     if (!el) return;
     const tick = () => {
-      setTime(el.currentTime);
+      setTime(now(el));
       frame.current = requestAnimationFrame(tick);
     };
     const onPlay = () => {
@@ -67,9 +113,9 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
     const onPause = () => {
       setPlaying(false);
       cancelAnimationFrame(frame.current);
-      setTime(el.currentTime);
+      setTime(now(el));
     };
-    const onSeeked = () => setTime(el.currentTime);
+    const onSeeked = () => setTime(now(el));
     el.addEventListener('play', onPlay);
     el.addEventListener('pause', onPause);
     el.addEventListener('seeked', onSeeked);
@@ -89,15 +135,26 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
     else el.pause();
   }, []);
 
-  const jump = useCallback(start => {
-    const el = video.current;
-    if (!el) return;
-    el.currentTime = start;
-    setTime(start);
-    el.play()?.catch(() => {});
-  }, []);
+  const jump = useCallback(
+    start => {
+      const index = activeIndex(parts, start);
+      load(index, start - parts[index].start, true);
+    },
+    [load, parts]
+  );
 
   const chapter = activeIndex(chapters, time);
+
+  // Where the chapters scroll sideways (phones), keep the one playing in view.
+  const list = useRef(null);
+  useEffect(() => {
+    const el = list.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    const item = el.children[chapter];
+    if (!item) return;
+    const left = el.scrollLeft + item.getBoundingClientRect().left - el.getBoundingClientRect().left;
+    el.scrollTo({ left, behavior: reduced ? 'auto' : 'smooth' });
+  }, [chapter, reduced]);
   const caption = captions[activeIndex(captions, time)];
   const showCaption = caption && time < (caption.end ?? Infinity);
   const duration = clip.duration;
@@ -126,14 +183,14 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
               width={clip.width / 2}
               height={clip.height / 2}
               muted
-              loop
+              loop={!multi}
               playsInline
               preload={reduced ? 'metadata' : 'auto'}
               aria-label={`${title} screen recording`}
               onClick={toggle}
             >
-              <source src={clip.webm} type="video/webm" />
-              <source src={clip.mp4} type="video/mp4" />
+              <source src={parts[0].webm} type="video/webm" />
+              <source src={parts[0].mp4} type="video/mp4" />
             </video>
             {!playing && (
               <button
@@ -193,7 +250,7 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
         </figure>
 
         <aside className={styles.side}>
-          <ol className={styles.chapters} aria-label="Chapters">
+          <ol ref={list} className={styles.chapters} aria-label="Chapters">
             {chapters.map((c, i) => (
               <li key={c.title}>
                 <button
@@ -206,7 +263,9 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
                   <span className={styles.chapterNumber}>{i + 1}</span>
                   <span className={styles.chapterText}>
                     <span className={styles.chapterTitle}>{c.title}</span>
-                    <span className={styles.chapterBody}>{c.body}</span>
+                    <span className={styles.chapterBody}>
+                      <span>{c.body}</span>
+                    </span>
                   </span>
                   <span className={styles.chapterTime}>{formatTime(c.start)}</span>
                 </button>

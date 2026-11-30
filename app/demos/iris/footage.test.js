@@ -14,14 +14,15 @@ describe('footage player', () => {
     expect(activeIndex(irisChapters, irisChapters[1].start)).toBe(1);
     expect(activeIndex(irisChapters, 99)).toBe(irisChapters.length - 1);
     expect(formatTime(7.9)).toBe('0:07');
+    expect(formatTime(70.8)).toBe('1:10');
   });
 
   for (const [name, clip, chapters, captions] of [
     ['iris', irisClip, irisChapters, irisCaptions],
     ['clipper', clipperClip, clipperChapters, clipperCaptions],
   ]) {
-    it(`${name}: three chapters and captions inside the clip, in order`, () => {
-      expect(chapters).toHaveLength(3);
+    it(`${name}: seven chapters and captions inside the clip, in order`, () => {
+      expect(chapters).toHaveLength(7);
       for (const list of [chapters, captions]) {
         expect(list[0].start).toBe(0);
         list.forEach((entry, i) => {
@@ -31,8 +32,19 @@ describe('footage player', () => {
       }
     });
 
+    it(`${name}: parts run back to back, break at every chapter, and stay short`, () => {
+      expect(clip.parts[0].start).toBe(0);
+      clip.parts.forEach((part, i) => {
+        expect(part.duration).toBeGreaterThan(0);
+        expect(part.duration).toBeLessThanOrEqual(10.5);
+        if (i) expect(part.start).toBeCloseTo(clip.parts[i - 1].start + clip.parts[i - 1].duration, 5);
+      });
+      const starts = clip.parts.map(part => part.start);
+      for (const c of chapters) expect(starts).toContain(c.start);
+    });
+
     it(`${name}: clip files exist and stay under 1.5 MB`, () => {
-      for (const path of [clip.webm, clip.mp4, clip.poster]) {
+      for (const path of [clip.poster, ...clip.parts.flatMap(part => [part.webm, part.mp4])]) {
         const file = publicFile(path);
         expect(existsSync(file), path).toBe(true);
         expect(statSync(file).size, path).toBeLessThan(LIMIT);

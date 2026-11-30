@@ -98,12 +98,15 @@ test.describe('iris', () => {
     const video = page.locator('video');
     await expect(video).toHaveAttribute('poster', /\/media\/iris-footage\.jpg/);
     const list = page.getByRole('list', { name: 'Chapters' });
-    for (const title of ['Drop a file', 'Pick a tool on the wheel', 'Done']) {
+    const titles = ['Six sample files', 'Convert an image', 'Strip metadata', 'Merge PDFs', 'Video to GIF', 'Audio to MP3', 'Zip everything'];
+    for (const title of titles) {
       await expect(list.getByRole('button', { name: new RegExp(title) })).toBeVisible();
     }
-    await list.getByRole('button', { name: /Pick a tool/ }).click();
-    await expect(list.getByRole('button', { name: /Pick a tool/ })).toHaveAttribute('aria-current', 'step');
-    await expect.poll(() => video.evaluate(v => v.currentTime)).toBeGreaterThan(2.5);
+    // A later chapter loads its own part of the footage and plays from there
+    await list.getByRole('button', { name: /Merge PDFs/ }).click();
+    await expect(list.getByRole('button', { name: /Merge PDFs/ })).toHaveAttribute('aria-current', 'step');
+    await expect.poll(() => video.evaluate(v => v.currentSrc)).toMatch(/\/media\/footage\/iris-5\./);
+    await expect.poll(() => video.evaluate(v => v.currentTime)).toBeGreaterThan(0.5);
     await page.getByRole('button', { name: 'Try it' }).click();
     await expect(page.getByRole('button', { name: /^beach\.heic/ })).toBeVisible();
   });

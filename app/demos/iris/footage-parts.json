@@ -1,0 +1,120 @@
+{
+  "clipper": [
+    {
+      "start": 0,
+      "duration": 5.4,
+      "webm": "/media/footage/clipper-1.webm",
+      "mp4": "/media/footage/clipper-1.mp4"
+    },
+    {
+      "start": 5.4,
+      "duration": 8.2,
+      "webm": "/media/footage/clipper-2.webm",
+      "mp4": "/media/footage/clipper-2.mp4"
+    },
+    {
+      "start": 13.6,
+      "duration": 8.1,
+      "webm": "/media/footage/clipper-3.webm",
+      "mp4": "/media/footage/clipper-3.mp4"
+    },
+    {
+      "start": 21.7,
+      "duration": 8.3,
+      "webm": "/media/footage/clipper-4.webm",
+      "mp4": "/media/footage/clipper-4.mp4"
+    },
+    {
+      "start": 30,
+      "duration": 6.4,
+      "webm": "/media/footage/clipper-5.webm",
+      "mp4": "/media/footage/clipper-5.mp4"
+    },
+    {
+      "start": 36.4,
+      "duration": 7.9,
+      "webm": "/media/footage/clipper-6.webm",
+      "mp4": "/media/footage/clipper-6.mp4"
+    },
+    {
+      "start": 44.3,
+      "duration": 6.2,
+      "webm": "/media/footage/clipper-7.webm",
+      "mp4": "/media/footage/clipper-7.mp4"
+    },
+    {
+      "start": 50.5,
+      "duration": 10.2,
+      "webm": "/media/footage/clipper-8.webm",
+      "mp4": "/media/footage/clipper-8.mp4"
+    },
+    {
+      "start": 60.7,
+      "duration": 10.1,
+      "webm": "/media/footage/clipper-9.webm",
+      "mp4": "/media/footage/clipper-9.mp4"
+    }
+  ],
+  "iris": [
+    {
+      "start": 0,
+      "duration": 4.3,
+      "webm": "/media/footage/iris-1.webm",
+      "mp4": "/media/footage/iris-1.mp4"
+    },
+    {
+      "start": 4.3,
+      "duration": 10.2,
+      "webm": "/media/footage/iris-2.webm",
+      "mp4": "/media/footage/iris-2.mp4"
+    },
+    {
+      "start": 14.5,
+      "duration": 7.3,
+      "webm": "/media/footage/iris-3.webm",
+      "mp4": "/media/footage/iris-3.mp4"
+    },
+    {
+      "start": 21.8,
+      "duration": 7.2,
+      "webm": "/media/footage/iris-4.webm",
+      "mp4": "/media/footage/iris-4.mp4"
+    },
+    {
+      "start": 29,
+      "duration": 10.4,
+      "webm": "/media/footage/iris-5.webm",
+      "mp4": "/media/footage/iris-5.mp4"
+    },
+    {
+      "start": 39.4,
+      "duration": 5.8,
+      "webm": "/media/footage/iris-6.webm",
+      "mp4": "/media/footage/iris-6.mp4"
+    },
+    {
+      "start": 45.2,
+      "duration": 5.8,
+      "webm": "/media/footage/iris-7.webm",
+      "mp4": "/media/footage/iris-7.mp4"
+    },
+    {
+      "start": 51,
+      "duration": 9.4,
+      "webm": "/media/footage/iris-8.webm",
+      "mp4": "/media/footage/iris-8.mp4"
+    },
+    {
+      "start": 60.4,
+      "duration": 6.3,
+      "webm": "/media/footage/iris-9.webm",
+      "mp4": "/media/footage/iris-9.mp4"
+    },
+    {
+      "start": 66.7,
+      "duration": 6.3,
+      "webm": "/media/footage/iris-10.webm",
+      "mp4": "/media/footage/iris-10.mp4"
+    }
+  ]
+}
