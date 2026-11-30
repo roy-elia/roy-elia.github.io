@@ -33,7 +33,7 @@ const files = [];
 for (const entry of [...Object.values(media.loops), ...Object.values(media.real)]) files.push(...Object.values(entry));
 for (const page of media.casaPages) {
   for (const side of [page.desktop, page.mobile]) {
-    files.push(side.webm, side.mp4, side.capture);
+    files.push(side.webm, side.mp4, side.capture, side.fold);
     if (side.captureSmall) files.push(side.captureSmall);
   }
   if (!page.desktop.captureSmall) fail(`${page.handle} desktop has no 720 px capture in the manifest`);
@@ -109,6 +109,21 @@ const bandStd = async (file, left, top, width, height) => {
   return Math.sqrt(sq / data.length);
 };
 const BAND_STD = Number(process.env.BAND_STD ?? 12);
+
+// First-screen posters of the live pages: sharp at the frame's size, light to fetch
+const FOLD = { desktop: [2160, 1500], mobile: [780, 1800] };
+const FOLD_BYTES = 300_000;
+for (const page of media.casaPages) {
+  for (const [kind, side] of [['desktop', page.desktop], ['mobile', page.mobile]]) {
+    const file = `${publicDir}${side.fold}`;
+    if (!existsSync(file)) continue;
+    const { width, height } = await sharp(file).metadata();
+    const [w, h] = FOLD[kind];
+    if (width !== w || height !== h) fail(`${side.fold} is ${width}x${height} (need ${w}x${h})`);
+    if (statSync(file).size > FOLD_BYTES) fail(`${side.fold} is over ${FOLD_BYTES} bytes`);
+    if ((await bandStd(file, 0, 0, width, height)) < BAND_STD) fail(`${side.fold} is near-blank`);
+  }
+}
 for (const page of media.casaPages) {
   for (const [kind, side, bandHeight] of [['desktop', page.desktop, 900], ['mobile', page.mobile, 844]]) {
     const file = `${publicDir}${side.capture}`;

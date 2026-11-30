@@ -194,3 +194,32 @@ test('from the home page at phone width, Casa opens with its frames', async ({
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 });
+
+test('a page switch shows a sharp still of the new page at once, then the live page', async ({
+  page,
+}) => {
+  await offline(page);
+  await page.setViewportSize({ width: 1680, height: 1050 });
+  await page.goto('/demo/casa');
+  await page.getByRole('tab', { name: 'Infinity Cube' }).click();
+  for (const [kind, width] of [
+    ['laptop', 2160],
+    ['phone', 780],
+  ]) {
+    const still = page.locator(`[data-frame="${kind}"] img[aria-hidden="true"]`).first();
+    await expect(still).toHaveAttribute(
+      'src',
+      /infinity-cube-(desktop|mobile)-fold\.webp$/
+    );
+    await expect
+      .poll(() => still.evaluate(img => img.complete && img.naturalWidth))
+      .toBe(width);
+  }
+  // The store's CDN is off here: the live pages show once parsed, their images failed
+  await expect(page.locator('[data-frame="laptop"] [data-loaded="true"]')).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.locator('[data-frame="phone"] [data-loaded="true"]')).toBeVisible({
+    timeout: 15_000,
+  });
+});
