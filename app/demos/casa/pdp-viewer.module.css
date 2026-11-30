@@ -92,6 +92,9 @@
 .stage {
   --h: min(58vh, calc((100cqi - 140px) / 2.15), 620px);
   --bezel: #0b0b0d;
+  /* The 3D models' body colour (dark charcoal), the same in light and dark themes */
+  --body: #2a2a2e;
+  --bodyDark: #1a1a1d;
 
   display: flex;
   align-items: flex-end;
@@ -110,7 +113,7 @@
 .bezel {
   position: relative;
   background: var(--bezel);
-  box-shadow: 0 0 0 1px color-mix(in lab, var(--text) 22%, transparent),
+  box-shadow: 0 0 0 max(calc(var(--h) * 0.005), 2px) var(--body),
     inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 30px 60px -20px rgb(0 0 0 / 0.55);
 }
 
@@ -164,11 +167,7 @@
   height: calc(var(--h) * 0.035);
   min-height: 8px;
   border-radius: 0 0 calc(var(--h) * 0.06) calc(var(--h) * 0.06) / 0 0 100% 100%;
-  background: linear-gradient(
-    to bottom,
-    color-mix(in lab, var(--text) 42%, var(--background)),
-    color-mix(in lab, var(--text) 22%, var(--background))
-  );
+  background: linear-gradient(to bottom, var(--body), var(--bodyDark));
   box-shadow: 0 14px 28px -10px rgb(0 0 0 / 0.5);
 
   /* Thumb notch */
@@ -180,13 +179,14 @@
     width: 16%;
     height: 40%;
     border-radius: 0 0 8px 8px;
-    background: color-mix(in lab, var(--text) 30%, var(--background));
+    background: var(--bodyDark);
+    box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.05);
     transform: translateX(-50%);
   }
 }
 
 /* Phone: an iPhone 11, the model the home page shows: a 390:844 screen in a thick black
-   bezel, a notch across the top, and a thin aluminium band around the edge */
+   bezel, a notch across the top, and the model's dark charcoal band around the edge */
 [data-frame='phone'] {
   /* The base under the laptop is this tall; keep the screens' bottoms level */
   padding-bottom: max(calc(var(--h) * 0.035), 8px);
@@ -194,8 +194,8 @@
   .bezel {
     padding: calc(var(--h) * 0.026);
     border-radius: calc(var(--h) * 0.1);
-    box-shadow: 0 0 0 calc(var(--h) * 0.006) #3a3a3f,
-      0 0 0 calc(var(--h) * 0.008) color-mix(in lab, var(--text) 18%, transparent),
+    box-shadow: 0 0 0 max(calc(var(--h) * 0.008), 3px) var(--body),
+      0 0 0 max(calc(var(--h) * 0.009), 3.5px) rgb(255 255 255 / 0.06),
       inset 0 0 0 1px rgb(255 255 255 / 0.05), 0 30px 60px -20px rgb(0 0 0 / 0.55);
 
     /* Notch, with its speaker grille */

@@ -172,13 +172,13 @@ export function ProjectSummary({
         models: [
           {
             ...deviceModels.laptop,
-            position: { x: -0.85, y: 0, z: 0 },
+            position: { x: -1.05, y: 0, z: 0 },
             texture: { ...model.textures[0], sizes: laptopSizes },
             video: laptopVideo,
           },
           {
             ...deviceModels.phone,
-            position: { x: 1.6, y: -0.5, z: 0.9 },
+            position: { x: 1.6, y: 0.1, z: 0.9 },
             scale: 0.46,
             texture: { ...model.textures[1], sizes: phoneSizes },
             video: phoneVideo,
@@ -194,13 +194,13 @@ export function ProjectSummary({
         models: [
           {
             ...deviceModels.phone,
-            position: { x: -0.6, y: 1.1, z: 0 },
+            position: { x: -1.3, y: 0.3, z: 0 },
             texture: { ...model.textures[0], sizes: phoneSizes },
             video: model.video,
           },
           {
             ...deviceModels.phone,
-            position: { x: 0.6, y: -0.5, z: 0.3 },
+            position: { x: 1.3, y: 0.3, z: 0 },
             texture: { ...model.textures[1], sizes: phoneSizes },
           },
         ],

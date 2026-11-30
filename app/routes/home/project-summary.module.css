@@ -211,19 +211,20 @@
    towards the floor, sized so every word spans the same width */
 .svgText {
   font-family: var(--fontStack);
-  font-weight: var(--fontWeightBold, 700);
-  letter-spacing: 0.08em;
+  font-weight: 800;
+  letter-spacing: 0.14em;
   stroke: none;
 }
 
+/* Bright at the top, fading into a hint of the accent: legible, but still behind the devices */
 .svgStopTop {
   stop-color: var(--textTitle);
-  stop-opacity: 0.32;
+  stop-opacity: 0.6;
 }
 
 .svgStopBottom {
-  stop-color: var(--textTitle);
-  stop-opacity: 0.02;
+  stop-color: var(--accent);
+  stop-opacity: 0.1;
 }
 
 .svg {
@@ -252,7 +253,7 @@
 
   /* Two phones stand taller than a laptop: the word sits below their feet */
   &[data-device='phone'] {
-    bottom: -7%;
+    bottom: -2%;
     transition-delay: 900ms;
   }
 
@@ -261,7 +262,7 @@
     width: 90%;
 
     &[data-device='phone'] {
-      bottom: -4%;
+      bottom: 3%;
     }
   }
 }

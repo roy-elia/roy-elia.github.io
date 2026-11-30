@@ -81,6 +81,34 @@ function LiveFrame({ side, handle, width, title, frameRef, onReady }) {
   const boxRef = useRef(null);
   const [fit, setFit] = useState(null);
   const [loaded, setLoaded] = useState(false);
+  const iframeRef = useRef(null);
+  const readyRef = useRef(onReady);
+  readyRef.current = onReady;
+
+  // Ready once the frame's document is parsed, not fully loaded: opened over the home page,
+  // the page's videos hold the connections and the load event can take many seconds
+  useEffect(() => {
+    const el = iframeRef.current;
+    if (!el || loaded) return;
+    const check = () => {
+      let doc = null;
+      try {
+        doc = el.contentDocument;
+      } catch {
+        return;
+      }
+      if (!doc || doc.readyState === 'loading' || doc.URL === 'about:blank') return;
+      setLoaded(true);
+      readyRef.current?.(el);
+    };
+    el.addEventListener('load', check);
+    const timer = setInterval(check, 250);
+    check();
+    return () => {
+      el.removeEventListener('load', check);
+      clearInterval(timer);
+    };
+  }, [fit != null, loaded]);
 
   useClientLayoutEffect(() => {
     const box = boxRef.current;
@@ -106,17 +134,17 @@ function LiveFrame({ side, handle, width, title, frameRef, onReady }) {
       />
       {fit && (
         <iframe
-          ref={frameRef}
+          ref={el => {
+            iframeRef.current = el;
+            if (typeof frameRef === 'function') frameRef(el);
+            else if (frameRef) frameRef.current = el;
+          }}
           className={styles.liveFrame}
           src={liveSrc(handle)}
           title={title}
           width={width}
           height={fit.height}
           style={{ transform: `scale(${fit.scale})` }}
-          onLoad={event => {
-            setLoaded(true);
-            onReady?.(event.currentTarget);
-          }}
         />
       )}
     </div>

@@ -15,6 +15,11 @@ const outDir = fileURLToPath(new URL('../public/casa-live/', import.meta.url));
 mkdirSync(outDir, { recursive: true });
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+const curl = url =>
+  execFileSync('curl', ['-sfL', '--compressed', url], {
+    encoding: 'utf8',
+    maxBuffer: 32 * 1024 * 1024,
+  });
 
 // External <script src> hosts and paths that only track, chat or pop up
 const blockedSrc = [
@@ -45,7 +50,7 @@ const blockedInline = [
 ];
 
 // Runs first inside the copy: keeps navigation out of the frame (the store refuses to be
-// framed, so a link followed in place would show an error) and quiets cart calls
+// framed, so a link followed in place would show an error) and answers the store's JSON calls
 const guard = `<script>
 (() => {
   const store = ${JSON.stringify(STORE)};
@@ -61,10 +66,45 @@ const guard = `<script>
     event.preventDefault();
     window.open('__PRODUCT__', '_blank', 'noopener');
   }, true);
+  // The store's JSON endpoints refuse cross-origin calls: the product data and the
+  // recommendations were saved next to this page, and the cart answers empty
+  const own = name => new URL('__HANDLE__.' + name, location.href).href;
+  const emptyCart = { token: '', note: null, attributes: {}, items: [], item_count: 0,
+    total_price: 0, original_total_price: 0, total_discount: 0, requires_shipping: false,
+    currency: 'USD', items_subtotal_price: 0, cart_level_discount_applications: [] };
+  const json = body => new Response(JSON.stringify(body), {
+    headers: { 'Content-Type': 'application/json' } });
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    let url;
+    try {
+      url = new URL(typeof input === 'string' ? input : input.url, document.baseURI);
+    } catch {
+      return nativeFetch(input, init);
+    }
+    const path = url.pathname;
+    if (path.endsWith('.html.js') || path === '/products/__HANDLE__.js') {
+      return nativeFetch(own('product.json'));
+    }
+    if (path.startsWith('/recommendations/products')) return nativeFetch(own('recs.html'));
+    if (path === '/cart.js' || path === '/cart' || path.startsWith('/cart/')) {
+      return Promise.resolve(json(emptyCart));
+    }
+    return nativeFetch(input, init);
+  };
 })();
 </script>`;
 
-const guardFor = handle => guard.replace('__PRODUCT__', `${STORE}/products/${handle}`);
+// Same rules as the captures (scripts/capture-casa.mjs): the sale banner, the "25% off"
+// teaser and the footer promo are seasonal, and Shopify's own wallet buttons are hidden
+const hideCss =
+  '<style data-casa-demo>.casa-announcement-section, .casa-announcement, [class*="kl-teaser-"], ' +
+  '.casa-footer__newsletter, shopify-accelerated-checkout, shopify-accelerated-checkout-cart, ' +
+  'shop-pay-wallet-button, shopify-payment-terms, shop-follow-button { display: none !important; } ' +
+  'html, body { overflow-x: clip !important; }</style>';
+
+const guardFor = handle =>
+  guard.replace('__PRODUCT__', `${STORE}/products/${handle}`).replaceAll('__HANDLE__', handle);
 
 function clean(html, handle) {
   let out = html;
@@ -84,7 +124,7 @@ function clean(html, handle) {
   out = out.replace(/<link\b[^>]*(klaviyo|shop\.app|monorail)[^>]*>/gi, '');
   // Protocol-relative and root-relative URLs resolve against the store
   const base = `<base href="${STORE}/products/${handle}">`;
-  out = out.replace(/<head([^>]*)>/i, `<head$1>${base}<meta name="robots" content="noindex">${guardFor(handle)}`);
+  out = out.replace(/<head([^>]*)>/i, `<head$1>${base}<meta name="robots" content="noindex">${hideCss}${guardFor(handle)}`);
   return out;
 }
 
@@ -103,6 +143,18 @@ for (const [handle, name] of casaHandles) {
     }
   }
   if (body == null) throw new Error(`${url}: could not fetch`);
+  // The product data the theme fetches for variants, and its "You may also like" section
+  writeFileSync(`${outDir}${handle}.product.json`, curl(`${url}.js`));
+  const recs = body.match(/<product-recommendations\b[^>]*>/)?.[0];
+  if (recs) {
+    const attr = name => recs.match(new RegExp(`${name}="([^"]*)"`))?.[1] ?? '';
+    const query = new URLSearchParams({
+      product_id: attr('data-product-id'),
+      section_id: attr('data-section-id'),
+      intent: attr('data-intent') || 'related',
+    });
+    writeFileSync(`${outDir}${handle}.recs.html`, curl(`${STORE}${attr('data-url')}&${query}`));
+  }
   const html = clean(body, handle);
   writeFileSync(`${outDir}${handle}.html`, html);
   console.log(`${name}: ${(html.length / 1024).toFixed(0)} KB`);
