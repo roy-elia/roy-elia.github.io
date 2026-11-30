@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import styles from './mais-viewer.module.css';
 import { DeviceStatus } from '../device-status';
+import { frameZoomSupported } from '../frame-zoom';
 
 export const LIVE_URL = 'https://mais-frontend-psi.vercel.app';
 // No load event by then: say so and offer the quick try
@@ -30,8 +31,8 @@ export function liveStatus(state, event) {
 // CSS zoom scales the page inside the frame as the browser draws it, so its text is
 // painted at the final size. transform: scale() painted the 1280 px page and then
 // shrank the pixels, which left the live site blurry (the Casa viewer does the same).
-const zoomSupported = () =>
-  typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('zoom', '0.5');
+// WebKit lays a zoomed frame out at the wrong width, so it gets the transform (frame-zoom.js).
+const zoomSupported = frameZoomSupported;
 
 // useLayoutEffect warns during the build-time render
 const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
