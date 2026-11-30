@@ -1,0 +1,1489 @@
+/* Clipper's interactive recreation: a small macOS desktop drawn in CSS, with Clipper's panel,
+   the Paste Stack window and a Claude MCP side panel. Colours follow Clipper's DesignTokens.swift. */
+
+.stage {
+  /* Always dark, like the footage player it sits beside */
+  --c-accent: #5c94ff;
+  --c-accent-fill: #2b62eb;
+  --c-ink: #f2f2f5;
+  --c-muted: rgb(244 242 251 / 0.66);
+  --c-line: rgb(255 255 255 / 0.1);
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px clamp(14px, 3vw, 44px) 40px;
+  overflow: auto;
+  color: var(--c-ink);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  background:
+    radial-gradient(ellipse at 18% 0%, rgb(117 89 227 / 0.26) 0%, transparent 55%),
+    radial-gradient(ellipse at 100% 100%, rgb(70 110 190 / 0.2) 0%, transparent 50%),
+    #0f0f17;
+
+  & *,
+  & *::before,
+  & *::after {
+    box-sizing: border-box;
+  }
+
+  & button {
+    font: inherit;
+    color: inherit;
+  }
+
+  & :focus-visible {
+    outline: 2px solid var(--c-accent);
+    outline-offset: 2px;
+  }
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.label {
+  margin: 0;
+  flex: 1 1 260px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--c-muted);
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34c759;
+  box-shadow: 0 0 0 3px rgb(52 199 89 / 0.2);
+}
+
+/* Try it / Watch the real app */
+.modes {
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.08);
+}
+
+.mode {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: rgb(244 242 251 / 0.75);
+  background: transparent;
+  cursor: pointer;
+
+  &:hover {
+    color: #fff;
+  }
+
+  &[aria-pressed='true'] {
+    color: #15121f;
+    background: #f4f2fb;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #5c94ff;
+    outline-offset: 2px;
+  }
+}
+
+.realShell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.realSwitch {
+  position: absolute;
+  z-index: 2;
+  top: 22px;
+  right: clamp(16px, 3vw, 48px);
+}
+
+@media (max-width: 560px) {
+  .realSwitch {
+    top: 64px;
+    right: auto;
+    left: 16px;
+  }
+
+  .realShell > :last-child {
+    padding-top: 108px;
+  }
+}
+
+.links {
+  margin: 0;
+  display: flex;
+  gap: 16px;
+  font-size: 13px;
+
+  & a {
+    color: var(--c-muted);
+    text-decoration: none;
+
+    &:hover {
+      color: #fff;
+    }
+  }
+}
+
+/* Layout: the screen, then the MCP panel beside it (or below, when narrow) */
+.wrap {
+  container-type: inline-size;
+  width: 100%;
+}
+
+.main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: clamp(16px, 2.4vw, 32px);
+}
+
+.figure {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: min(960px, calc((100vh - 240px) * 1.6));
+}
+
+.screen {
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px var(--c-line),
+    0 30px 80px -20px rgb(0 0 0 / 0.7);
+}
+
+@container (max-width: 900px) {
+  .main {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .figure {
+    max-width: none;
+  }
+}
+
+/* The desktop */
+.desktop {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  min-height: 430px;
+  overflow: hidden;
+  font-size: 13px;
+  color: #1d1d1f;
+  background:
+    radial-gradient(ellipse at 85% 100%, rgb(132 104 180 / 0.55), transparent 60%),
+    linear-gradient(135deg, #34406a 0%, #4b4a78 50%, #6a5a94 100%);
+  user-select: none;
+}
+
+.menubar {
+  position: relative;
+  z-index: 5;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 0 14px;
+  color: #fff;
+  font-size: 13px;
+  background: rgb(20 18 40 / 0.35);
+  backdrop-filter: blur(20px) saturate(1.4);
+}
+
+.menuLeft,
+.menuRight {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  white-space: nowrap;
+}
+
+.menuRight {
+  gap: 8px;
+}
+
+.apple {
+  width: 12px;
+  height: 14px;
+}
+
+.menuWords {
+  word-spacing: 12px;
+  opacity: 0.92;
+}
+
+.statusIcon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  color: #fff;
+  background: transparent;
+  cursor: pointer;
+
+  &:hover,
+  &[aria-expanded='true'] {
+    background: rgb(255 255 255 / 0.22);
+  }
+
+  & svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  /* A nudge after the first copy, until the panel has been opened once */
+  &[data-attention]::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: 7px;
+    box-shadow: 0 0 0 2px var(--c-accent);
+    animation: attention 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes attention {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+.clock {
+  font-variant-numeric: tabular-nums;
+}
+
+.windows {
+  position: absolute;
+  inset: 26px 0 0;
+  padding: 3.5% 0 3.5% 3.5%;
+  display: flex;
+  flex-direction: column;
+  gap: 4%;
+  width: 50%;
+}
+
+.window {
+  border-radius: 12px;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.25),
+    0 20px 50px -12px rgb(10 8 30 / 0.55);
+}
+
+.titlebar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #6e6e73;
+  border-bottom: 1px solid rgb(0 0 0 / 0.07);
+}
+
+.lights {
+  display: inline-flex;
+  gap: 6px;
+
+  & i {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ff5f57;
+
+    &:nth-child(2) {
+      background: #febc2e;
+    }
+
+    &:nth-child(3) {
+      background: #28c840;
+    }
+  }
+}
+
+.samples {
+  flex: none;
+}
+
+.sampleList {
+  list-style: none;
+  margin: 0;
+  padding: 4px 8px 8px;
+}
+
+.sample {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 4px 4px 4px 6px;
+
+  & + & {
+    border-top: 1px solid rgb(0 0 0 / 0.06);
+  }
+}
+
+.samplePreview {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  user-select: text;
+
+  & > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.sampleLink {
+  color: #2457e6;
+  text-decoration: underline;
+  text-decoration-color: rgb(36 87 230 / 0.35);
+}
+
+.sampleSwatch {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+}
+
+.sampleImage {
+  display: block;
+  width: 45px;
+  height: 30px;
+  border-radius: 4px;
+}
+
+.copyButton {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 7px;
+  font-size: 12px;
+  color: #1d1d1f !important;
+  background: rgb(0 0 0 / 0.06);
+  cursor: pointer;
+  transition: background 0.15s ease;
+
+  &:hover {
+    background: rgb(0 0 0 / 0.1);
+  }
+
+  &[data-copied] {
+    color: #1a7f37 !important;
+  }
+
+  & svg {
+    width: 13px;
+    height: 13px;
+  }
+}
+
+.copyKbd {
+  font: inherit;
+  font-size: 11px;
+  color: #8e8e93;
+}
+
+.notes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.notesBody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 16px 14px;
+  font-size: 14px;
+  line-height: 1.4;
+  user-select: text;
+}
+
+.notesEmpty {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #8e8e93;
+}
+
+.caret {
+  width: 1.5px;
+  height: 17px;
+  background: #2b62eb;
+  animation: caret 1.1s steps(1) infinite;
+}
+
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+.noteLine {
+  margin: 0 0 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  animation: noteIn 0.25s ease both;
+}
+
+@keyframes noteIn {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+.noteLink {
+  color: #2457e6;
+  text-decoration: underline;
+}
+
+.noteSwatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+
+.noteImage {
+  display: block;
+  width: 90px;
+  height: 60px;
+  border-radius: 6px;
+}
+
+/* Clipper's panel, under its menu bar icon */
+.panel {
+  --p-label: #f2f2f5;
+  --p-label2: #e3e3e8;
+  position: absolute;
+  z-index: 4;
+  top: 32px;
+  right: 10px;
+  bottom: 10px;
+  width: min(380px, 46%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 16px;
+  color: var(--p-label);
+  background: rgb(40 40 44 / 0.88);
+  backdrop-filter: blur(30px) saturate(1.6);
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.6),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.14),
+    0 24px 60px -10px rgb(0 0 0 / 0.6);
+  transform-origin: calc(100% - 60px) 0;
+  animation: panelIn 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+  user-select: none;
+}
+
+@keyframes panelIn {
+  from {
+    opacity: 0;
+    scale: 0.96;
+    translate: 0 -6px;
+  }
+}
+
+.panelTop,
+.tabsRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.searchField {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 9px;
+  color: rgb(242 242 245 / 0.7);
+  background: rgb(255 255 255 / 0.1);
+
+  &:focus-within {
+    box-shadow: 0 0 0 2px var(--c-accent);
+  }
+
+  & svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
+
+  & input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: none;
+    font: inherit;
+    font-size: 13px;
+    color: var(--p-label);
+    background: transparent;
+
+    &::placeholder {
+      color: rgb(242 242 245 / 0.6);
+    }
+
+    &::-webkit-search-cancel-button {
+      filter: invert(1);
+    }
+  }
+}
+
+.idleIcon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  color: rgb(242 242 245 / 0.8);
+
+  & svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+
+.tabs {
+  flex: 1;
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px;
+  border-radius: 9px;
+  background: rgb(255 255 255 / 0.1);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  background: transparent;
+  cursor: pointer;
+
+  & svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  &:hover {
+    background: rgb(255 255 255 / 0.06);
+  }
+
+  &[aria-pressed='true'] {
+    font-weight: 650;
+    background: #1e1e20;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  }
+}
+
+.tabGlyph {
+  display: inline-flex;
+}
+
+.grid {
+  flex: 1;
+  min-height: 0;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: 92px;
+  gap: 8px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.2) transparent;
+}
+
+.cardCell {
+  min-width: 0;
+  animation: cardIn 0.22s ease both;
+}
+
+@keyframes cardIn {
+  from {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+
+.card {
+  position: relative;
+  height: 100%;
+}
+
+.cardMain {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  text-align: left;
+  color: var(--p-label);
+  background: rgb(30 30 30 / 0.92);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  cursor: pointer;
+
+  /* Clipper's selection: a 2.5 pt accent ring just outside the card */
+  &:focus-visible {
+    outline: 2.5px solid var(--c-accent);
+    outline-offset: 2px;
+  }
+
+  &:hover {
+    background: rgb(38 38 40 / 0.95);
+  }
+}
+
+.cardBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.cardText {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  width: 100%;
+  padding: 9px 10px;
+  font-size: 12.5px;
+  line-height: 1.3;
+  overflow: hidden;
+}
+
+.fade {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.cardLink {
+  color: #8ab0ff;
+}
+
+.cardLock,
+.cardDoc {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: rgb(242 242 245 / 0.7);
+}
+
+.dots {
+  letter-spacing: 1px;
+  color: rgb(242 242 245 / 0.6);
+}
+
+.fileNames {
+  white-space: pre-line;
+}
+
+.cardColor {
+  width: 100%;
+  display: grid;
+  place-items: center;
+}
+
+.hexPill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 12px;
+  color: #fff;
+  background: rgb(20 40 110 / 0.55);
+  backdrop-filter: blur(6px);
+}
+
+.checker {
+  width: 100%;
+  display: grid;
+  place-items: center;
+  background: repeating-conic-gradient(#3a3a3c 0% 25%, #2a2a2c 0% 50%) 0 0 / 14px 14px;
+}
+
+.cardImage {
+  display: block;
+  height: 100%;
+  width: auto;
+  aspect-ratio: 3 / 2;
+}
+
+.cardFooter {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 11px;
+  color: var(--p-label2);
+  background: rgb(255 255 255 / 0.05);
+  white-space: nowrap;
+
+  & > svg {
+    flex: none;
+    width: 12px;
+    height: 12px;
+  }
+}
+
+.age {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.appIcon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 3.5px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--app) 70%, #fff), var(--app));
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.25);
+}
+
+.pinGlyph {
+  display: inline-flex;
+
+  & svg {
+    width: 11px;
+    height: 11px;
+  }
+}
+
+.detail {
+  margin-left: auto;
+  padding-left: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cardMore {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #f2f2f5;
+  background: rgb(60 60 64 / 0.92);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.12s ease;
+
+  & svg {
+    width: 13px;
+    height: 13px;
+  }
+}
+
+.card:hover .cardMore,
+.card:focus-within .cardMore,
+.card[data-menu] .cardMore,
+.cardMore:focus-visible {
+  opacity: 1;
+}
+
+/* On touch there is no hover: keep the actions button in view */
+@media (hover: none) {
+  .cardMore {
+    opacity: 1;
+  }
+}
+
+.emptyGrid {
+  flex: 1;
+  margin: 0;
+  padding: 24px 12px;
+  text-align: center;
+  color: var(--p-label2);
+}
+
+.menu {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  min-width: 210px;
+  padding: 5px;
+  border-radius: 10px;
+  background: rgb(52 52 56 / 0.96);
+  backdrop-filter: blur(20px);
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.6),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.16),
+    0 14px 40px rgb(0 0 0 / 0.5);
+  animation: panelIn 0.14s ease both;
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 5px;
+  font-size: 13px;
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+
+  &:hover,
+  &:focus {
+    outline: none;
+    color: #fff;
+    background: var(--c-accent-fill);
+  }
+}
+
+.menuHint {
+  margin-left: auto;
+  font: inherit;
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.menuDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.menuSep {
+  height: 1px;
+  margin: 4px 8px;
+  background: rgb(255 255 255 / 0.12);
+}
+
+.panelFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+}
+
+.stackPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  background: rgb(255 255 255 / 0.1);
+  cursor: pointer;
+  animation: panelIn 0.2s ease both;
+
+  &:hover {
+    background: rgb(255 255 255 / 0.16);
+  }
+
+  & svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+
+.footerRight {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.count {
+  margin-right: 4px;
+  font-size: 13px;
+  color: var(--p-label2);
+}
+
+/* The Paste Stack window (StackView) */
+.stackWindow {
+  position: absolute;
+  z-index: 4;
+  top: 40px;
+  right: 14px;
+  width: min(340px, 44%);
+  max-height: calc(100% - 54px);
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px 14px;
+  color: #f2f2f5;
+  background: #202022;
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.6),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.12),
+    0 24px 60px -10px rgb(0 0 0 / 0.6);
+  animation: panelIn 0.18s ease both;
+
+  &:focus {
+    outline: none;
+  }
+}
+
+.stackHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  & h3 {
+    flex: 1;
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+  }
+}
+
+.macButton {
+  padding: 4px 11px;
+  border: 0;
+  border-radius: 7px;
+  font-size: 13px;
+  background: rgb(255 255 255 / 0.12);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: rgb(255 255 255 / 0.18);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+.windowClose {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+
+  &:hover {
+    background: rgb(255 255 255 / 0.1);
+  }
+
+  & svg {
+    width: 13px;
+    height: 13px;
+  }
+}
+
+.stackList {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0 0 0 4px;
+  overflow: auto;
+
+  & li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+    animation: noteIn 0.2s ease both;
+
+    & + li {
+      border-top: 1px solid rgb(255 255 255 / 0.1);
+    }
+  }
+}
+
+.stackNum {
+  width: 14px;
+  font-size: 12px;
+  color: rgb(242 242 245 / 0.55);
+  text-align: right;
+}
+
+.stackTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.stackRemove {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #202022;
+  background: #d8d8dc;
+  cursor: pointer;
+
+  & svg {
+    width: 11px;
+    height: 11px;
+    stroke-width: 2;
+  }
+}
+
+.stackEmpty {
+  margin: 12px 0 0;
+  color: rgb(242 242 245 / 0.7);
+  line-height: 1.4;
+}
+
+/* Clipper's on-screen display ("Added to Paste Stack") */
+.toast {
+  position: absolute;
+  z-index: 7;
+  left: 50%;
+  bottom: 12%;
+  translate: -50% 0;
+  padding: 9px 18px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #f2f2f5;
+  background: rgb(30 30 34 / 0.82);
+  backdrop-filter: blur(20px);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+  animation: toast 1.4s ease both;
+}
+
+@keyframes toast {
+  0% {
+    opacity: 0;
+    translate: -50% 6px;
+  }
+
+  12%,
+  80% {
+    opacity: 1;
+    translate: -50% 0;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+/* The hint and Reset below the screen */
+.caption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 12px 4px 0;
+  text-align: center;
+}
+
+.hint {
+  font-size: 15px;
+  line-height: 1.35;
+  font-weight: 500;
+}
+
+.reset {
+  flex: none;
+  padding: 5px 13px;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: 999px;
+  font-size: 13px;
+  background: transparent;
+  cursor: pointer;
+
+  &:hover {
+    background: rgb(255 255 255 / 0.08);
+  }
+}
+
+/* Claude on the MCP side */
+.mcp {
+  flex: 0 0 310px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  /* As tall as the screen beside it: the log scrolls instead of stretching the row */
+  align-self: stretch;
+  contain: size;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.04);
+  box-shadow: 0 0 0 1px var(--c-line);
+}
+
+@container (max-width: 900px) {
+  .mcp {
+    flex-basis: auto;
+    contain: none;
+  }
+
+  .mcpLog {
+    max-height: 340px;
+  }
+}
+
+.mcpHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mcpTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.mcpMeta {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  color: var(--c-muted);
+
+  & code {
+    font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  }
+}
+
+.liveDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34c759;
+}
+
+.tools {
+  font-size: 12px;
+  color: var(--c-muted);
+
+  & summary {
+    cursor: pointer;
+    width: fit-content;
+  }
+
+  & ul {
+    list-style: none;
+    margin: 6px 0 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  & code {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+    font-size: 11px;
+    color: var(--c-ink);
+    background: rgb(255 255 255 / 0.07);
+  }
+}
+
+.mcpLog {
+  flex: 1;
+  min-height: 120px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.2) transparent;
+}
+
+.mcpEmpty {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--c-muted);
+}
+
+.exchange {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  animation: noteIn 0.25s ease both;
+}
+
+.ask {
+  align-self: flex-end;
+  max-width: 90%;
+  margin: 0;
+  padding: 7px 11px;
+  border-radius: 12px 12px 4px 12px;
+  font-size: 13px;
+  line-height: 1.35;
+  background: rgb(255 255 255 / 0.1);
+}
+
+.call,
+.result {
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.35);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+}
+
+.result {
+  box-shadow: inset 2px 0 0 #34c759;
+
+  &[data-error] {
+    box-shadow: inset 2px 0 0 #ff5f57;
+  }
+}
+
+.callHead {
+  margin: 0;
+  padding: 6px 10px 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--c-muted);
+
+  & code {
+    font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+    color: #d6c8ff;
+  }
+}
+
+.callTag {
+  text-transform: none;
+}
+
+.json {
+  margin: 0;
+  padding: 4px 10px 8px;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #e7e5f2;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.calling {
+  margin: 0;
+  font-size: 12px;
+  color: var(--c-muted);
+
+  & code {
+    font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  }
+
+  &::after {
+    content: '';
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-left: 8px;
+    vertical-align: -1px;
+    border: 1.5px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+}
+
+@keyframes spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+.prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.prompt {
+  padding: 6px 11px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 999px;
+  font-size: 12.5px;
+  line-height: 1.25;
+  text-align: left;
+  background: rgb(255 255 255 / 0.04);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: rgb(255 255 255 / 0.32);
+    background: rgb(255 255 255 / 0.08);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.mcpNote {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--c-muted);
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Phone-sized: the desktop turns portrait, the windows stack and the panel covers the screen */
+@container (max-width: 640px) {
+  .desktop {
+    aspect-ratio: auto;
+    min-height: 560px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .menuWords {
+    display: none;
+  }
+
+  .windows {
+    position: static;
+    flex: 1;
+    width: auto;
+    padding: 12px;
+    gap: 12px;
+  }
+
+  .notes {
+    min-height: 170px;
+  }
+
+  .panel {
+    top: 30px;
+    left: 6px;
+    right: 6px;
+    bottom: 6px;
+    width: auto;
+  }
+
+  .grid {
+    grid-auto-rows: 86px;
+  }
+
+  .stackWindow {
+    top: 34px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+  }
+
+  .copyKbd {
+    display: none;
+  }
+
+  .caption {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .hint {
+    font-size: 14px;
+  }
+}
+
+/* Reduced motion: no pop-ins, pulses or blinking caret */
+@media (prefers-reduced-motion: reduce) {
+  .stage *,
+  .stage *::before,
+  .stage *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
