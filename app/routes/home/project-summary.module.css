@@ -170,11 +170,20 @@
 
 .svg {
   opacity: 0;
-  transition: opacity 1200ms ease 1400ms;
+  translate: 0 48px;
+  transition-property: opacity, translate;
+  transition-duration: 1400ms;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: 600ms;
   fill: var(--textTitle);
 
   &[data-visible='true'] {
     opacity: var(--opacity);
+    translate: 0 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    translate: none;
   }
 
   &[data-device='laptop'] {
@@ -200,7 +209,7 @@
     bottom: 23%;
     transform: translateY(50%);
     width: 100%;
-    transition-delay: 800ms;
+    transition-delay: 900ms;
 
     @media (--mediaTablet) {
       width: 80%;
