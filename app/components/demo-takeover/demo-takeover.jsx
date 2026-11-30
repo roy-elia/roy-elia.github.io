@@ -332,10 +332,20 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
     state.anim = null;
     syncHandle();
     if (state.diving && state.frozenDive) {
-      // A dropped dive kept its last frame under the expand; the demo covers it now
-      state.handle.endDive({ holdGate: TAKEOVER_SCENE });
-      state.diving = false;
-      state.frozenDive = false;
+      // A dropped dive kept its last frame under the expand; the demo covers it now.
+      // Land the camera two frames later, once the demo is on screen: endDive's resize
+      // and full redraw can block a frame for 150+ ms on the slow device that dropped,
+      // and must not hold up the open. A close before then lands it itself (reverse).
+      const { seq } = state;
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const live = run.current;
+          if (live.seq !== seq || live.phase !== 'open' || !live.frozenDive) return;
+          if (live.handle?.isMounted()) live.handle.endDive({ holdGate: TAKEOVER_SCENE });
+          live.diving = false;
+          live.frozenDive = false;
+        })
+      );
     } else if (state.diving) {
       // The demo covers the window: hide the canvas and stop even this scene
       state.handle.setHidden(true);
@@ -501,7 +511,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       preloadDemo(id);
 
       ready.then(() => {
-        requestAnimationFrame(() => {
+        requestAnimationFrame(frameStart => {
           const live = run.current;
           if (live.seq !== seq || live.phase !== 'opening') return;
           if (live.path === 'dive') {
@@ -513,7 +523,10 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
             }
             live.handle.beginDive();
             live.diving = true;
+            // The monitor's clock starts at this frame, before beginDive: its resize to
+            // the window and first full-window draw make the dive's costliest frame
             live.monitor = createFrameMonitor();
+            live.monitor.tick(frameStart);
           }
           // Test probe only: hold at the start so a test can step through the move
           if (window.__takeoverProbe?.hold) {

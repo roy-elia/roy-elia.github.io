@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { canRender, setActiveScene, subscribe } from './render-gate';
+import { canRender, countRender, setActiveScene, subscribe } from './render-gate';
 
 describe('render gate', () => {
   afterEach(() => setActiveScene(null));
@@ -23,5 +23,14 @@ describe('render gate', () => {
     off();
     setActiveScene(null);
     expect(cb).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts draws per scene on window.__renderCounts outside production', () => {
+    vi.stubGlobal('window', {});
+    countRender('a');
+    countRender('a');
+    countRender('b');
+    expect(window.__renderCounts).toEqual({ a: 2, b: 1 });
+    vi.unstubAllGlobals();
   });
 });

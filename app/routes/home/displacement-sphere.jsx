@@ -3,7 +3,11 @@ import { Transition } from '~/components/transition';
 import { useReducedMotion, useSpring } from 'framer-motion';
 import { useInViewport, useWindowSize } from '~/hooks';
 import { startTransition, useEffect, useRef, useState } from 'react';
-import { canRender, subscribe as subscribeRenderGate } from '~/components/model/render-gate';
+import {
+  canRender,
+  countRender,
+  subscribe as subscribeRenderGate,
+} from '~/components/model/render-gate';
 import {
   AmbientLight,
   DirectionalLight,
@@ -182,6 +186,7 @@ export const DisplacementSphere = props => {
       sphere.current.rotation.y = rotationY.get();
 
       renderer.current.render(scene.current, camera.current);
+      countRender(SPHERE_SCENE);
     };
 
     if (!gateOpen) {
