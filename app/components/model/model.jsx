@@ -37,9 +37,9 @@ import { classes, cssProps, numToMs } from '~/utils/style';
 import {
   cleanRenderer,
   cleanScene,
+  loadScreenTexture,
   modelLoader,
   removeLights,
-  textureLoader,
 } from '~/utils/three';
 import { ModelAnimationType } from './device-models';
 import {
@@ -71,6 +71,9 @@ const MeshType = {
 
 // Start fetching screen recordings half a viewport before the model scrolls in
 const nearViewportOptions = { rootMargin: '50%' };
+
+// compile() only reads a camera's layers: any camera with the default layers will do
+const compileCamera = new PerspectiveCamera();
 // Module constant: inline options would recreate the observer on every render
 const inViewportOptions = { threshold: 0.2 };
 
@@ -268,6 +271,9 @@ export const Model = forwardRef(function Model(
 
     sizeRenderer(renderer.current, clientWidth, clientHeight);
     renderer.current.outputColorSpace = SRGBColorSpace;
+    // Checking a shader for errors asks the GPU and waits for its answer: a stall of
+    // tens of ms per shader, on the frame a device first draws. Keep it for development.
+    renderer.current.debug.checkShaderErrors = !!import.meta.env?.DEV;
 
     camera.current = new PerspectiveCamera(36, clientWidth / clientHeight, 0.1, 100);
     camera.current.position.set(cameraPosition.x, cameraPosition.y, cameraPosition.z);
@@ -372,6 +378,16 @@ export const Model = forwardRef(function Model(
 
     verticalBlurMaterial.current = new ShaderMaterial(VerticalBlurShader);
     verticalBlurMaterial.current.depthTest = false;
+
+    // Compile the contact shadow's shaders now, in the background where the browser
+    // supports it (KHR_parallel_shader_compile), so the first frame that bakes the
+    // shadow does not stop the page while they compile
+    const warmScene = new Scene();
+    [depthMaterial.current, horizontalBlurMaterial.current, verticalBlurMaterial.current].forEach(
+      material => warmScene.add(new Mesh(planeGeometry, material))
+    );
+    renderer.current.compileAsync(warmScene, shadowCamera.current).catch(() => {});
+    renderer.current.compileAsync(scene.current, camera.current).catch(() => {});
 
     // Mid-dive the dive owns the rotation; the springs sit at 0 until it ends.
     // A tilt frame reuses the baked contact shadow (it lies flat under the
@@ -998,13 +1014,12 @@ const Device = ({
       let playAnimation;
 
       const [placeholder, gltf] = await Promise.all([
-        await textureLoader.loadAsync(texture.placeholder),
-        await modelLoader.loadAsync(url),
+        loadScreenTexture(texture.placeholder),
+        modelLoader.loadAsync(url),
       ]);
+      let placeholderApplied;
 
-      modelGroup.current.add(gltf.scene);
-
-      gltf.scene.traverse(async node => {
+      gltf.scene.traverse(node => {
         // Models built by scripts/build-device-models.mjs carry their own finishes
         if (node.material && !node.material.userData?.authored) {
           node.material.color = new Color(0x1f2025);
@@ -1029,12 +1044,12 @@ const Device = ({
           placeholderScreen.current.material.opacity = 1;
           placeholderScreen.current.position.z += 0.001;
 
-          applyScreenTexture(placeholder, placeholderScreen.current);
+          placeholderApplied = applyScreenTexture(placeholder, placeholderScreen.current);
 
           loadFullResTexture = async () => {
             try {
               const image = await resolveSrcFromSrcSet(texture);
-              const fullSize = await textureLoader.loadAsync(image);
+              const fullSize = await loadScreenTexture(image);
               await applyScreenTexture(fullSize, node);
             } catch {
               // Keep the placeholder; a screen recording may still take over
@@ -1048,6 +1063,15 @@ const Device = ({
           };
         }
       });
+
+      // Every shader the device draws with (its finishes, the screen with and without a
+      // still) compiles before it joins the scene, in the background where the browser
+      // supports it. Compiled on its first frame instead, each one stalled the page for
+      // tens of ms just as the device scrolled in.
+      await placeholderApplied;
+      const scene = modelGroup.current.parent ?? modelGroup.current;
+      await renderer.current.compileAsync(gltf.scene, compileCamera, scene).catch(() => {});
+      modelGroup.current.add(gltf.scene);
 
       const targetPosition = new Vector3(position.x, position.y, position.z);
 
@@ -1128,12 +1152,22 @@ const Device = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Fetch, parse and compile as soon as the scene mounts (the section mounts it a
+  // viewport ahead, while the page is idle); only the reveal waits for show
+  const loading = useRef();
+  useEffect(() => {
+    if (!loadDevice || loading.current) return;
+    loading.current = loadDevice.start();
+    loading.current.catch(() => {});
+  }, [loadDevice]);
+
   useEffect(() => {
     if (!loadDevice || !show) return;
     let animation;
 
     const onModelLoad = async () => {
-      const { loadFullResTexture, playAnimation } = await loadDevice.start();
+      loading.current ??= loadDevice.start();
+      const { loadFullResTexture, playAnimation } = await loading.current;
 
       setLoaded(true);
       onLoad?.();
@@ -1178,8 +1212,22 @@ const Device = ({
 
     // Keep the still until the video has a frame to show, and never swap
     // before the still itself is in (it would overwrite the video)
+    // A video map draws with its own shader (it decodes the video's sRGB itself): compile
+    // it in the background before the swap, so the swap frame does not wait on it
+    const warmVideoShader = () => {
+      const node = screenNode.current;
+      if (disposed || !node || stillFailed.current) return;
+      const material = node.material.clone();
+      material.map = screen.texture;
+      const scene = modelGroup.current?.parent;
+      if (!scene) return;
+      return renderer.current
+        .compileAsync(new Mesh(node.geometry, material), compileCamera, scene)
+        .catch(() => {});
+    };
+
     const onLoadedData = () => {
-      stillApplied.promise.then(() => {
+      stillApplied.promise.then(warmVideoShader).then(() => {
         if (disposed || !screenNode.current) return;
         const { material } = screenNode.current;
         if (stillFailed.current) {
