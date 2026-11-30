@@ -17,6 +17,7 @@ import {
   Group,
   MathUtils,
   Mesh,
+  LinearMipmapLinearFilter,
   MeshBasicMaterial,
   MeshDepthMaterial,
   OrthographicCamera,
@@ -814,7 +815,10 @@ const Device = ({
         maxScreenAnisotropy,
         renderer.current.capabilities.getMaxAnisotropy()
       );
-      texture.generateMipmaps = false;
+      // Mipmapped, so a still drawn smaller than its pixels stays crisp instead of
+      // shimmering (and the anisotropy above has levels to work with)
+      texture.generateMipmaps = true;
+      texture.minFilter = LinearMipmapLinearFilter;
 
       // Decode the texture to prevent jank on first render
       await renderer.current.initTexture(texture);
@@ -843,6 +847,13 @@ const Device = ({
         }
 
         if (node.name === MeshType.Screen) {
+          // A screen emits its own light: unlit, so the scene's lights neither dim its
+          // colours (they rendered at ~80%) nor lift its blacks with a rough-plastic sheen
+          node.material = new MeshBasicMaterial({
+            color: 0x1f2025,
+            side: node.material.side,
+            toneMapped: false,
+          });
           screenNode.current = node;
           screenNodes.current[index] = node;
 
