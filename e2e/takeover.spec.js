@@ -287,9 +287,21 @@ test('resize while open', async ({ page }) => {
 
   // The close shrinks to where the device is now (after Back restored the scroll)
   await dialog.evaluate(node => node.__takeover.seek(0));
+  // What shows: the expand draws with one scale and a clip, so the visible box is the
+  // transformed box minus the clip's insets (in the box's own pixels, times the scale)
   const landed = await dialog.evaluate(node => {
-    const { x, y, width, height } = node.getBoundingClientRect();
-    return { x, y, width, height };
+    const r = node.getBoundingClientRect();
+    const s = r.width / node.offsetWidth;
+    const inset = getComputedStyle(node).clipPath.match(/^inset\(([^)]*)\)/);
+    const [t = 0, rt = t, b = t, l = rt] = inset
+      ? inset[1].split(/\s+/).map(parseFloat)
+      : [];
+    return {
+      x: r.x + l * s,
+      y: r.y + t * s,
+      width: r.width - (l + rt) * s,
+      height: r.height - (t + b) * s,
+    };
   });
   const expected = await button.evaluate(node => {
     const viewport = { width: innerWidth, height: innerHeight };
