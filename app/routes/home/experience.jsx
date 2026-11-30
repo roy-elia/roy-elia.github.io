@@ -1,3 +1,4 @@
+import { Button } from '~/components/button';
 import { DecoderText } from '~/components/decoder-text';
 import { Divider } from '~/components/divider';
 import { Heading } from '~/components/heading';
@@ -5,7 +6,7 @@ import { Section } from '~/components/section';
 import { Text } from '~/components/text';
 import { Transition } from '~/components/transition';
 import { useState } from 'react';
-import { experience } from '~/content';
+import { experience, resumeUrl } from '~/content';
 import styles from './experience.module.css';
 
 export const Experience = ({ id, visible, sectionRef }) => {
@@ -66,6 +67,11 @@ export const Experience = ({ id, visible, sectionRef }) => {
                 </li>
               ))}
             </ul>
+            <div className={styles.resume} data-visible={visible}>
+              <Button secondary href={resumeUrl} target="_blank" icon="arrow-right">
+                View full résumé
+              </Button>
+            </div>
           </div>
         )}
       </Transition>
