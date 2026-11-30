@@ -53,7 +53,7 @@ export function ProjectSummary({
     setModelLoaded(true);
   }
 
-  // The device and "Try it live" open the same demo. The Model handle is attached in Task 4.
+  // The device and "Try it live" open the same demo; modelRef is the Model's dive handle
   function openDemo(event) {
     onTryDemo?.(demoId, event.currentTarget, modelRef);
   }
@@ -223,6 +223,8 @@ export function ProjectSummary({
                 onLoad={handleModelLoad}
                 show={visible}
                 models={models}
+                ref={modelRef}
+                diveTarget={model.type === 'laptop-phone' ? 'all' : 'screen'}
               />
             </Suspense>
           )}

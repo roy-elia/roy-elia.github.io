@@ -1,10 +1,12 @@
 import { animate, useReducedMotion, useSpring } from 'framer-motion';
 import { useInViewport } from '~/hooks';
 import {
+  forwardRef,
   startTransition,
   useCallback,
   useEffect,
   useId,
+  useImperativeHandle,
   useRef,
   useState,
 } from 'react';
@@ -38,7 +40,19 @@ import {
   textureLoader,
 } from '~/utils/three';
 import { ModelAnimationType } from './device-models';
-import { canRender, subscribe as subscribeRenderGate } from './render-gate';
+import {
+  canRender,
+  setActiveScene,
+  subscribe as subscribeRenderGate,
+} from './render-gate';
+import {
+  fitCameraToScreen,
+  interpolatePose,
+  lerpViewOffset,
+  projectRect,
+  screenCornersFromBox,
+  unionScreens,
+} from '~/components/dive/dive-math';
 import { createFrameCoalescer } from './frame-coalescer';
 import { createScreenVideo } from './screen-video';
 import { acquireSlot, onSlotFreed, releaseSlot } from './video-slots';
@@ -54,6 +68,13 @@ const MeshType = {
 // Start fetching screen recordings half a viewport before the model scrolls in
 const nearViewportOptions = { rootMargin: '50%' };
 
+// Above the navbar (--zIndex4): the dive owns the whole window. The demo that takes
+// over at the end of a dive must stack above this.
+const diveZIndex = 'var(--zIndex5, 64)';
+const restPixelRatio = 2;
+// Inline styles a dive sets on the container, restored as they were by endDive
+const divedStyleKeys = ['position', 'inset', 'left', 'top', 'width', 'height', 'zIndex'];
+
 const rotationSpringConfig = {
   stiffness: 40,
   damping: 20,
@@ -61,17 +82,22 @@ const rotationSpringConfig = {
   restSpeed: 0.001,
 };
 
-export const Model = ({
-  models,
-  show = true,
-  showDelay = 0,
-  cameraPosition = { x: 0, y: 0, z: 8 },
-  style,
-  className,
-  onLoad,
-  alt,
-  ...rest
-}) => {
+export const Model = forwardRef(function Model(
+  {
+    models,
+    show = true,
+    showDelay = 0,
+    cameraPosition = { x: 0, y: 0, z: 8 },
+    // 'screen' dives into one device's screen; 'all' aims between every screen
+    diveTarget = 'screen',
+    style,
+    className,
+    onLoad,
+    alt,
+    ...rest
+  },
+  ref
+) {
   const [loaded, setLoaded] = useState(false);
   const container = useRef();
   const canvas = useRef();
@@ -91,6 +117,10 @@ export const Model = ({
   const blurPlane = useRef();
   const fillPlane = useRef();
   const screenFrame = useRef();
+  // Each device's Screen mesh, by index
+  const screenNodes = useRef([]);
+  // Set between beginDive and endDive
+  const dive = useRef(null);
   const isInViewport = useInViewport(container, false, { threshold: 0.2 });
   const isNearViewport = useInViewport(container, true, nearViewportOptions);
   const sceneId = useId();
@@ -109,7 +139,7 @@ export const Model = ({
       failIfMajorPerformanceCaveat: true,
     });
 
-    renderer.current.setPixelRatio(2);
+    renderer.current.setPixelRatio(restPixelRatio);
     renderer.current.setSize(clientWidth, clientHeight);
     renderer.current.outputColorSpace = SRGBColorSpace;
 
@@ -217,8 +247,17 @@ export const Model = ({
     verticalBlurMaterial.current = new ShaderMaterial(VerticalBlurShader);
     verticalBlurMaterial.current.depthTest = false;
 
-    const unsubscribeX = rotationX.on('change', renderFrame);
-    const unsubscribeY = rotationY.on('change', renderFrame);
+    // Mid-dive the dive owns the rotation; the springs sit at 0 until it ends
+    const onRotationChange = () => {
+      if (!dive.current) renderFrame();
+    };
+    const unsubscribeX = rotationX.on('change', onRotationChange);
+    const unsubscribeY = rotationY.on('change', onRotationChange);
+    // Paused while another scene dives; catch up on anything that moved meanwhile
+    // (the diving scene draws itself)
+    const unsubscribeGate = subscribeRenderGate(() => {
+      if (!dive.current && canRender(sceneId)) renderFrame();
+    });
 
     return () => {
       renderTarget.current.dispose();
@@ -228,6 +267,8 @@ export const Model = ({
       cleanRenderer(renderer.current);
       unsubscribeX();
       unsubscribeY();
+      unsubscribeGate();
+      if (dive.current) setActiveScene(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -254,8 +295,20 @@ export const Model = ({
     blurPlane.current.visible = false;
   }, []);
 
+  // The model's tilt: the mouse springs at rest, and mid-dive the tilt it had
+  // when the dive began, easing to 0 with the dive's progress
+  const applyRotation = useCallback(() => {
+    const state = dive.current;
+    const x = state ? state.rotation.x * (1 - state.t) : rotationX.get();
+    const y = state ? state.rotation.y * (1 - state.t) : rotationY.get();
+    modelGroup.current.rotation.x = x;
+    modelGroup.current.rotation.y = y;
+  }, [rotationX, rotationY]);
+
   // Handle render passes for a single frame
   const renderFrame = useCallback(() => {
+    // Another scene is diving: this one stays still
+    if (!canRender(sceneId)) return;
     const blurAmount = 5;
 
     // This full pass also draws the newest video frames
@@ -286,21 +339,19 @@ export const Model = ({
     renderer.current.setRenderTarget(null);
     scene.current.background = initialBackground;
 
-    modelGroup.current.rotation.x = rotationX.get();
-    modelGroup.current.rotation.y = rotationY.get();
+    applyRotation();
 
     renderer.current.render(scene.current, camera.current);
-  }, [blurShadow, rotationX, rotationY]);
+  }, [applyRotation, blurShadow, sceneId]);
 
   // A new video frame changes only the screen, so skip the shadow passes.
   // Anything that moves the model still goes through renderFrame.
   const renderScreen = useCallback(() => {
     if (!renderer.current || !canRender(sceneId)) return;
-    modelGroup.current.rotation.x = rotationX.get();
-    modelGroup.current.rotation.y = rotationY.get();
+    applyRotation();
     renderer.current.setRenderTarget(null);
     renderer.current.render(scene.current, camera.current);
-  }, [rotationX, rotationY, sceneId]);
+  }, [applyRotation, sceneId]);
 
   // Several videos in one scene each report new frames; draw the scene once per frame
   const requestScreenRender = useCallback(() => {
@@ -313,6 +364,8 @@ export const Model = ({
   // Handle mouse move animation
   useEffect(() => {
     const onMouseMove = throttle(event => {
+      // The dive holds the tilt; the mouse takes over again after endDive
+      if (dive.current) return;
       const { innerWidth, innerHeight } = window;
 
       const position = {
@@ -333,10 +386,247 @@ export const Model = ({
     };
   }, [isInViewport, reduceMotion, rotationX, rotationY]);
 
+  // ---- Dive ----
+
+  // A screen's world-space face, under the model's current transforms
+  const getScreenFace = useCallback(index => {
+    const node = screenNodes.current[index];
+    if (!node) return null;
+    if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
+    const viewer = dive.current?.rest.position ?? camera.current.position;
+    return screenCornersFromBox(node.geometry.boundingBox, node.matrixWorld, viewer);
+  }, []);
+
+  // The rest and fitted camera poses for a dive into `index`, computed once per
+  // dive with the model untilted, since the dive ends with the tilt at 0
+  const getDivePoses = useCallback(
+    index => {
+      const state = dive.current;
+      const key = diveTarget === 'all' ? 'all' : index;
+      if (state.poses.has(key)) return state.poses.get(key);
+
+      const group = modelGroup.current;
+      const { x, y } = group.rotation;
+      group.rotation.set(0, 0, 0);
+      scene.current.updateMatrixWorld(true);
+      const faces =
+        diveTarget === 'all'
+          ? screenNodes.current.map((_, i) => getScreenFace(i)).filter(Boolean)
+          : [getScreenFace(index)].filter(Boolean);
+      group.rotation.x = x;
+      group.rotation.y = y;
+      scene.current.updateMatrixWorld(true);
+      if (!faces.length) return null;
+
+      const face = faces.length > 1 ? unionScreens(faces) : faces[0];
+      const { viewport, rest } = state;
+      const fit = fitCameraToScreen({
+        corners: face.corners,
+        center: face.center,
+        normal: face.normal,
+        up: face.up,
+        fov: camera.current.fov,
+        aspect: viewport.width / viewport.height,
+      });
+
+      // At rest the camera looks straight ahead: aim it at the point level with the target
+      const forward = new Vector3(0, 0, -1).applyQuaternion(rest.quaternion);
+      const ahead = forward.dot(new Vector3().subVectors(fit.target, rest.position));
+      const restPose = {
+        position: rest.position.clone(),
+        target: rest.position.clone().addScaledVector(forward, ahead),
+        up: new Vector3(0, 1, 0).applyQuaternion(rest.quaternion),
+      };
+      const poses = { rest: restPose, fit };
+      state.poses.set(key, poses);
+      return poses;
+    },
+    [diveTarget, getScreenFace]
+  );
+
+  // Pose the camera and view offset for the dive's current progress, and draw it
+  const drawDive = useCallback(() => {
+    const state = dive.current;
+    const cam = camera.current;
+    const poses = getDivePoses(state.index);
+
+    if (poses) {
+      const pose = interpolatePose(poses.rest, poses.fit, state.t);
+      cam.position.copy(pose.position);
+      cam.up.copy(pose.up);
+      cam.lookAt(pose.target);
+    }
+
+    // The rect the camera's full view lands on grows from the model's old box to the
+    // window; the canvas shows the window's part of it. setViewOffset sets the aspect.
+    const { viewport } = state;
+    const frame = lerpViewOffset(state.startRect, viewport, state.t);
+    cam.setViewOffset(
+      frame.width,
+      frame.height,
+      viewport.x - frame.x,
+      viewport.y - frame.y,
+      viewport.width,
+      viewport.height
+    );
+
+    // The contact shadow only changes when the model's tilt does
+    if (state.rotating) {
+      renderFrame();
+    } else {
+      screenFrame.current?.cancel();
+      applyRotation();
+      renderer.current.setRenderTarget(null);
+      renderer.current.render(scene.current, cam);
+    }
+  }, [applyRotation, getDivePoses, renderFrame]);
+
+  // Size the fixed container and the renderer to the window
+  const fitDiveViewport = useCallback(() => {
+    const element = container.current;
+    const state = dive.current;
+    Object.assign(element.style, {
+      position: 'fixed',
+      inset: '0',
+      width: '',
+      height: '',
+      zIndex: diveZIndex,
+    });
+
+    // A transformed ancestor would anchor a fixed box to itself: pin it to the window by hand
+    const box = element.getBoundingClientRect();
+    if (Math.abs(box.x) > 0.5 || Math.abs(box.y) > 0.5) {
+      const width = document.documentElement.clientWidth;
+      const height = window.innerHeight;
+      Object.assign(element.style, {
+        inset: 'auto',
+        left: `${-box.x}px`,
+        top: `${-box.y}px`,
+        width: `${width}px`,
+        height: `${height}px`,
+      });
+    }
+
+    const viewport = { x: 0, y: 0, width: element.clientWidth, height: element.clientHeight };
+    const resized =
+      !state.viewport ||
+      state.viewport.width !== viewport.width ||
+      state.viewport.height !== viewport.height;
+    state.viewport = viewport;
+    if (resized) state.poses.clear();
+
+    renderer.current.setPixelRatio(Math.min(window.devicePixelRatio || 1, restPixelRatio));
+    renderer.current.setSize(viewport.width, viewport.height);
+  }, []);
+
+  const getScreenRect = useCallback(
+    (index = 0) => {
+      if (!camera.current || !screenNodes.current[index]) return null;
+      scene.current.updateMatrixWorld(true);
+      const face = getScreenFace(index);
+      let viewport = dive.current?.viewport;
+      if (!viewport) {
+        const box = canvas.current.getBoundingClientRect();
+        viewport = { x: box.x, y: box.y, width: box.width, height: box.height };
+      }
+      return projectRect(face.corners, camera.current, viewport);
+    },
+    [getScreenFace]
+  );
+
+  const beginDive = useCallback(() => {
+    if (dive.current || !renderer.current) return;
+    const element = container.current;
+    const box = element.getBoundingClientRect();
+    const { rotation } = modelGroup.current;
+    const cam = camera.current;
+
+    dive.current = {
+      startRect: { x: box.x, y: box.y, width: box.width, height: box.height },
+      savedStyle: Object.fromEntries(divedStyleKeys.map(key => [key, element.style[key]])),
+      rotation: { x: rotation.x, y: rotation.y },
+      rotating: Math.abs(rotation.x) + Math.abs(rotation.y) > 1e-5,
+      rest: {
+        position: cam.position.clone(),
+        quaternion: cam.quaternion.clone(),
+        up: cam.up.clone(),
+      },
+      poses: new Map(),
+      viewport: null,
+      t: 0,
+      index: 0,
+    };
+
+    // The dive now holds the tilt; park the springs at 0 so nothing swings back after
+    rotationX.jump(0);
+    rotationY.jump(0);
+
+    setActiveScene(sceneId);
+    fitDiveViewport();
+    // Draw now, in the same task as the resize, so no stretched or empty frame paints
+    drawDive();
+  }, [drawDive, fitDiveViewport, rotationX, rotationY, sceneId]);
+
+  const setDiveProgress = useCallback(
+    (t, index = 0) => {
+      const state = dive.current;
+      if (!state) return;
+      state.t = MathUtils.clamp(t, 0, 1);
+      state.index = index;
+      drawDive();
+    },
+    [drawDive]
+  );
+
+  const endDive = useCallback(() => {
+    const state = dive.current;
+    if (!state) return;
+
+    const element = container.current;
+    Object.assign(element.style, state.savedStyle);
+
+    const cam = camera.current;
+    cam.clearViewOffset();
+    cam.position.copy(state.rest.position);
+    cam.quaternion.copy(state.rest.quaternion);
+    cam.up.copy(state.rest.up);
+
+    const { clientWidth, clientHeight } = element;
+    renderer.current.setPixelRatio(restPixelRatio);
+    renderer.current.setSize(clientWidth, clientHeight);
+    cam.aspect = clientWidth / clientHeight;
+    cam.updateProjectionMatrix();
+
+    // Other scenes redraw on the gate change; this one redraws once, untilted
+    setActiveScene(null);
+    dive.current = null;
+    renderFrame();
+  }, [renderFrame]);
+
+  useImperativeHandle(
+    ref,
+    () => {
+      const handle = { getScreenRect, beginDive, setDiveProgress, endDive };
+      // Test probe only: e2e tests set window.__diveProbe to reach the handle
+      if (typeof window !== 'undefined' && window.__diveProbe) {
+        container.current.__diveHandle = handle;
+        window.__lastModelHandle = handle;
+      }
+      return handle;
+    },
+    [beginDive, endDive, getScreenRect, setDiveProgress]
+  );
+
   // Handle window resize
   useEffect(() => {
     const handleResize = () => {
       if (!container.current) return;
+
+      if (dive.current) {
+        fitDiveViewport();
+        drawDive();
+        return;
+      }
 
       const { clientWidth, clientHeight } = container.current;
 
@@ -353,7 +643,7 @@ export const Model = ({
     return () => {
       window.removeEventListener('resize', handleResize);
     };
-  }, [renderFrame]);
+  }, [drawDive, fitDiveViewport, renderFrame]);
 
   return (
     <div
@@ -380,6 +670,7 @@ export const Model = ({
           isInViewport={isInViewport}
           isNearViewport={isNearViewport}
           index={index}
+          screenNodes={screenNodes}
           setLoaded={setLoaded}
           onLoad={onLoad}
           model={model}
@@ -387,7 +678,7 @@ export const Model = ({
       ))}
     </div>
   );
-};
+});
 
 const Device = ({
   renderer,
@@ -400,6 +691,7 @@ const Device = ({
   isInViewport,
   isNearViewport,
   index,
+  screenNodes,
   showDelay,
   setLoaded,
   onLoad,
@@ -466,6 +758,7 @@ const Device = ({
 
         if (node.name === MeshType.Screen) {
           screenNode.current = node;
+          screenNodes.current[index] = node;
 
           // Create a copy of the screen mesh so we can fade it out
           // over the full resolution screen texture
