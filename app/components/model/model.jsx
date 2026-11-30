@@ -121,6 +121,8 @@ export const Model = forwardRef(function Model(
   const screenNodes = useRef([]);
   // Set between beginDive and endDive
   const dive = useRef(null);
+  // Per device: its reveal animation (spring up, lid open) has finished
+  const introDone = useRef([]);
   const isInViewport = useInViewport(container, false, { threshold: 0.2 });
   const isNearViewport = useInViewport(container, true, nearViewportOptions);
   const sceneId = useId();
@@ -521,7 +523,8 @@ export const Model = forwardRef(function Model(
 
   const getScreenRect = useCallback(
     (index = 0) => {
-      if (!camera.current || !screenNodes.current[index]) return null;
+      // Unmounted (a layout change remounts the scene): no rect
+      if (!canvas.current || !camera.current || !screenNodes.current[index]) return null;
       scene.current.updateMatrixWorld(true);
       const face = getScreenFace(index);
       let viewport = dive.current?.viewport;
@@ -581,7 +584,9 @@ export const Model = forwardRef(function Model(
     [drawDive]
   );
 
-  const endDive = useCallback(() => {
+  // holdGate: a render-gate id to leave active afterwards (a full-window demo is still
+  // up), so the other scenes stay paused instead of all redrawing at once
+  const endDive = useCallback(({ holdGate = null } = {}) => {
     const state = dive.current;
     if (!state) return;
 
@@ -606,22 +611,40 @@ export const Model = forwardRef(function Model(
     cam.updateProjectionMatrix();
 
     // Other scenes redraw on the gate change; this one redraws once, untilted
-    setActiveScene(null);
+    setActiveScene(holdGate ? sceneId : null);
     dive.current = null;
     renderFrame();
-  }, [renderFrame, rotationX, rotationY]);
+    if (holdGate) setActiveScene(holdGate);
+  }, [renderFrame, rotationX, rotationY, sceneId]);
 
   useImperativeHandle(
     ref,
     () => {
-      const handle = { getScreenRect, beginDive, setDiveProgress, endDive };
+      const handle = {
+        getScreenRect,
+        beginDive,
+        setDiveProgress,
+        endDive,
+        // The id this scene uses with the render gate
+        sceneId,
+        // Loaded, and every device has finished its reveal: safe to dive into
+        isReady: () =>
+          !!canvas.current &&
+          !!renderer.current &&
+          models.every((_, index) => introDone.current[index]),
+        isMounted: () => !!canvas.current,
+        // Hides the canvas under a full-window demo without changing layout
+        setHidden: hidden => {
+          if (container.current) container.current.style.visibility = hidden ? 'hidden' : '';
+        },
+      };
       // Test probe only: e2e tests set window.__diveProbe to reach the handle
       if (typeof window !== 'undefined' && window.__diveProbe) {
         container.current.__diveHandle = handle;
       }
       return handle;
     },
-    [beginDive, endDive, getScreenRect, setDiveProgress]
+    [beginDive, endDive, getScreenRect, models, sceneId, setDiveProgress]
   );
 
   // Handle window resize
@@ -678,6 +701,7 @@ export const Model = forwardRef(function Model(
           isNearViewport={isNearViewport}
           index={index}
           screenNodes={screenNodes}
+          introDone={introDone}
           setLoaded={setLoaded}
           onLoad={onLoad}
           model={model}
@@ -699,6 +723,7 @@ const Device = ({
   isNearViewport,
   index,
   screenNodes,
+  introDone,
   showDelay,
   setLoaded,
   onLoad,
@@ -824,7 +849,12 @@ const Device = ({
             restDelta: 0.0001,
             onUpdate: value => {
               gltf.scene.position.y = value;
+              // The spring's long tail is invisible: settled enough to dive into
+              if (Math.abs(value - targetPosition.y) < 0.002) introDone.current[index] = true;
               renderFrame();
+            },
+            onComplete: () => {
+              introDone.current[index] = true;
             },
           });
         };
@@ -851,7 +881,11 @@ const Device = ({
             restDelta: 0.0001,
             onUpdate: value => {
               frameNode.rotation.x = value;
+              if (Math.abs(value - endRotation.x) < 0.003) introDone.current[index] = true;
               renderFrame();
+            },
+            onComplete: () => {
+              introDone.current[index] = true;
             },
           });
         };
@@ -875,8 +909,10 @@ const Device = ({
       setLoaded(true);
       onLoad?.();
 
-      if (!reduceMotion) {
+      if (!reduceMotion && playAnimation) {
         animation = playAnimation();
+      } else {
+        introDone.current[index] = true;
       }
 
       await loadFullResTexture();

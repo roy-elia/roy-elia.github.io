@@ -1,4 +1,5 @@
-import { DemoSheet } from '~/components/demo-sheet';
+import { DemoTakeover, TAKEOVER_SCENE } from '~/components/demo-takeover';
+import { setActiveScene } from '~/components/model/render-gate';
 import { Footer } from '~/components/footer';
 import { projects } from '~/content';
 import { baseMeta } from '~/utils/meta';
@@ -8,6 +9,7 @@ import { Experience } from './experience';
 import { Intro } from './intro';
 import { ProjectSummary } from './project-summary';
 import { createRef, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from '@remix-run/react';
 import config from '~/config.json';
 import { loops } from '~/media';
 import styles from './home.module.css';
@@ -86,18 +88,46 @@ export const Home = () => {
   const experience = useRef();
   const about = useRef();
   const contact = useRef();
-  const [demoId, setDemoId] = useState(null);
-  const demoTrigger = useRef(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  // The open demo lives in the URL (/?demo=<id>), so Back closes it through the router
+  const requested = searchParams.get('demo');
+  const demoId = projects.some(project => project.id === requested) ? requested : null;
+  // What was clicked to open it, so the demo can grow out of that device
+  const opener = useRef({ id: null, trigger: null, modelRef: null });
+  const lastDemoId = useRef(demoId);
+  if (lastDemoId.current && !demoId) opener.current = { id: null, trigger: null, modelRef: null };
+  lastDemoId.current = demoId;
+  const fromClick = !!demoId && opener.current.id === demoId;
+  // The history entry a close has already left, so a second close never goes back twice
+  const closedKey = useRef(null);
 
-  // The third argument is the device's Model handle; the dive (Task 4) will use it
-  function openDemo(id, trigger) {
-    demoTrigger.current = trigger;
-    setDemoId(id);
+  function openDemo(id, trigger, modelRef) {
+    // A second click on the device mid-dive (it sits inside the button) closes it again
+    if (demoId) {
+      if (demoId === id) closeDemo();
+      return;
+    }
+    // Already on its way into the URL
+    if (opener.current.id) return;
+    opener.current = { id, trigger, modelRef };
+    // Pause every scene now, not after the navigation: the click gets the main thread
+    setActiveScene(TAKEOVER_SCENE);
+    setSearchParams(
+      { demo: id },
+      { state: { takeover: true }, preventScrollReset: true }
+    );
   }
 
   function closeDemo() {
-    setDemoId(null);
-    demoTrigger.current?.focus();
+    if (closedKey.current === location.key) return;
+    closedKey.current = location.key;
+    if (location.state?.takeover) {
+      navigate(-1);
+    } else {
+      setSearchParams({}, { replace: true, preventScrollReset: true });
+    }
   }
 
   useEffect(() => {
@@ -182,7 +212,12 @@ export const Home = () => {
         id="contact"
       />
       <Footer />
-      <DemoSheet demoId={demoId} onClose={closeDemo} />
+      <DemoTakeover
+        demoId={demoId}
+        trigger={fromClick ? opener.current.trigger : null}
+        modelRef={fromClick ? opener.current.modelRef : null}
+        onClose={closeDemo}
+      />
     </div>
   );
 };

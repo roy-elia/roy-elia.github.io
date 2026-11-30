@@ -1,0 +1,698 @@
+import { animate, cubicBezier, useMotionValue } from 'framer-motion';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Button } from '~/components/button';
+import { Heading } from '~/components/heading';
+import { Icon } from '~/components/icon';
+import { Loader } from '~/components/loader';
+import { Text } from '~/components/text';
+import { chooseTransition } from '~/components/dive/choose-transition';
+import { createFrameMonitor } from '~/components/dive/frame-monitor';
+import { setActiveScene } from '~/components/model/render-gate';
+import { projects } from '~/content';
+import { demos, preloadDemo } from '~/demos';
+import { useFocusTrap } from '~/hooks/useFocusTrap';
+import { real } from '~/media';
+import {
+  DIVE_EASE,
+  DIVE_MS,
+  EXPAND_MS,
+  FADE_MS,
+  clipInset,
+  handoverProgress,
+  lerpRect,
+  rectTransform,
+  unionRect,
+  visibleRect,
+} from './takeover-math';
+import styles from './demo-takeover.module.css';
+
+// While a demo is open no home scene may render: this id matches none of them
+export const TAKEOVER_SCENE = 'takeover';
+// The longest an opening waits for the demo's code before it starts to move
+const READY_WAIT_MS = 250;
+const ease = cubicBezier(...DIVE_EASE);
+const durations = { dive: DIVE_MS, expand: EXPAND_MS, fade: FADE_MS };
+const frameKinds = ['laptop', 'phone'];
+
+// useLayoutEffect warns during the build-time render
+const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
+const clamp01 = value => Math.min(1, Math.max(0, value));
+
+function getViewport() {
+  return {
+    x: 0,
+    y: 0,
+    width: document.documentElement.clientWidth,
+    height: window.innerHeight,
+  };
+}
+
+function elementRect(element) {
+  if (!element?.isConnected) return null;
+  const { x, y, width, height } = element.getBoundingClientRect();
+  return { x, y, width, height };
+}
+
+// Renders once the demo inside the same Suspense boundary has committed
+function Mounted({ onMount }) {
+  useEffect(() => {
+    onMount();
+  }, [onMount]);
+  return null;
+}
+
+export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose }) {
+  const project = projects.find(item => item.id === demoId) ?? null;
+  const [shownId, setShownId] = useState(null);
+  const [phase, setPhase] = useState('closed');
+  const [path, setPath] = useState(null);
+  const [showReal, setShowReal] = useState(false);
+  const layerRef = useRef();
+  const closeRef = useRef();
+  const progress = useMotionValue(0);
+  // Everything the running transition needs, kept out of React state
+  const run = useRef({ phase: 'closed' });
+  const demoMounted = useRef(null);
+
+  const shown = projects.find(item => item.id === shownId) ?? null;
+  const Demo = shown ? demos[shown.id] : null;
+  const realClip = shown ? real[shown.id] : null;
+
+  const setPhaseBoth = useCallback(next => {
+    run.current.phase = next;
+    setPhase(next);
+  }, []);
+
+  // A layout change (a resize across the tablet breakpoint) can remount the device:
+  // follow the project's current Model and button, and drop a dive whose scene is gone
+  const syncHandle = useCallback(() => {
+    const state = run.current;
+    if (state.diving && !state.handle?.isMounted()) {
+      state.diving = false;
+      state.monitor = null;
+      // Its unmount released the gate; keep every other scene paused
+      setActiveScene(TAKEOVER_SCENE);
+    }
+    if (!state.diving) {
+      const live = state.modelRef?.current;
+      state.handle = live?.isMounted?.() ? live : null;
+    }
+    if (!state.trigger?.isConnected) {
+      state.trigger = document.querySelector(`[data-device-button="${state.id}"]`);
+    }
+  }, []);
+
+  // The device's screen in window coordinates: both screens' union for the laptop + phone
+  const getDeviceRect = useCallback(() => {
+    const { handle, twoScreens } = run.current;
+    if (!handle) return null;
+    if (!twoScreens) return handle.getScreenRect(0);
+    return unionRect([handle.getScreenRect(0), handle.getScreenRect(1)]);
+  }, []);
+
+  // Casa's viewer marks its two frames; each grows out of its own screen
+  const getFrames = useCallback(() => {
+    const state = run.current;
+    if (!state.handle || !state.twoScreens || !layerRef.current) return null;
+    if (state.frames) return state.frames;
+    const nodes = frameKinds.map(kind =>
+      layerRef.current.querySelector(`[data-frame="${kind}"]`)
+    );
+    if (nodes.some(node => !node)) return null;
+    state.frames = nodes.map(node => {
+      node.style.transform = '';
+      node.style.transformOrigin = '0 0';
+      return { node, rect: elementRect(node) };
+    });
+    return state.frames;
+  }, []);
+
+  const clearFrames = useCallback(() => {
+    run.current.frames?.forEach(({ node }) => {
+      node.style.transform = '';
+      node.style.transformOrigin = '';
+    });
+    run.current.frames = null;
+  }, []);
+
+  // Draws the frames at `t` of the way from their screens (`from`) to their own place
+  const drawFrames = useCallback((frames, from, t) => {
+    frames.forEach(({ node, rect }, index) => {
+      const start = from[index] ?? rect;
+      node.style.transform = rectTransform(lerpRect(start, rect, t), rect);
+    });
+  }, []);
+
+  // One frame of the transition at linear time p (0 closed, 1 open)
+  const draw = useCallback(
+    p => {
+      const state = run.current;
+      const layer = layerRef.current;
+      if (!layer) return;
+      const viewport = getViewport();
+      const style = layer.style;
+
+      if (state.path === 'fade') {
+        style.opacity = String(p);
+        style.clipPath = '';
+        style.transform = '';
+        return;
+      }
+
+      if (state.path === 'expand') {
+        const t = ease(p);
+        // Fades in over the first 200 ms, and out over the last 200 ms of a close
+        style.opacity = String(clamp01((p * EXPAND_MS) / 200));
+        style.clipPath = '';
+        const frames = getFrames();
+        if (frames) {
+          style.transform = '';
+          drawFrames(frames, state.frameFrom, t);
+        } else {
+          style.transform = rectTransform(lerpRect(state.fromRect, viewport, t), viewport);
+        }
+        return;
+      }
+
+      // Dive: the camera moves; the demo takes over in the last 150 ms
+      const t = ease(p);
+      state.handle.setDiveProgress(t, 0);
+      const h = handoverProgress(p);
+      if (h <= 0) {
+        style.opacity = '0';
+        // Clipped away entirely: nothing to paint or hit
+        style.clipPath = 'inset(50%)';
+        style.transform = '';
+        return;
+      }
+      style.opacity = String(h);
+      style.transform = '';
+      const frames = getFrames();
+      if (frames) {
+        style.clipPath = '';
+        drawFrames(
+          frames,
+          [state.handle.getScreenRect(0), state.handle.getScreenRect(1)],
+          h
+        );
+      } else {
+        const screen = getDeviceRect() ?? viewport;
+        style.clipPath = clipInset(lerpRect(screen, viewport, h), viewport);
+      }
+    },
+    [drawFrames, getDeviceRect, getFrames]
+  );
+
+  const clearLayerStyle = useCallback(() => {
+    const layer = layerRef.current;
+    if (!layer) return;
+    layer.style.opacity = '';
+    layer.style.clipPath = '';
+    layer.style.transform = '';
+  }, []);
+
+  const lockScroll = useCallback(() => {
+    const { documentElement: html, body } = document;
+    run.current.savedScroll = {
+      html: html.style.overflow,
+      body: body.style.overflow,
+      gutter: html.style.scrollbarGutter,
+    };
+    // A gutter keeps the page from shifting sideways when the scrollbar goes
+    html.style.scrollbarGutter = 'stable';
+    html.style.overflow = 'hidden';
+    body.style.overflow = 'hidden';
+  }, []);
+
+  const unlockScroll = useCallback(() => {
+    const saved = run.current.savedScroll;
+    if (!saved) return;
+    const { documentElement: html, body } = document;
+    html.style.overflow = saved.html;
+    body.style.overflow = saved.body;
+    html.style.scrollbarGutter = saved.gutter;
+    run.current.savedScroll = null;
+  }, []);
+
+  // Point a reverse (or a fresh close) at the device where it is now
+  const measureExpandFrom = useCallback(() => {
+    const state = run.current;
+    const viewport = getViewport();
+    const device = getDeviceRect();
+    if (visibleRect(device, viewport)) {
+      state.fromRect = device;
+      state.frameFrom = state.twoScreens
+        ? [state.handle.getScreenRect(0), state.handle.getScreenRect(1)]
+        : [];
+      return true;
+    }
+    const triggerRect = elementRect(state.trigger);
+    if (visibleRect(triggerRect, viewport)) {
+      state.fromRect = triggerRect;
+      state.frameFrom = [triggerRect, triggerRect];
+      return true;
+    }
+    return false;
+  }, [getDeviceRect]);
+
+  const setRunPath = useCallback(next => {
+    run.current.path = next;
+    setPath(next);
+  }, []);
+
+  const finishClose = useCallback(() => {
+    const state = run.current;
+    state.anim?.stop();
+    state.anim = null;
+    syncHandle();
+    if (state.diving) {
+      state.handle.setHidden(false);
+      state.handle.endDive();
+      state.diving = false;
+    }
+    clearFrames();
+    setActiveScene(null);
+    unlockScroll();
+    delete document.documentElement.dataset.diveFallback;
+    window.removeEventListener('resize', state.onResize);
+    const focusTarget = state.trigger?.isConnected
+      ? state.trigger
+      : document.querySelector(`[data-device-button="${state.id}"]`);
+    setPhaseBoth('closed');
+    setShownId(null);
+    setRunPath(null);
+    progress.set(0);
+    if (focusTarget) {
+      if (!visibleRect(elementRect(focusTarget), getViewport())) {
+        focusTarget.scrollIntoView({ block: 'center' });
+      }
+      focusTarget.focus({ preventScroll: true });
+    }
+  }, [clearFrames, progress, setPhaseBoth, setRunPath, syncHandle, unlockScroll]);
+
+  const finishOpen = useCallback(() => {
+    const state = run.current;
+    state.anim?.stop();
+    state.anim = null;
+    syncHandle();
+    if (state.diving) {
+      // The demo covers the window: hide the canvas and stop even this scene
+      state.handle.setHidden(true);
+      setActiveScene(TAKEOVER_SCENE);
+    }
+    clearFrames();
+    clearLayerStyle();
+    setPhaseBoth('open');
+  }, [clearFrames, clearLayerStyle, setPhaseBoth, syncHandle]);
+
+  // Animate progress to `target` from wherever it is now, at the path's speed
+  const tween = useCallback(
+    (target, onComplete, duration) => {
+      const state = run.current;
+      state.anim?.stop();
+      const from = progress.get();
+      const ms = duration ?? durations[state.path] * Math.abs(target - from);
+      if (ms <= 0) {
+        state.anim = null;
+        progress.set(target);
+        draw(target);
+        onComplete();
+        return;
+      }
+      state.anim = animate(progress, target, {
+        duration: ms / 1000,
+        ease: 'linear',
+        onUpdate: value => {
+          const live = run.current;
+          try {
+            if (live.path === 'dive' && live.phase === 'opening') {
+              const gone = !live.handle?.isMounted();
+              if (gone || (live.monitor && live.monitor.tick(performance.now()) === 'drop')) {
+                live.dropToExpand(value);
+                return;
+              }
+            }
+            draw(value);
+          } catch (error) {
+            // Never leave the page stuck mid-transition: land on the end state
+            console.error(error);
+            live.anim?.stop();
+            onComplete();
+          }
+        },
+        onComplete,
+      });
+    },
+    [draw, progress]
+  );
+
+  // This device cannot keep up with the dive: finish the opening in 2D from the screen
+  const dropToExpand = useCallback(
+    value => {
+      const state = run.current;
+      state.anim?.stop();
+      state.anim = null;
+      const mounted = state.handle?.isMounted();
+      const rect = mounted ? getDeviceRect() : null;
+      const frameFrom =
+        mounted && state.twoScreens
+          ? [state.handle.getScreenRect(0), state.handle.getScreenRect(1)]
+          : [];
+      if (mounted) state.handle.endDive({ holdGate: TAKEOVER_SCENE });
+      else setActiveScene(TAKEOVER_SCENE);
+      state.diving = false;
+      state.monitor = null;
+      syncHandle();
+      document.documentElement.dataset.diveFallback = 'expand';
+      setRunPath('expand');
+      state.fromRect = rect ?? elementRect(state.trigger) ?? getViewport();
+      state.frameFrom = frameFrom;
+      const remaining = DIVE_MS * (1 - value);
+      progress.set(0);
+      draw(0);
+      tween(1, finishOpen, remaining);
+    },
+    [draw, finishOpen, getDeviceRect, progress, setRunPath, syncHandle, tween]
+  );
+
+  // Test probe only (window.__takeoverProbe): seek the transition by hand
+  const exposeProbe = useCallback(() => {
+    const layer = layerRef.current;
+    if (!layer) return;
+    layer.__takeover = {
+      seek: p => {
+        run.current.anim?.stop();
+        run.current.anim = null;
+        run.current.monitor = null;
+        progress.set(p);
+        draw(p);
+      },
+      finish: () => tween(1, finishOpen),
+      close: () => tween(0, finishClose),
+    };
+  }, [draw, finishClose, finishOpen, progress, tween]);
+
+  const startOpen = useCallback(
+    id => {
+      const state = run.current;
+      const seq = (state.seq ?? 0) + 1;
+      const project = projects.find(item => item.id === id);
+      const handle = modelRef?.current ?? null;
+      Object.assign(state, {
+        seq,
+        id,
+        trigger,
+        modelRef,
+        handle: handle?.isMounted?.() ? handle : null,
+        twoScreens: project?.device === 'laptop-phone',
+        frames: null,
+        monitor: null,
+        diving: false,
+        resized: false,
+        closeRequested: false,
+        dropToExpand,
+      });
+
+      lockScroll();
+      setActiveScene(TAKEOVER_SCENE);
+      state.onResize = () => {
+        run.current.resized = true;
+        run.current.frames = null;
+      };
+      window.addEventListener('resize', state.onResize);
+
+      const viewport = getViewport();
+      let next = chooseTransition({
+        reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        viewportWidth: viewport.width,
+        webgl: !!state.handle,
+      });
+      // Dive only into a device that has finished its reveal and is on screen
+      if (
+        next === 'dive' &&
+        !(state.handle.isReady() && visibleRect(getDeviceRect(), viewport))
+      ) {
+        next = 'expand';
+      }
+      if (next === 'expand' && !measureExpandFrom()) next = 'fade';
+
+      setRunPath(next);
+      setShowReal(false);
+      setShownId(id);
+      setPhaseBoth('opening');
+      progress.set(0);
+
+      // A dive or an expand waits (briefly) for the demo's first render, so that work
+      // does not land mid-move; a fade starts at once
+      const ready = new Promise(resolve => {
+        demoMounted.current = resolve;
+        setTimeout(resolve, next === 'fade' ? 0 : READY_WAIT_MS);
+      });
+      preloadDemo(id);
+
+      ready.then(() => {
+        requestAnimationFrame(() => {
+          const live = run.current;
+          if (live.seq !== seq || live.phase !== 'opening') return;
+          if (live.path === 'dive') {
+            syncHandle();
+            if (!live.handle) {
+              setRunPath(measureExpandFrom() ? 'expand' : 'fade');
+              tween(1, finishOpen);
+              return;
+            }
+            live.handle.beginDive();
+            live.diving = true;
+            live.monitor = createFrameMonitor();
+          }
+          // Test probe only: hold at the start so a test can step through the move
+          if (window.__takeoverProbe?.hold) {
+            exposeProbe();
+            return;
+          }
+          tween(1, finishOpen);
+        });
+      });
+    },
+    [
+      dropToExpand,
+      exposeProbe,
+      finishOpen,
+      getDeviceRect,
+      lockScroll,
+      measureExpandFrom,
+      modelRef,
+      progress,
+      setPhaseBoth,
+      setRunPath,
+      syncHandle,
+      trigger,
+      tween,
+    ]
+  );
+
+  const startClose = useCallback(() => {
+    const state = run.current;
+    const wasOpen = state.phase === 'open';
+    state.seq = (state.seq ?? 0) + 1;
+    state.monitor = null;
+    setPhaseBoth('closing');
+    syncHandle();
+    // The dived scene was remounted under the demo: close in 2D instead
+    if (state.path === 'dive' && !state.diving) setRunPath('expand');
+
+    // Not moving yet (still waiting on the demo's code): nothing to reverse
+    if (!state.anim && !wasOpen) {
+      finishClose();
+      return;
+    }
+
+    if (wasOpen) {
+      // The window may have changed size: put the device on screen before measuring it
+      if (state.resized && state.trigger) {
+        if (!visibleRect(elementRect(state.trigger), getViewport())) {
+          state.trigger.scrollIntoView({ block: 'center' });
+        }
+      }
+      if (state.diving && state.resized) {
+        // The dive's start box is stale: land the camera, then shrink in 2D to where it is now
+        state.handle.setHidden(false);
+        state.handle.endDive({ holdGate: TAKEOVER_SCENE });
+        state.diving = false;
+        setRunPath('expand');
+        if (!measureExpandFrom()) setRunPath('fade');
+      } else if (state.diving) {
+        setActiveScene(state.handle.sceneId);
+        state.handle.setHidden(false);
+      } else if (run.current.path === 'expand' && !measureExpandFrom()) {
+        setRunPath('fade');
+      }
+      progress.set(1);
+      try {
+        draw(1);
+      } catch (error) {
+        console.error(error);
+        finishClose();
+        return;
+      }
+    }
+    if (window.__takeoverProbe?.holdClose) return;
+    tween(0, finishClose);
+  }, [
+    draw,
+    finishClose,
+    measureExpandFrom,
+    progress,
+    setPhaseBoth,
+    setRunPath,
+    syncHandle,
+    tween,
+  ]);
+
+  // The URL drives open and closed: a click, Back, Forward or a /?demo= link
+  useClientLayoutEffect(() => {
+    const state = run.current;
+    if (project) {
+      if (state.phase === 'closed') {
+        startOpen(project.id);
+      } else if (state.phase === 'closing' && state.id === project.id) {
+        // Forward mid-close: run the same path open again from here
+        state.closeRequested = false;
+        setPhaseBoth('opening');
+        if (state.diving) {
+          setActiveScene(state.handle.sceneId);
+          state.monitor = null;
+        }
+        tween(1, finishOpen);
+      } else if (state.id !== project.id) {
+        state.id = project.id;
+        setShowReal(false);
+        setShownId(project.id);
+      }
+    } else if (state.phase === 'opening' || state.phase === 'open') {
+      startClose();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project?.id]);
+
+  // The first frame of an opening is drawn before it paints
+  useClientLayoutEffect(() => {
+    if (phase === 'opening' && progress.get() === 0) draw(0);
+  }, [draw, phase, progress, shownId]);
+
+  useEffect(() => {
+    if (phase === 'open' && window.__takeoverProbe) exposeProbe();
+  }, [exposeProbe, phase]);
+
+  // Focus moves into the demo as it opens
+  useEffect(() => {
+    if (phase === 'opening') closeRef.current?.focus({ preventScroll: true });
+  }, [phase]);
+
+  // Leaving the home route mid-transition: put everything back
+  useEffect(() => {
+    const state = run.current;
+    return () => {
+      state.anim?.stop();
+      if (state.diving && state.handle?.isMounted()) {
+        state.handle.setHidden(false);
+        state.handle.endDive();
+      }
+      if (state.phase !== 'closed') {
+        setActiveScene(null);
+        delete document.documentElement.dataset.diveFallback;
+        window.removeEventListener('resize', state.onResize);
+        const { documentElement: html, body } = document;
+        if (state.savedScroll) {
+          html.style.overflow = state.savedScroll.html;
+          body.style.overflow = state.savedScroll.body;
+          html.style.scrollbarGutter = state.savedScroll.gutter;
+        }
+      }
+    };
+  }, []);
+
+  const requestClose = useCallback(() => {
+    const state = run.current;
+    if (state.closeRequested) return;
+    if (state.phase !== 'opening' && state.phase !== 'open') return;
+    state.closeRequested = true;
+    onClose();
+  }, [onClose]);
+
+  useFocusTrap(layerRef, { active: phase !== 'closed', onEscape: requestClose });
+
+  const onDemoMounted = useCallback(() => demoMounted.current?.(), []);
+
+  if (!shown) return null;
+
+  const titleId = 'demo-takeover-title';
+
+  return (
+    <div
+      ref={layerRef}
+      className={styles.takeover}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      data-phase={phase}
+      data-path={path}
+    >
+      <header className={styles.header}>
+        <Heading level={5} as="h2" id={titleId} className={styles.title}>
+          {shown.title}
+        </Heading>
+        <div className={styles.actions}>
+          {realClip && (
+            <Button secondary onClick={() => setShowReal(value => !value)}>
+              {showReal ? 'Back to the demo' : 'Watch the real app'}
+            </Button>
+          )}
+          <Button
+            iconOnly
+            ref={closeRef}
+            className={styles.close}
+            aria-label="Close demo"
+            onClick={requestClose}
+          >
+            <Icon icon="close" />
+          </Button>
+        </div>
+      </header>
+      <div className={styles.body}>
+        {showReal && realClip ? (
+          <video
+            className={styles.realVideo}
+            controls
+            autoPlay
+            muted
+            playsInline
+          >
+            <source src={realClip.webm} type="video/webm" />
+            <source src={realClip.mp4} type="video/mp4" />
+          </video>
+        ) : (
+          <Suspense fallback={<Loader center />}>
+            {Demo && <Demo project={shown} />}
+            <Mounted onMount={onDemoMounted} />
+          </Suspense>
+        )}
+      </div>
+      {(shown.simulated || shown.note) && (
+        <footer className={styles.footer}>
+          {shown.simulated && (
+            <Text size="s" as="span">
+              Simulated demo
+            </Text>
+          )}
+          {shown.note && (
+            <Text size="s" as="span">
+              {shown.note}
+            </Text>
+          )}
+        </footer>
+      )}
+    </div>
+  );
+}

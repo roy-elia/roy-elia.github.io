@@ -28,7 +28,7 @@ test('try it live opens and Esc closes', async ({ page }) => {
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog).toHaveAttribute('aria-modal', 'true');
-  await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+  await expect(dialog.getByRole('button', { name: 'Close demo' })).toBeFocused();
   for (let i = 0; i < 10; i++) {
     await page.keyboard.press('Tab');
     expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
@@ -45,11 +45,11 @@ test('trap and Esc survive a click on non-focusable content', async ({ page }) =
   await trigger.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  await dialog.locator('#demo-sheet-title').click();
+  await dialog.locator('#demo-takeover-title').click();
   expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(false);
   await page.keyboard.press('Tab');
   expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
-  await dialog.locator('#demo-sheet-title').click();
+  await dialog.locator('#demo-takeover-title').click();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
@@ -59,7 +59,7 @@ test('shift+tab wraps inside the dialog', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Try it live' }).first().click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+  await expect(dialog.getByRole('button', { name: 'Close demo' })).toBeFocused();
   for (let i = 0; i < 3; i++) {
     await page.keyboard.press('Shift+Tab');
     expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);

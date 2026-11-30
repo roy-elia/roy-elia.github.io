@@ -1,0 +1,65 @@
+/* The demo fills the window, above the navbar (--zIndex4) and above a diving
+   model's fixed canvas (--zIndex5) */
+.takeover {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--zIndex5) + 1);
+  display: flex;
+  flex-direction: column;
+  background: var(--background);
+  transform-origin: 0 0;
+
+  &[data-phase='opening'],
+  &[data-phase='closing'] {
+    will-change: opacity, transform;
+  }
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceM);
+  min-height: 56px;
+  padding: var(--spaceXS) var(--spaceS) var(--spaceXS) var(--spaceL);
+  border-bottom: 1px solid color-mix(in lab, var(--text) 12%, transparent);
+}
+
+.title {
+  margin: 0;
+  color: var(--textTitle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceS);
+  flex-shrink: 0;
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.realVideo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: black;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceM);
+  padding: var(--spaceS) var(--spaceL);
+  border-top: 1px solid color-mix(in lab, var(--text) 12%, transparent);
+  color: var(--textLight);
+}
