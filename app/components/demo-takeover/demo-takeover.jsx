@@ -315,6 +315,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
 
   const finishOpen = useCallback(() => {
     const state = run.current;
+    // A close that started this frame owns the transition now
+    if (state.phase !== 'opening') return;
     state.anim?.stop();
     state.anim = null;
     syncHandle();
@@ -541,6 +543,10 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       finishClose();
       return;
     }
+    // Stop the opening now: left running, it could finish (and claim 'open') before
+    // the deferred reverse below gets its frame
+    state.anim?.stop();
+    state.anim = null;
 
     // Back is a POP: the router restores the page's scroll after this commit. Measure
     // the device on the next frame, once the page sits where the close will land.
@@ -594,7 +600,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       }
     }
     if (window.__takeoverProbe?.holdClose) {
-      layerRef.current.dataset.probeHeld = 'close';
+      if (layerRef.current) layerRef.current.dataset.probeHeld = 'close';
       return;
     }
     tween(0, finishClose);
@@ -623,7 +629,10 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         setShownId(project.id);
       }
     } else if (state.phase === 'opening' || state.phase === 'open') {
-      startClose();
+      const pending = window.__takeoverProbe?.deferClose && layerRef.current?.__takeover;
+      // Test probe only: hand the close to the test to start at a chosen moment
+      if (pending) pending.pendingClose = startClose;
+      else startClose();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project?.id]);
@@ -646,6 +655,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   useEffect(() => {
     const state = run.current;
     return () => {
+      // Cancels a deferred reverse or a pending opening frame
+      state.seq = (state.seq ?? 0) + 1;
       state.anim?.stop();
       if (state.diving && state.handle?.isMounted()) {
         state.handle.setHidden(false);

@@ -201,6 +201,38 @@ test('a second click on the device mid-dive closes it', async ({ page }) => {
   expect(await page.evaluate(() => history.length)).toBeLessThanOrEqual(3);
 });
 
+test('a close that starts as the opening ends still closes', async ({ page }) => {
+  // Hold the opening, and let the test start the close at a chosen moment
+  await page.addInitScript(() => {
+    window.__takeoverProbe = { hold: true, deferClose: true };
+  });
+  await page.goto('/');
+  const button = await settle(page, 'iris');
+  await button.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-phase', 'opening');
+  await page.waitForFunction(() => document.querySelector('[role=dialog]')?.__takeover);
+  await dialog.evaluate(node => node.__takeover.seek(0.99));
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL('/');
+  await page.waitForFunction(() => document.querySelector('[role=dialog]')?.__takeover.pendingClose);
+  // Resume the last ~9 ms of the opening; start the close one frame in, so the
+  // opening completes on the very next frame, before a deferred close step
+  await dialog.evaluate(
+    node =>
+      new Promise(resolve => {
+        node.__takeover.finish();
+        requestAnimationFrame(() => {
+          node.__takeover.pendingClose();
+          resolve();
+        });
+      })
+  );
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL('/');
+  await expect(button).toBeFocused();
+});
+
 test('resize while open', async ({ page }) => {
   // Hold the close once it has measured, so the test can check where it lands
   await page.addInitScript(() => {
@@ -212,11 +244,13 @@ test('resize while open', async ({ page }) => {
   await button.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toHaveAttribute('data-phase', 'open');
-  await page.setViewportSize({ width: 1000, height: 700 });
+  // Short enough that the page reflows and the device leaves the screen, so the
+  // close has to scroll it back into view (and Back's scroll restore must not undo that)
+  await page.setViewportSize({ width: 1280, height: 360 });
   await page.waitForTimeout(300);
   // Still full-window
   const box = await dialog.boundingBox();
-  expect(box).toEqual({ x: 0, y: 0, width: 1000, height: 700 });
+  expect(box).toEqual({ x: 0, y: 0, width: 1280, height: 360 });
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveAttribute('data-probe-held', 'close');
 
