@@ -259,9 +259,9 @@ export const Model = forwardRef(function Model(
     renderer.current = new WebGLRenderer({
       canvas: canvas.current,
       alpha: true,
-      // A 2x+ screen has its own fine pixels; a 1x one shows stair-stepped device edges
-      // without MSAA, and at 1x its cost is small
-      antialias: (window.devicePixelRatio || 1) < 2,
+      // The devices are mostly long thin edges (bezels, the island, keys): without MSAA
+      // they stair-step, worst on 1x screens
+      antialias: true,
       powerPreference: 'high-performance',
       failIfMajorPerformanceCaveat: true,
     });
@@ -987,6 +987,8 @@ const Device = ({
       node.material.color = new Color(0xffffff);
       node.material.transparent = true;
       node.material.map = texture;
+      // A material already drawn without a map needs a new shader to sample one
+      node.material.needsUpdate = true;
     };
 
     // Generate promises to await when ready
@@ -1003,7 +1005,8 @@ const Device = ({
       modelGroup.current.add(gltf.scene);
 
       gltf.scene.traverse(async node => {
-        if (node.material) {
+        // Models built by scripts/build-device-models.mjs carry their own finishes
+        if (node.material && !node.material.userData?.authored) {
           node.material.color = new Color(0x1f2025);
         }
 

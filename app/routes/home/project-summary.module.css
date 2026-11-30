@@ -422,128 +422,61 @@
   }
 }
 
-/* "Click to try the live demo": a line of type under a device that opens a demo, led by
-   the same notched accent rule as the section index. No chip, no glass: it reads as part
-   of the page, not a badge on top of it. It sits below the lowest point the device's
-   front edge reaches when the device tilts toward the pointer, so the tilt never covers it. */
-.hint {
-  --hintColor: var(--textLight);
-  --hintRuleWidth: 24px;
-
+/* The project's topic in one word, set large behind the device: the top of the laptop
+   overlaps its foot, so it reads as part of the scene rather than a label on it. Solid,
+   quiet ink, legible at a glance; it decodes in with the section. */
+.category {
   position: absolute;
-  z-index: 2;
+  z-index: 0;
   left: 50%;
-  bottom: 15%;
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--hintColor);
-  font-size: var(--fontSizeBodyXS);
-  font-weight: var(--fontWeightMedium);
-  letter-spacing: 0.02em;
-  line-height: 1;
+  top: 5%;
+  translate: -50% 24px;
+  color: color-mix(in lab, var(--text) 16%, transparent);
+  font-size: clamp(64px, 8.4vw, 148px);
+  font-weight: var(--fontWeightBold);
+  letter-spacing: -0.03em;
+  line-height: 0.8;
   white-space: nowrap;
   pointer-events: none;
+  user-select: none;
   opacity: 0;
-  translate: -50% 8px;
-  transition-property: opacity, translate, color;
-  transition-duration: 600ms, 600ms, 300ms;
+  transition-property: opacity, translate;
+  transition-duration: 1200ms;
   transition-timing-function: var(--bezierFastoutSlowin);
-  transition-delay: 0ms;
+  transition-delay: 300ms;
 
   &[data-visible='true'] {
     opacity: 1;
     translate: -50% 0;
-    /* After the device has opened or sprung up */
-    transition-delay: 1400ms, 1400ms, 0ms;
   }
 
-  /* Under the laptop, under the pair, under the front phone */
-  &[data-device='laptop'],
+  /* Centred over the laptop, which sits left of the phone in the pair */
   &[data-device='laptop-phone'] {
-    bottom: 15%;
-  }
-
-  &[data-device='phone'] {
-    bottom: 2%;
+    left: 42%;
   }
 
   @media (--mediaReduceMotion) {
     translate: -50% 0;
   }
-}
 
-/* The index divider in miniature: a hairline with an angled end, in the accent */
-.hintRule {
-  width: var(--hintRuleWidth);
-  height: 2px;
-  flex: none;
-  background: var(--primary);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 2px) 100%, 0 100%);
-  transition: width 400ms var(--bezierFastoutSlowin);
-}
-
-.hintArrow {
-  flex: none;
-  margin: -4px 0 -4px -8px;
-  color: var(--primary);
-  opacity: 0;
-  translate: -6px 0;
-  transition-property: opacity, translate;
-  transition-duration: 300ms;
-  transition-timing-function: var(--bezierFastoutSlowin);
-}
-
-/* Pointer wording by default, tap wording on touch screens */
-.hintTouch {
-  display: none;
-}
-
-@media (--mediaTouch) {
-  .hintPointer {
-    display: none;
+  @media (--mediaMobile) {
+    font-size: clamp(48px, 16vw, 80px);
   }
 
-  .hintTouch {
-    display: inline;
-  }
-
-  /* No hover on touch: the arrow is always there to say "this opens" */
-  .hintArrow {
-    opacity: 1;
-    translate: 0 0;
+  [data-theme='light'] & {
+    color: color-mix(in lab, var(--text) 10%, transparent);
   }
 }
 
-/* Hover or keyboard focus: the light under the device widens, the rule draws out, the
-   label brightens and the arrow slides in. Nothing above the canvas moves: a transform
-   on an ancestor would become the containing block of the dive's fixed canvas. */
-.deviceButton:focus-visible .hint,
-.deviceButton:active .hint {
-  --hintColor: var(--text);
-  --hintRuleWidth: 40px;
 
-  & .hintArrow {
-    opacity: 1;
-    translate: 0 0;
-  }
-}
-
+/* Hover or keyboard focus on the device: the light under it widens. Nothing above the
+   canvas moves: a transform on an ancestor would become the containing block of the
+   dive's fixed canvas. */
 .deviceButton:focus-visible .floor[data-visible='true'] {
   scale: 1.12 1;
 }
 
 @media (hover: hover) {
-  .deviceButton:hover .hint {
-    --hintColor: var(--text);
-    --hintRuleWidth: 40px;
-
-    & .hintArrow {
-      opacity: 1;
-      translate: 0 0;
-    }
-  }
-
   .deviceButton:hover .floor[data-visible='true'] {
     scale: 1.12 1;
     transition-delay: 0ms;

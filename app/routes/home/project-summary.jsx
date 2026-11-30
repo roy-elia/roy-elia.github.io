@@ -1,7 +1,7 @@
 import { Button } from '~/components/button';
 import { Divider } from '~/components/divider';
+import { DecoderText } from '~/components/decoder-text';
 import { Heading } from '~/components/heading';
-import { Icon } from '~/components/icon';
 import { deviceModels } from '~/components/model/device-models';
 import { preloadDemo } from '~/demos';
 import { Section } from '~/components/section';
@@ -32,6 +32,7 @@ export function ProjectSummary({
   description,
   stack,
   badge,
+  category,
   model,
   buttonText,
   buttonLink,
@@ -233,20 +234,17 @@ export function ProjectSummary({
     };
   }
 
-  // Says the device is a way in, once it has arrived. The device button's label already
-  // says this to assistive tech, so the hint is hidden from it.
-  function renderHint(visible) {
+  // The project's topic in one word, set large behind the device: the top of the screen
+  // overlaps its foot. It decodes in once the section is in view.
+  function renderCategory(visible) {
     return (
       <span
         aria-hidden
-        className={styles.hint}
-        data-visible={visible && modelLoaded}
+        className={styles.category}
+        data-visible={visible}
         data-device={model.type}
       >
-        <span className={styles.hintRule} />
-        <span className={styles.hintPointer}>Click to try the live demo</span>
-        <span className={styles.hintTouch}>Tap to try the live demo</span>
-        <Icon className={styles.hintArrow} icon="arrow-right" />
+        <DecoderText text={category} start={visible} delay={500} />
       </span>
     );
   }
@@ -257,7 +255,7 @@ export function ProjectSummary({
       <>
         <div className={styles.model} data-device={model.type}>
           {renderFloor(model.type, visible)}
-          {demoId && renderHint(visible)}
+          {category && renderCategory(visible)}
           {!modelLoaded && (
             <Loader center className={styles.loader} data-visible={visible} />
           )}

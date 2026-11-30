@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import styles from './mais-viewer.module.css';
+import { DeviceStatus } from '../device-status';
 
 export const LIVE_URL = 'https://mais-frontend-psi.vercel.app';
 // No load event by then: say so and offer the quick try
@@ -26,10 +27,9 @@ export function liveStatus(state, event) {
   return state;
 }
 
-// CSS zoom draws the site at its final size: the frame keeps its 1280 / 390 px viewport,
-// sees the matching devicePixelRatio, and paints every glyph at the pixels it fills. A
-// transform: scale() drew it at 2x and resampled it down, softer and slower (Casa's frames
-// moved to zoom for the same reason). Checked in Chromium and WebKit: innerWidth stays 1280.
+// CSS zoom scales the page inside the frame as the browser draws it, so its text is
+// painted at the final size. transform: scale() painted the 1280 px page and then
+// shrank the pixels, which left the live site blurry (the Casa viewer does the same).
 const zoomSupported = () =>
   typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('zoom', '0.5');
 
@@ -76,7 +76,7 @@ function LiveSite({ status, onStatus }) {
         <iframe
           className={styles.frame}
           src={LIVE_URL}
-          title="Chronolex: when was this written? (live site)"
+          title="Chronolex (live site)"
           width={fit.width}
           height={fit.height}
           style={zoomSupported() ? { zoom: fit.scale } : { transform: `scale(${fit.scale})` }}
@@ -149,6 +149,7 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
       {mode === 'live' ? (
         <figure className={styles.device}>
           <div className={styles.bezel}>
+            <DeviceStatus kind="laptop" />
             <div className={styles.screen}>
               <LiveSite status={status} onStatus={onStatus} />
             </div>

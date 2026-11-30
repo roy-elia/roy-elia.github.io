@@ -1,17 +1,9 @@
-// Records a scripted interaction of each local demo into media-src/<id>.mkv.
+// Records a scripted interaction of each local demo into media-src/<id>.webm.
 // Builds the site and serves build/client on port 4995 (SKIP_BUILD=1 reuses build/client).
-// Frames come from the DevTools screencast as PNGs and are stored lossless: Playwright's
-// recordVideo is VP8 at ~1 Mb/s, which smeared the text before encode-media ever saw it.
-// The screencast is capped at the viewport's CSS size (deviceScaleFactor 2 does not make
-// 2x frames, and a 2560 px viewport with CSS zoom changes the page's breakpoints), so loops
-// are captured at 1280x800 and the encoder upscales them to 1920x1200.
-import { spawn, execSync, execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { spawn, execSync } from 'node:child_process';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import { ffmpeg } from './ffmpeg-bin.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const srcDir = fileURLToPath(new URL('../media-src/', import.meta.url));
@@ -19,26 +11,42 @@ const port = process.env.CAPTURE_PORT || '4995';
 const origin = `http://localhost:${port}`;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-const FPS = 30;
-const laptop = { viewport: { width: 1280, height: 800 } };
+const laptop = { viewport: { width: 1280, height: 800 }, size: { width: 1280, height: 800 } };
 
 // Each script runs ~12 s after the page settles; the encoder keeps 10 s of it.
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
 const scripts = {
+  // The real Chronolex site, not a demo page: scroll to its demo, type the sample, predict.
+  // Recorded at 1920 x 1200 (the home loop's size), the page zoomed 1.5x so it lays out
+  // as at 1280 px. A 1.5 deviceScaleFactor does not work: the recorder drew the 1280 x 800
+  // page into the top-left corner of the frame and filled the rest with grey.
   mais: [
-    laptop,
-    async page => {
-      await page.route('**/maisproject.onrender.com/predict', route =>
-        setTimeout(() => route.fulfill({ status: 503, body: '{}' }), 1500)
-      );
-      await pause(2000);
-      await page.getByRole('button', { name: 'Guess the year' }).click();
-      await pause(10500);
+    {
+      viewport: { width: 1920, height: 1200 },
+      size: { width: 1920, height: 1200 },
+      zoom: 1.5,
+      url: 'https://mais-frontend-psi.vercel.app/',
+      colorScheme: 'light',
     },
-    // The demo opens on the embedded live site; the loop shows the in-page Quick try form
     async page => {
-      await page.getByRole('button', { name: 'Quick try' }).click();
-      await pause(500);
+      await pause(1200);
+      await page.evaluate(() =>
+        document.getElementById('demo')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      );
+      await pause(1600);
+      const box = page.getByPlaceholder('Type a comment, or pick an example below');
+      await box.click();
+      await box.pressSequentially('Anyone else stuck at home in quarantine? Zoom calls all day', { delay: 35 });
+      await pause(400);
+      const answer = page.waitForResponse(
+        r => /predict/.test(r.url()) && r.request().method() === 'POST',
+        { timeout: 90000 }
+      );
+      await page.getByRole('button', { name: 'Predict Year' }).click();
+      await answer;
+      await pause(2500);
+      // The clip ends here: 2.5 s of the result on screen
+      return Date.now();
     },
   ],
   iris: [
@@ -92,57 +100,31 @@ try {
   await waitForServer();
   const browser = await chromium.launch();
   const offsets = (() => { try { return JSON.parse(readFileSync(`${srcDir}loop-offsets.json`, 'utf8')); } catch { return {}; } })();
-  for (const [id, [cfg, run, prepare]] of Object.entries(scripts)) {
+  for (const [id, [cfg, run]] of Object.entries(scripts)) {
     if (only && !only.includes(id)) continue;
-    const context = await browser.newContext({ ...cfg, colorScheme: 'dark' });
+    const { size, url, zoom, ...rest } = cfg;
+    const context = await browser.newContext({
+      colorScheme: 'dark',
+      ...rest,
+      recordVideo: { dir: srcDir, size },
+    });
+    // Wake a sleeping model first, so the recording does not sit on a spinner. Before
+    // newPage: the video starts with the page, and t0 must match its first frame.
+    if (url) await context.request.post('https://maisproject.onrender.com/predict', { data: { text: 'warm up' }, timeout: 90000 }).catch(() => {});
     const page = await context.newPage();
-    const cdp = await context.newCDPSession(page);
-    const frames = [];
-    cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
-      frames.push({ data, t: metadata.timestamp });
-      cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
-    });
-    const { width, height } = cfg.viewport;
-    await cdp.send('Page.startScreencast', {
-      format: 'png',
-      maxWidth: width,
-      maxHeight: height,
-      everyNthFrame: 1,
-    });
-    // The embedded live MAIS site is not part of the loop (Quick try replaces it)
-    await page.route('**/mais-frontend-psi.vercel.app/**', route => route.abort());
-    await page.goto(`${origin}/demo/${id}`, { waitUntil: 'networkidle' });
+    const t0 = Date.now();
+    await page.goto(url ?? `${origin}/demo/${id}`, { waitUntil: 'networkidle' });
     // The standalone page's home link is not part of the demo
     await page.addStyleTag({ content: '[data-demo-home] { display: none !important; }' });
-    if (prepare) await prepare(page);
-    const settled = Date.now();
-    await run(page);
-    const stopped = Date.now();
-    await cdp.send('Page.stopScreencast');
+    if (zoom) await page.addStyleTag({ content: `html { zoom: ${zoom}; }` });
+    offsets[id] = Number(((Date.now() - t0) / 1000).toFixed(2));
+    // A script may return when its clip should end; the encoder keeps the 10 s before it
+    const end = await run(page);
+    if (end) offsets[id] = Math.max(offsets[id], Number(((end - t0) / 1000 - 10).toFixed(2)));
+    const video = page.video();
     await context.close();
-    if (!frames.length) throw new Error(`no screencast frames for ${id}`);
-    // Frames arrive only when the page changes: hold each until the next one, then resample
-    // to a constant FPS, lossless, so the encoder starts from sharp 2x frames.
-    const dir = mkdtempSync(join(tmpdir(), `capture-${id}-`));
-    // Screencast timestamps are wall-clock seconds, like Date.now() / 1000
-    const start = frames[0].t;
-    const end = stopped / 1000;
-    let list = '';
-    frames.forEach((frame, i) => {
-      const file = join(dir, `${String(i).padStart(5, '0')}.png`);
-      writeFileSync(file, Buffer.from(frame.data, 'base64'));
-      const next = frames[i + 1]?.t ?? end;
-      list += `file '${file}'\nduration ${Math.max(next - frame.t, 0.001).toFixed(4)}\n`;
-    });
-    list += `file '${join(dir, `${String(frames.length - 1).padStart(5, '0')}.png`)}'\n`;
-    writeFileSync(join(dir, 'list.txt'), list);
-    execFileSync(ffmpeg, ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', join(dir, 'list.txt'),
-      '-vf', `fps=${FPS},format=yuv444p`, '-c:v', 'libx264', '-qp', '0', '-preset', 'veryfast',
-      `${srcDir}${id}.mkv`]);
-    rmSync(dir, { recursive: true, force: true });
-    // Seconds from the first frame to the settled page: where the encoder starts the loop
-    offsets[id] = Number(Math.max(0, settled / 1000 - start).toFixed(2));
-    console.log(`recorded ${id}: ${frames.length} frames, ${(end - start).toFixed(1)} s, loop from ${offsets[id]} s`);
+    renameSync(await video.path(), `${srcDir}${id}.webm`);
+    console.log(`recorded ${id}`);
   }
   writeFileSync(`${srcDir}loop-offsets.json`, JSON.stringify(offsets, null, 2) + '\n');
   await browser.close();
