@@ -71,3 +71,26 @@ test('roy-flow space on another button is not hijacked', async ({ page }) => {
   await page.keyboard.up('Space');
   expect((await page.getByTestId('compose-body').innerText()).trim()).toBe('');
 });
+
+test('sweep scans, cleans only picked items, and undoes', async ({ page }) => {
+  await page.goto('/demo/sweep');
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('of junk found', { timeout: 6000 });
+  await page.getByRole('button', { name: 'Review in Cleanup' }).click();
+  await page.getByRole('button', { name: 'Review System Junk' }).click();
+  const clean = page.getByRole('button', { name: 'Clean', exact: true });
+  await expect(clean).toBeDisabled();
+  await page.getByRole('checkbox', { name: /App caches/ }).check();
+  await clean.click();
+  await expect(page.getByRole('status')).toContainText('moved to the Trash');
+  await expect(page.getByRole('checkbox')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('checkbox')).toHaveCount(3);
+});
+
+test('sweep disk map walks into a folder', async ({ page }) => {
+  await page.goto('/demo/sweep');
+  await page.getByRole('button', { name: 'Disk Map' }).click();
+  await page.getByRole('button', { name: /Library/ }).click();
+  await expect(page.getByText('home / Library')).toBeVisible();
+});

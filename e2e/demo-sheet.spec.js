@@ -7,12 +7,13 @@ const titles = [
   'When was this written?',
   'Dictate',
   'Clipper',
+  'Sweep',
 ];
 
-test('six projects in order', async ({ page }) => {
+test('seven projects in order', async ({ page }) => {
   await page.goto('/');
   const sections = page.locator('section[id^="project-"]');
-  await expect(sections).toHaveCount(6);
+  await expect(sections).toHaveCount(7);
   for (let i = 0; i < titles.length; i++) {
     await expect(sections.nth(i).getByRole('heading', { level: 2 })).toHaveText(
       titles[i]

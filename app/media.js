@@ -18,6 +18,7 @@ export const loops = {
   iris: clip('iris'),
   'roy-flow': clip('roy-flow'),
   clipper: clip('clipper'),
+  sweep: clip('sweep'),
 };
 
 // Roy's own Mac recordings. An entry exists only once its clip is encoded.

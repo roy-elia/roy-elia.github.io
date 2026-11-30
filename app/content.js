@@ -32,9 +32,8 @@ export const projects = [
       'A 5-agent LangGraph pipeline that makes tennis Shorts, with SHA-256-bound human approval in Telegram and fail-closed publishing.',
     device: 'phone',
     stack: ['Python', 'LangGraph', 'Qwen2.5-VL', 'Telegram'],
-    links: [],
+    links: [{ label: 'Code', href: 'https://github.com/roy-elia/AlcarazAttackPipeline' }],
     simulated: true,
-    note: 'The repository is private.',
   },
   {
     id: 'iris',
@@ -88,6 +87,17 @@ export const projects = [
     device: 'laptop',
     stack: ['Swift', 'macOS', 'MCP'],
     links: [{ label: 'Code', href: 'https://github.com/roy-elia/clipper' }],
+    simulated: true,
+  },
+  {
+    id: 'sweep',
+    category: 'CLEANUP',
+    title: 'Sweep',
+    description:
+      'A native SwiftUI Mac cleaner with storage cleanup, malware scans and a disk map, which shows you every item before it changes anything.',
+    device: 'laptop',
+    stack: ['Swift', 'SwiftUI', 'macOS', 'YARA'],
+    links: [{ label: 'Code', href: 'https://github.com/roy-elia/sweep' }],
     simulated: true,
   },
 ];
