@@ -6,16 +6,20 @@ import { tokens } from '~/components/theme-provider/theme';
 import { Transition } from '~/components/transition';
 import { VisuallyHidden } from '~/components/visually-hidden';
 import { Link as RouterLink } from '@remix-run/react';
-import { useScrollToHash } from '~/hooks';
+import { useInterval, useScrollToHash } from '~/hooks';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { cssProps } from '~/utils/style';
 import config from '~/config.json';
 import { useHydrated } from '~/hooks/useHydrated';
 import styles from './intro.module.css';
 
+const loadSphere = () => import('./displacement-sphere');
 const DisplacementSphere = lazy(() =>
-  import('./displacement-sphere').then(module => ({ default: module.DisplacementSphere }))
+  loadSphere().then(module => ({ default: module.DisplacementSphere }))
 );
+
+// The heading finishes decoding at about 1.8s; the sphere fades in alongside it
+const SPHERE_DELAY = 1600;
 
 export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
   const { theme } = useTheme();
@@ -23,22 +27,36 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
   const introLabel = [disciplines.slice(0, -1).join(', '), disciplines.slice(-1)[0]].join(
     ', and '
   );
-  // Lines are staggered: each starts once the line above is halfway typed
-  const lines = [config.name, config.role, ...disciplines];
+  // Lines are staggered (each starts once the line above is halfway decoded) so
+  // the heading finishes as the accent line draws in, at about 1.8s
+  const lines = [config.name, config.role, disciplines[0]];
   const lineDelays = lines.reduce((delays, line, index) => {
     if (index === 0) return [300];
     const previous = delays[index - 1] + decodeDuration(lines[index - 1]) * 500;
     return [...delays, previous];
   }, []);
-  const [nameDelay, roleDelay, ...disciplineDelays] = lineDelays;
+  const [nameDelay, roleDelay, disciplineDelay] = lineDelays;
+  // The last line cycles through the disciplines once the heading has typed in
+  const [disciplineIndex, setDisciplineIndex] = useState(0);
+  const currentDiscipline = disciplines[disciplineIndex];
+
+  const [hasCycled, setHasCycled] = useState(false);
+
+  useInterval(() => {
+    setHasCycled(true);
+    setDisciplineIndex(index => (index + 1) % disciplines.length);
+  }, 4500);
+
   const titleId = `${id}-title`;
   const scrollToHash = useScrollToHash();
   const isHydrated = useHydrated();
-  // The sphere is decoration: bring it in after the headline has painted
+  // The sphere is decoration: start downloading it right away, but mount it only
+  // as the heading settles, so the text gets the main thread first
   const [sphereReady, setSphereReady] = useState(false);
 
   useEffect(() => {
-    const timer = setTimeout(() => setSphereReady(true), 2500);
+    loadSphere();
+    const timer = setTimeout(() => setSphereReady(true), SPHERE_DELAY);
     return () => clearTimeout(timer);
   }, []);
 
@@ -83,18 +101,23 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
                   </span>
                   <span className={styles.line} data-status={status} />
                 </span>
-                {disciplines.map((item, index) => (
-                  <span aria-hidden className={styles.row} key={item}>
-                    <span
-                      className={styles.word}
-                      data-plus={true}
-                      data-status={status}
-                      style={cssProps({ delay: tokens.base.durationL })}
-                    >
-                      <DecoderText text={item} delay={disciplineDelays[index]} slow />
-                    </span>
+                <span aria-hidden className={styles.row}>
+                  <span
+                    className={styles.word}
+                    data-plus={true}
+                    data-status={status}
+                    style={cssProps({ delay: tokens.base.durationL })}
+                  >
+                    {/* A new key remounts the decoder, so each swap clears the old
+                        title and types the next one in its place */}
+                    <DecoderText
+                      key={currentDiscipline}
+                      text={currentDiscipline}
+                      delay={disciplineIndex === 0 && !hasCycled ? disciplineDelay : 0}
+                      slow
+                    />
                   </span>
-                ))}
+                </span>
               </Heading>
             </header>
             <RouterLink

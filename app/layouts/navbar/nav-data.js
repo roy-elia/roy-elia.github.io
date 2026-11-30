@@ -1,4 +1,5 @@
 import config from '~/config.json';
+import { resumeUrl } from '~/content';
 
 export const navLinks = [
   {
@@ -16,6 +17,10 @@ export const navLinks = [
   {
     label: 'Contact',
     pathname: '/#contact',
+  },
+  {
+    label: 'Résumé',
+    href: resumeUrl,
   },
 ];
 

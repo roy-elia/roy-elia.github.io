@@ -5,8 +5,8 @@ export const resumeUrl = '/roy-elia-resume.pdf';
 
 export const about = {
   paragraphs: [
-    "I'm Roy, a computer science student at McGill in Montréal, specializing in artificial intelligence. I co-founded Casa Di Lumo, a Shopify store.",
-    'I build tools for myself, mostly Mac apps, and I built an AI pipeline that makes tennis Shorts. I am a constant learner.',
+    "I'm Roy, a computer science student at McGill in Montréal, specializing in artificial intelligence with a minor in entrepreneurship. I co-founded Casa Di Lumo, a home lighting and décor brand, rebuilt its Shopify store end to end as a custom Liquid theme, and built the Claude support agent that now handles 80% of the replies we used to write by hand.",
+    "Right now I'm an AI Product Manager intern at Intact, building AI agent skills that take a feature from idea to launch and teaching the team to work with them. Outside of work I build agent pipelines, like the one behind my tennis Shorts channel, and Mac apps for myself. I'm a constant learner and follow AI research and new model releases closely.",
   ],
 };
 
@@ -70,12 +70,12 @@ export const projects = [
   {
     id: 'roy-flow',
     category: 'VOICE',
-    title: 'Roy Flow',
+    title: 'Dictate',
     description:
       'On-device dictation for the Mac: speech-to-text runs on the Neural Engine and your audio never leaves the device.',
     device: 'laptop',
     stack: ['React 19', 'Electron', 'Swift', 'Parakeet'],
-    links: [{ label: 'Code', href: 'https://github.com/roy-elia/roy-flow' }],
+    links: [{ label: 'Code', href: 'https://github.com/roy-elia/dictate' }],
     simulated: true,
     note: 'Inspired by Wispr Flow',
   },
@@ -98,11 +98,9 @@ export const experience = [
     title: 'AI Product Manager Intern',
     dates: 'Sep 2026 – Present',
     bullets: [
-      'Built 7 AI agent skills.',
-      'Cut PRD writing from 4 hours to 10 minutes (96%).',
-      'Wrote an eval harness with 17 prompts per skill.',
-      'Ran 5 workshops of about 30 people each.',
-      'Placed 2nd of 70 teams at the hackathon.',
+      'Built 7 AI agent skills that take a product feature from idea to launch, cutting a week of PM work to 1–2 days.',
+      "Cut PRD writing from 4 hours to 10 minutes (96% faster) with a skill that drafts from the team's strategy docs and flags gaps instead of inventing content.",
+      "Placed 2nd of 70 teams at Intact's 3-day Tech hackathon, pair-programming the Java backend of a robot insurance prototype.",
     ],
   },
   {
@@ -110,9 +108,8 @@ export const experience = [
     title: 'Co-Founder & Technical Lead',
     dates: 'Aug 2022 – Present',
     bullets: [
-      'Built a custom Liquid theme with 131 product pages and a sticky cart, for a store with 74% mobile traffic.',
-      'Built a Claude support agent on an 8-tool Python MCP server.',
-      'Cut manual replies by 80% and first response time by about 75%.',
+      'Rebuilt casadilumo.com end to end as a custom Shopify Liquid theme: 131 product pages, every landing page and a sticky cart for 74% mobile traffic.',
+      'Cut manual support replies by 80% and first response time by about 75% with a Claude agent on a custom 8-tool Python MCP server.',
     ],
   },
   {
@@ -120,8 +117,8 @@ export const experience = [
     title: 'Vice-President External',
     dates: 'May 2026 – Present',
     bullets: [
-      'Reached out to 107 alumni and got about a 37% reply rate.',
-      'Built partnerships with National Bank, Intact and Amazon.',
+      'Built an automated alumni outreach database that emailed 107 alumni; about 37% replied, leading to partnerships with National Bank, Intact and Amazon.',
+      'Bring internships to about 2,000 CS students through events and partnerships, and help manage a $40K budget.',
     ],
   },
 ];

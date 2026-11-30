@@ -16,6 +16,12 @@
     transform: translateY(var(--drop, 0));
   }
 
+  /* Slow mode: same font as the text, so the line keeps its width while it resolves */
+  .soft {
+    color: var(--accent);
+    opacity: 0.6;
+  }
+
   .value {
     opacity: 1;
   }
