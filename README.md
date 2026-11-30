@@ -1,12 +1,16 @@
 # Roy Elia — portfolio
 
+![Screenshot of the portfolio home page](public/site-preview.png)
+
 Source for [roy-elia.github.io](https://roy-elia.github.io): a portfolio where every project can be tried live, from a Shopify store and an AI agent pipeline to Mac apps and a deployed ML model. Each project opens a working (or clearly labelled simulated) demo in the browser.
 
 Built with [Remix](https://remix.run/) in SPA mode, [Three.js](https://threejs.org/) and [Framer Motion](https://www.framer.com/motion/), and deployed as a static site on GitHub Pages.
 
-## Credit
+## Credits
 
-Based on [Hamish Williams' open-source portfolio](https://github.com/HamishMW/portfolio), used under the MIT licence (see `LICENSE`). The theme and components come from his work; the content, demos and green accent are mine.
+- **Template:** based on [Hamish Williams' open-source portfolio](https://github.com/HamishMW/portfolio), used under the MIT licence (see `LICENSE`). The theme and components come from his work; the content, demos and green accent are mine.
+- **Font:** [Montserrat](https://github.com/JulietaUla/Montserrat) by The Montserrat Project Authors, under the SIL Open Font License 1.1, installed from the [`@fontsource/montserrat`](https://www.npmjs.com/package/@fontsource/montserrat) npm package.
+- **3D models:** the iPhone 11 and MacBook Pro device models (`app/assets/iphone-11.glb`, `app/assets/macbook-pro.glb`) come from the upstream HamishMW/portfolio project, which does not credit an original author.
 
 ## Develop
 

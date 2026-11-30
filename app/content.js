@@ -70,12 +70,12 @@ export const projects = [
   {
     id: 'roy-flow',
     category: 'VOICE',
-    title: 'Roy Flow',
+    title: 'Dictate',
     description:
       'On-device dictation for the Mac: speech-to-text runs on the Neural Engine and your audio never leaves the device.',
     device: 'laptop',
     stack: ['React 19', 'Electron', 'Swift', 'Parakeet'],
-    links: [{ label: 'Code', href: 'https://github.com/roy-elia/roy-flow' }],
+    links: [{ label: 'Code', href: 'https://github.com/roy-elia/dictate' }],
     simulated: true,
     note: 'Inspired by Wispr Flow',
   },

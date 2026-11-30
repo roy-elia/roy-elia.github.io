@@ -36,7 +36,7 @@ describe('content', () => {
     expect(casa.links.some(l => l.href.includes('github.com'))).toBe(false);
   });
 
-  it('credits Roy Flow as inspired by Wispr Flow', () => {
+  it('credits Dictate as inspired by Wispr Flow', () => {
     expect(projects.find(p => p.id === 'roy-flow').note).toBe('Inspired by Wispr Flow');
   });
 

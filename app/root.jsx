@@ -9,8 +9,8 @@ import {
   useRouteError,
 } from '@remix-run/react';
 import { ThemeProvider, themeStyles } from '~/components/theme-provider';
-import GothamBook from '~/assets/fonts/gotham-book.woff2';
-import GothamMedium from '~/assets/fonts/gotham-medium.woff2';
+import MontserratBook from '@fontsource/montserrat/files/montserrat-latin-400-normal.woff2';
+import MontserratMedium from '@fontsource/montserrat/files/montserrat-latin-500-normal.woff2';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { Error } from '~/layouts/error';
 import { VisuallyHidden } from '~/components/visually-hidden';
@@ -24,14 +24,14 @@ import './global.module.css';
 export const links = () => [
   {
     rel: 'preload',
-    href: GothamMedium,
+    href: MontserratMedium,
     as: 'font',
     type: 'font/woff2',
     crossOrigin: '',
   },
   {
     rel: 'preload',
-    href: GothamBook,
+    href: MontserratBook,
     as: 'font',
     type: 'font/woff2',
     crossOrigin: '',

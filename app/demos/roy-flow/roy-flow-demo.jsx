@@ -13,7 +13,7 @@ const BARS = Array.from({ length: 20 }, (_, i) => i);
 const isFlowTarget = el =>
   !el || el === document.body || el === document.documentElement || !!el.closest?.('[data-flow-bar]');
 
-export default function RoyFlowDemo() {
+export default function DictateDemo() {
   const [text, setText] = useState('');
   const [active, setActive] = useState(false);
   const timer = useRef(null);
