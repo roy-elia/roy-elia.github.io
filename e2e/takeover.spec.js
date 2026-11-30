@@ -259,15 +259,29 @@ test('double click reverses cleanly', async ({ page }) => {
 });
 
 test('a second click on the device mid-dive closes it', async ({ page }) => {
+  // Keep the dive even on a loaded machine (its slow-device fade covers the window with the
+  // demo, where a click rightly does not close it), and slow it so the click lands mid-move
+  await page.addInitScript(() => {
+    window.__takeoverProbe = { noDrop: true, timeScale: 8 };
+  });
   await watchPage(page);
   await page.goto('/');
   const button = await settle(page, 'iris');
   const box = await button.boundingBox();
   await button.click();
-  await page.waitForTimeout(300);
+  const dialog = page.getByRole('dialog');
+  // Mid-dive: the camera has started moving and the demo is not open yet
+  await expect(dialog).toHaveAttribute('data-path', 'dive');
+  await expect(dialog).toHaveAttribute('data-phase', 'opening');
+  // The dive has begun once the device's canvas fills the window
+  await expect
+    .poll(() => button.evaluate(node => node.querySelector('canvas')?.clientWidth >= innerWidth))
+    .toBe(true);
+  await expect(dialog).toHaveAttribute('data-phase', 'opening');
+  expect(await page.evaluate(() => document.documentElement.dataset.diveFallback)).toBeUndefined();
   // Mid-dive the canvas fills the window inside the same button
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 1500 });
+  await expect(dialog).toHaveCount(0, { timeout: 10000 });
   await expect(page).toHaveURL('/');
   expect(await page.evaluate(() => window.__dialogsMounted)).toBe(1);
   // History has no stray entry: Back leaves the site's first page untouched
@@ -309,7 +323,7 @@ test('a close that starts as the opening ends still closes', async ({ page }) =>
 test('resize while open', async ({ page }) => {
   // Hold the close once it has measured, so the test can check where it lands
   await page.addInitScript(() => {
-    window.__takeoverProbe = { holdClose: true };
+    window.__takeoverProbe = { holdClose: true, noDrop: true };
     window.__diveProbe = true;
   });
   await page.goto('/');

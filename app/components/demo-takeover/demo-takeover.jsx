@@ -454,7 +454,10 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       state.anim?.stop();
       clearTimeout(state.guard);
       const from = progress.get();
-      const ms = duration ?? durations[state.path] * Math.abs(target - from);
+      // Test probe only: timeScale slows every move, so a test can act mid-move on a busy machine
+      const ms =
+        (duration ?? durations[state.path] * Math.abs(target - from)) *
+        (window.__takeoverProbe?.timeScale ?? 1);
       if (ms <= 0) {
         state.anim = null;
         progress.set(target);
@@ -645,8 +648,12 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
             live.diving = true;
             // The monitor's clock starts at this frame, before beginDive: its resize to
             // the window and first full-window draw make the dive's costliest frame
-            live.monitor = createFrameMonitor();
-            tickMonitor(live.monitor, frameStart);
+            // Test probe only: noDrop keeps the dive on a loaded test machine, for tests
+            // about the dive itself rather than the slow-device fade
+            if (!window.__takeoverProbe?.noDrop) {
+              live.monitor = createFrameMonitor();
+              tickMonitor(live.monitor, frameStart);
+            }
           }
           // Test probe only: hold at the start so a test can step through the move
           if (window.__takeoverProbe?.hold) {
