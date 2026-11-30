@@ -50,7 +50,7 @@ export const projects = [
         href: 'https://github.com/roy-elia/iris/releases/latest',
       },
     ],
-    simulated: true,
+    simulated: false,
   },
   {
     id: 'mais',
@@ -87,7 +87,7 @@ export const projects = [
     device: 'laptop',
     stack: ['Swift', 'macOS', 'MCP'],
     links: [{ label: 'Code', href: 'https://github.com/roy-elia/clipper' }],
-    simulated: true,
+    simulated: false,
   },
   {
     id: 'sweep',
