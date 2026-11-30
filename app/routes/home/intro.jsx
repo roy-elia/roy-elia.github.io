@@ -6,7 +6,7 @@ import { tokens } from '~/components/theme-provider/theme';
 import { Transition } from '~/components/transition';
 import { VisuallyHidden } from '~/components/visually-hidden';
 import { Link as RouterLink } from '@remix-run/react';
-import { useInterval, useScrollToHash } from '~/hooks';
+import { useInViewport, useInterval, useScrollToHash } from '~/hooks';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { cssProps } from '~/utils/style';
 import config from '~/config.json';
@@ -41,11 +41,17 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
   const currentDiscipline = disciplines[disciplineIndex];
 
   const [hasCycled, setHasCycled] = useState(false);
+  // Each swap remounts the decoder, which repaints every frame: rotate only while
+  // the intro is on screen
+  const introInView = useInViewport(sectionRef);
 
-  useInterval(() => {
-    setHasCycled(true);
-    setDisciplineIndex(index => (index + 1) % disciplines.length);
-  }, 4500);
+  useInterval(
+    () => {
+      setHasCycled(true);
+      setDisciplineIndex(index => (index + 1) % disciplines.length);
+    },
+    introInView ? 4500 : null
+  );
 
   const titleId = `${id}-title`;
   const scrollToHash = useScrollToHash();

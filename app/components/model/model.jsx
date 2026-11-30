@@ -68,11 +68,21 @@ const MeshType = {
 
 // Start fetching screen recordings half a viewport before the model scrolls in
 const nearViewportOptions = { rootMargin: '50%' };
+// Module constant: inline options would recreate the observer on every render
+const inViewportOptions = { threshold: 0.2 };
 
 // Above the navbar (--zIndex4): the dive owns the whole window. The demo that takes
 // over at the end of a dive must stack above this.
 const diveZIndex = 'var(--zIndex5, 64)';
-const restPixelRatio = 2;
+// Device pixels, capped at 2 at rest and 1.5 for the full-window dive
+const maxRestPixelRatio = 2;
+const maxDivePixelRatio = 1.5;
+const getPixelRatio = max =>
+  Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, max);
+// The contact shadow is re-baked this long after the tilt stops moving
+const shadowSettleDelay = 150;
+// A screen texture sampled without mipmaps gains little past this
+const maxScreenAnisotropy = 4;
 // Inline styles a dive sets on the container, restored as they were by endDive
 const divedStyleKeys = ['position', 'inset', 'left', 'top', 'width', 'height', 'zIndex'];
 
@@ -124,12 +134,14 @@ export const Model = forwardRef(function Model(
   const dive = useRef(null);
   // Per device: its reveal animation (spring up, lid open) has finished
   const introDone = useRef([]);
-  const isInViewport = useInViewport(container, false, { threshold: 0.2 });
+  const isInViewport = useInViewport(container, false, inViewportOptions);
   const isNearViewport = useInViewport(container, true, nearViewportOptions);
   const sceneId = useId();
   const reduceMotion = useReducedMotion();
   const rotationX = useSpring(0, rotationSpringConfig);
   const rotationY = useSpring(0, rotationSpringConfig);
+  // Pending re-bake of the contact shadow once the tilt settles
+  const shadowSettle = useRef();
 
   useEffect(() => {
     const { clientWidth, clientHeight } = container.current;
@@ -142,7 +154,7 @@ export const Model = forwardRef(function Model(
       failIfMajorPerformanceCaveat: true,
     });
 
-    renderer.current.setPixelRatio(restPixelRatio);
+    renderer.current.setPixelRatio(getPixelRatio(maxRestPixelRatio));
     renderer.current.setSize(clientWidth, clientHeight);
     renderer.current.outputColorSpace = SRGBColorSpace;
 
@@ -250,9 +262,16 @@ export const Model = forwardRef(function Model(
     verticalBlurMaterial.current = new ShaderMaterial(VerticalBlurShader);
     verticalBlurMaterial.current.depthTest = false;
 
-    // Mid-dive the dive owns the rotation; the springs sit at 0 until it ends
+    // Mid-dive the dive owns the rotation; the springs sit at 0 until it ends.
+    // A tilt frame reuses the baked contact shadow (it lies flat under the
+    // devices), and the shadow is re-baked once the tilt has settled.
     const onRotationChange = () => {
-      if (!dive.current) renderFrame();
+      if (dive.current) return;
+      renderFrame({ shadow: false });
+      clearTimeout(shadowSettle.current);
+      shadowSettle.current = setTimeout(() => {
+        if (!dive.current) renderFrame();
+      }, shadowSettleDelay);
     };
     const unsubscribeX = rotationX.on('change', onRotationChange);
     const unsubscribeY = rotationY.on('change', onRotationChange);
@@ -271,6 +290,7 @@ export const Model = forwardRef(function Model(
       unsubscribeX();
       unsubscribeY();
       unsubscribeGate();
+      clearTimeout(shadowSettle.current);
       if (dive.current) setActiveScene(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -308,14 +328,23 @@ export const Model = forwardRef(function Model(
     modelGroup.current.rotation.y = y;
   }, [rotationX, rotationY]);
 
-  // Handle render passes for a single frame
-  const renderFrame = useCallback(() => {
+  // Handle render passes for a single frame. shadow: false reuses the last
+  // baked contact shadow (tilt and screen-only changes leave it as it is).
+  const renderFrame = useCallback(({ shadow = true } = {}) => {
     // Another scene is diving: this one stays still
     if (!canRender(sceneId)) return;
     const blurAmount = 5;
 
     // This full pass also draws the newest video frames
     screenFrame.current?.cancel();
+
+    if (!shadow) {
+      applyRotation();
+      renderer.current.setRenderTarget(null);
+      renderer.current.render(scene.current, camera.current);
+      countRender(sceneId);
+      return;
+    }
 
     // Remove the background
     const initialBackground = scene.current.background;
@@ -521,7 +550,7 @@ export const Model = forwardRef(function Model(
     state.viewport = viewport;
     if (resized) state.poses.clear();
 
-    renderer.current.setPixelRatio(Math.min(window.devicePixelRatio || 1, restPixelRatio));
+    renderer.current.setPixelRatio(getPixelRatio(maxDivePixelRatio));
     renderer.current.setSize(viewport.width, viewport.height);
   }, []);
 
@@ -609,7 +638,7 @@ export const Model = forwardRef(function Model(
     cam.up.copy(state.rest.up);
 
     const { clientWidth, clientHeight } = element;
-    renderer.current.setPixelRatio(restPixelRatio);
+    renderer.current.setPixelRatio(getPixelRatio(maxRestPixelRatio));
     renderer.current.setSize(clientWidth, clientHeight);
     cam.aspect = clientWidth / clientHeight;
     cam.updateProjectionMatrix();
@@ -664,6 +693,8 @@ export const Model = forwardRef(function Model(
 
       const { clientWidth, clientHeight } = container.current;
 
+      // A window moved to another display changes the device pixel ratio
+      renderer.current.setPixelRatio(getPixelRatio(maxRestPixelRatio));
       renderer.current.setSize(clientWidth, clientHeight);
       camera.current.aspect = clientWidth / clientHeight;
       camera.current.updateProjectionMatrix();
@@ -754,7 +785,8 @@ const Device = ({
     animate(1, 0, {
       onUpdate: value => {
         placeholderScreen.current.material.opacity = value;
-        renderFrame();
+        // Only the screen changes: the shadow stays as baked
+        renderFrame({ shadow: false });
       },
     });
   };
@@ -763,7 +795,10 @@ const Device = ({
     const applyScreenTexture = async (texture, node) => {
       texture.colorSpace = SRGBColorSpace;
       texture.flipY = false;
-      texture.anisotropy = renderer.current.capabilities.getMaxAnisotropy();
+      texture.anisotropy = Math.min(
+        maxScreenAnisotropy,
+        renderer.current.capabilities.getMaxAnisotropy()
+      );
       texture.generateMipmaps = false;
 
       // Decode the texture to prevent jank on first render

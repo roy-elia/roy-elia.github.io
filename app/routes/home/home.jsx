@@ -134,6 +134,7 @@ export const Home = () => {
     }
   }
 
+  // Built once: every section is unobserved after its first sighting
   useEffect(() => {
     const sections = [intro, ...projectRefs, experience, about, contact];
 
@@ -143,8 +144,9 @@ export const Home = () => {
           if (entry.isIntersecting) {
             const section = entry.target;
             observer.unobserve(section);
-            if (visibleSections.includes(section)) return;
-            setVisibleSections(prevSections => [...prevSections, section]);
+            setVisibleSections(prevSections =>
+              prevSections.includes(section) ? prevSections : [...prevSections, section]
+            );
           }
         });
       },
@@ -168,7 +170,7 @@ export const Home = () => {
       sectionObserver.disconnect();
       indicatorObserver.disconnect();
     };
-  }, [visibleSections, projectRefs]);
+  }, [projectRefs]);
 
   return (
     <div className={styles.home}>

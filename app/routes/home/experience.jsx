@@ -1,3 +1,4 @@
+import { cssProps } from '~/utils/style';
 import { Button } from '~/components/button';
 import { DecoderText } from '~/components/decoder-text';
 import { Divider } from '~/components/divider';
@@ -42,8 +43,13 @@ export const Experience = ({ id, visible, sectionRef }) => {
               <DecoderText text="Where I've worked" start={visible} delay={500} />
             </Heading>
             <ul className={styles.list}>
-              {experience.map(job => (
-                <li className={styles.row} data-visible={visible} key={job.org}>
+              {experience.map((job, index) => (
+                <li
+                  className={styles.row}
+                  data-visible={visible}
+                  key={job.org}
+                  style={cssProps({ delay: 400 + index * 120 })}
+                >
                   <div className={styles.meta}>
                     <Heading level={4} as="h4" className={styles.org}>
                       {job.org}

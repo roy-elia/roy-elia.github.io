@@ -55,19 +55,21 @@ export const Navbar = () => {
       }
     };
 
-    const handleInversion = () => {
+    // Section bounds only change on layout (resize, load, content growing), so
+    // measure them then, never inside the scroll handler
+    const measureInverse = () => {
       const invertedElements = document.querySelectorAll(
         `[data-theme='${inverseTheme}'][data-invert]`
       );
-
-      if (!invertedElements) return;
 
       inverseMeasurements = Array.from(invertedElements).map(item => ({
         element: item,
         top: item.offsetTop,
         bottom: item.offsetTop + item.offsetHeight,
       }));
+    };
 
+    const handleInversion = () => {
       const { scrollY } = window;
 
       resetNavTheme();
@@ -90,6 +92,23 @@ export const Navbar = () => {
       }
     };
 
+    // One update per frame however many scroll events arrive
+    let frame;
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        handleInversion();
+      });
+    };
+
+    const remeasure = () => {
+      measureInverse();
+      handleInversion();
+    };
+
+    let resizeObserver;
+
     // Currently only the light theme has dark full-width elements
     if (theme === 'light') {
       navItemMeasurements = Array.from(navItems).map(item => {
@@ -102,12 +121,21 @@ export const Navbar = () => {
         };
       });
 
-      document.addEventListener('scroll', handleInversion);
-      handleInversion();
+      document.addEventListener('scroll', onScroll, { passive: true });
+      window.addEventListener('load', remeasure);
+      // Page height changes as images and lazy sections load: remeasure then
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(remeasure);
+        resizeObserver.observe(document.body);
+      }
+      remeasure();
     }
 
     return () => {
-      document.removeEventListener('scroll', handleInversion);
+      document.removeEventListener('scroll', onScroll);
+      window.removeEventListener('load', remeasure);
+      resizeObserver?.disconnect();
+      cancelAnimationFrame(frame);
       resetNavTheme();
     };
   }, [theme, windowSize, location.key]);

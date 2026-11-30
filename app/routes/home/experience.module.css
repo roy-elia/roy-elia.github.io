@@ -62,9 +62,15 @@
 .title {
   margin-bottom: var(--space2XL);
   opacity: 0;
-  transition: opacity var(--durationXL) ease var(--durationM);
+  transition: opacity var(--durationXL) var(--bezierFastoutSlowin) var(--durationM);
+
+  @media (--mediaUseMotion) {
+    transform: translate3d(0, var(--spaceL), 0);
+    transition-property: transform, opacity;
+  }
 
   &[data-visible='true'] {
+    transform: none;
     opacity: 1;
   }
 }
@@ -84,9 +90,16 @@
   border-top: 1px solid currentColor;
   border-top-color: color-mix(in oklch, var(--textLight) 30%, transparent);
   opacity: 0;
-  transition: opacity var(--durationXL) ease var(--durationL);
+  /* Rows rise in one after another, on the same curve as the project sections */
+  transition: opacity var(--durationXL) var(--bezierFastoutSlowin) var(--delay, var(--durationL));
+
+  @media (--mediaUseMotion) {
+    transform: translate3d(0, var(--spaceM), 0);
+    transition-property: transform, opacity;
+  }
 
   &[data-visible='true'] {
+    transform: none;
     opacity: 1;
   }
 
@@ -121,7 +134,7 @@
 .resume {
   margin-top: var(--spaceXL);
   opacity: 0;
-  transition: opacity var(--durationXL) ease var(--durationL);
+  transition: opacity var(--durationXL) var(--bezierFastoutSlowin) var(--durationL);
 
   &[data-visible='true'] {
     opacity: 1;

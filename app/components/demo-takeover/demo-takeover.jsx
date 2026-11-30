@@ -33,6 +33,11 @@ import styles from './demo-takeover.module.css';
 export const TAKEOVER_SCENE = 'takeover';
 // The longest an opening waits for the demo's code before it starts to move
 const READY_WAIT_MS = 250;
+// Each device's screenshot (scripts/capture-textures.mjs): the poster shown while a demo
+// opens, so the move draws an image and the demo itself mounts once it has finished
+const posters = import.meta.glob('../../assets/demo-*.jpg', { eager: true, import: 'default' });
+const posterFor = ({ id, device }) =>
+  posters[`../../assets/demo-${id}${device === 'laptop-phone' ? '-laptop' : ''}.jpg`] ?? null;
 const ease = cubicBezier(...DIVE_EASE);
 const durations = { dive: DIVE_MS, expand: EXPAND_MS, fade: FADE_MS };
 const frameKinds = ['laptop', 'phone'];
@@ -89,20 +94,15 @@ function elementRect(element) {
   return { x, y, width, height };
 }
 
-// Renders once the demo inside the same Suspense boundary has committed
-function Mounted({ onMount }) {
-  useEffect(() => {
-    onMount();
-  }, [onMount]);
-  return null;
-}
-
 export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose }) {
   const project = projects.find(item => item.id === demoId) ?? null;
   const [shownId, setShownId] = useState(null);
   const [phase, setPhase] = useState('closed');
   const [path, setPath] = useState(null);
   const [showReal, setShowReal] = useState(false);
+  // The demo itself mounts once the opening has finished: its first render, and the work
+  // it starts (Casa's live pages), would otherwise land in the middle of the move
+  const [contentShown, setContentShown] = useState(false);
   const layerRef = useRef();
   const closeRef = useRef();
   const progress = useMotionValue(0);
@@ -113,7 +113,6 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   latest.current = { projectId: project?.id ?? null, trigger, modelRef };
   // The window's size, cached while a demo is up and refreshed on resize
   const getViewport = useCallback(() => run.current.viewport ?? measureViewport(), []);
-  const demoMounted = useRef(null);
 
   const shown = projects.find(item => item.id === shownId) ?? null;
   const Demo = shown ? demos[shown.id] : null;
@@ -341,6 +340,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       : document.querySelector(`[data-device-button="${state.id}"]`);
     setPhaseBoth('closed');
     setShownId(null);
+    setContentShown(false);
     setRunPath(null);
     progress.set(0);
     if (queued) {
@@ -393,6 +393,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
     clearFrames();
     clearLayerStyle();
     setPhaseBoth('open');
+    setContentShown(true);
   }, [clearFrames, clearLayerStyle, setPhaseBoth, syncHandle]);
 
   // Animate progress to `target` from wherever it is now, at the path's speed
@@ -537,17 +538,17 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
 
       setRunPath(next);
       setShowReal(false);
+      setContentShown(false);
       setShownId(id);
       setPhaseBoth('opening');
       progress.set(0);
 
-      // A dive or an expand waits (briefly) for the demo's first render, so that work
-      // does not land mid-move; a fade starts at once
-      const ready = new Promise(resolve => {
-        demoMounted.current = resolve;
-        setTimeout(resolve, next === 'fade' ? 0 : READY_WAIT_MS);
-      });
-      preloadDemo(id);
+      // A dive or an expand waits (briefly) for the demo's code, so that its download and
+      // parse do not land mid-move; a fade starts at once. The demo mounts at the end.
+      const ready = Promise.race([
+        preloadDemo(id),
+        new Promise(resolve => setTimeout(resolve, next === 'fade' ? 0 : READY_WAIT_MS)),
+      ]);
 
       ready.then(() => {
         requestAnimationFrame(frameStart => {
@@ -766,11 +767,15 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
 
   useFocusTrap(layerRef, { active: phase !== 'closed', onEscape: requestClose });
 
-  const onDemoMounted = useCallback(() => demoMounted.current?.(), []);
-
   if (!shown) return null;
 
   const titleId = 'demo-takeover-title';
+  const posterSrc = posterFor(shown);
+  const poster = posterSrc ? (
+    <img className={styles.poster} src={posterSrc} alt="" decoding="async" />
+  ) : (
+    <Loader center />
+  );
 
   return (
     <div
@@ -817,10 +822,9 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
             <source src={realClip.webm} type="video/webm" />
           </video>
         ) : (
-          <DemoErrorBoundary key={shown.id} onError={onDemoMounted}>
-            <Suspense fallback={<Loader center />}>
-              {Demo && <Demo project={shown} />}
-              <Mounted onMount={onDemoMounted} />
+          <DemoErrorBoundary key={shown.id}>
+            <Suspense fallback={poster}>
+              {contentShown && Demo ? <Demo project={shown} /> : poster}
             </Suspense>
           </DemoErrorBoundary>
         )}

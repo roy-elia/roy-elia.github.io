@@ -62,6 +62,15 @@ export const DisplacementSphere = props => {
     update();
     return subscribeRenderGate(update);
   }, []);
+  // A hidden tab draws nothing: stop the loop outright rather than lean on the
+  // browser throttling requestAnimationFrame
+  const [pageVisible, setPageVisible] = useState(true);
+  useEffect(() => {
+    const update = () => setPageVisible(document.visibilityState !== 'hidden');
+    update();
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
+  }, []);
 
   useEffect(() => {
     const { innerWidth, innerHeight } = window;
@@ -189,8 +198,8 @@ export const DisplacementSphere = props => {
       countRender(SPHERE_SCENE);
     };
 
-    if (!gateOpen) {
-      // Paused under a demo: keep the last frame, draw nothing
+    if (!gateOpen || !pageVisible) {
+      // Paused under a demo or in a hidden tab: keep the last frame, draw nothing
     } else if (!reduceMotion && isInViewport) {
       animate();
     } else {
@@ -200,7 +209,7 @@ export const DisplacementSphere = props => {
     return () => {
       cancelAnimationFrame(animation);
     };
-  }, [gateOpen, isInViewport, reduceMotion, rotationX, rotationY]);
+  }, [gateOpen, pageVisible, isInViewport, reduceMotion, rotationX, rotationY]);
 
   return (
     <Transition in timeout={3000} nodeRef={canvasRef}>
