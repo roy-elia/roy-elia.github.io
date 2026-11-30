@@ -11,15 +11,44 @@ test.use({ viewport: { width: 1440, height: 900 } });
 
 const device = (page, id) => page.locator(`[data-device-button="${id}"]`);
 
-// Scroll a device into view and let its model load and finish its reveal
+// Opens the home page with the dive probe on: each Model puts its dive handle on its
+// container, so settle() can ask it whether the reveal has finished
+async function openHome(page) {
+  await page.addInitScript(() => {
+    window.__diveProbe = true;
+  });
+  await page.goto('/');
+}
+
+// Scroll a device into view and let its model load and finish its reveal.
+// The scroll runs in the page, not through locator.scrollIntoViewIfNeeded: that action
+// first waits for two animation frames with the same box, and on a loaded machine
+// software GL draws the device scene so slowly that frames land over a second apart.
+// The box never moves; the action's budget just ran out before the second frame.
 async function settle(page, id) {
   const button = device(page, id);
   // The first layout pass can remount the section (desktop vs. mobile order): retry
   await expect(async () => {
-    await button.scrollIntoViewIfNeeded({ timeout: 1000 });
-    await expect(button.locator('[data-loaded="true"]')).toBeVisible({ timeout: 2000 });
+    await button.evaluate(el => el.scrollIntoView({ block: 'center' }), null, {
+      timeout: 5000,
+    });
+    // Loaded, and every device's spring reveal is done: the handle's own readiness,
+    // which is what the takeover checks before it dives
+    const ready = await button
+      .locator('[data-loaded="true"]')
+      .evaluate(el => !!el.__diveHandle?.isReady(), null, { timeout: 5000 });
+    expect(ready, 'the model loaded and finished its reveal').toBe(true);
   }).toPass();
-  await page.waitForTimeout(2500);
+  // Then the CSS side of the reveal (the model's fade-in, the category word's rise):
+  // every finite animation or transition in the button has finished
+  await button.evaluate(el =>
+    Promise.all(
+      el
+        .getAnimations({ subtree: true })
+        .filter(animation => animation.effect?.getComputedTiming().endTime !== Infinity)
+        .map(animation => animation.finished.catch(() => {}))
+    )
+  );
   return button;
 }
 
@@ -148,7 +177,7 @@ test('dive is smooth on desktop', async ({ playwright, baseURL }, testInfo) => {
     /SwiftShader|none/i.test(gl),
     `no GPU in this browser (${gl}): smoothness is only measured on a GPU`
   );
-  await page.goto('/');
+  await openHome(page);
   const button = await settle(page, 'iris');
   const dialog = page.getByRole('dialog');
   const results = [];
@@ -157,6 +186,11 @@ test('dive is smooth on desktop', async ({ playwright, baseURL }, testInfo) => {
     await recordDiveFrames(page);
     await button.click();
     await expect(dialog).toHaveAttribute('data-phase', 'open');
+    // The recorder stores its frames on the first frame it sees 'open', which can land
+    // just after the attribute does
+    await expect
+      .poll(() => page.evaluate(() => window.__diveFrames !== null))
+      .toBe(true);
     const frames = await page.evaluate(() => window.__diveFrames);
     const fallback = await page.evaluate(
       () => document.documentElement.dataset.diveFallback
@@ -193,7 +227,7 @@ test('throttled dive falls back or keeps up, and finishes', async ({
   page,
 }, testInfo) => {
   test.setTimeout(60_000);
-  await page.goto('/');
+  await openHome(page);
   const button = await settle(page, 'iris');
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
@@ -212,13 +246,14 @@ test('throttled dive falls back or keeps up, and finishes', async ({
   testInfo.annotations.push({ type: 'throttled open', description: summary });
   console.log('throttled open', summary);
   expect(shownAfter).toBeLessThan(1200);
-  if (fallback !== 'expand')
-    expect(drop, 'stuttered by the spec rule, yet no fallback').toBe(false);
+  // The dive falls back exactly when the spec's rule, replayed on the same ticks, drops
+  if (drop) expect(fallback, 'the spec rule says drop, yet no fallback').toBe('expand');
+  else expect(fallback, 'fell back, yet the spec rule says ok').not.toBe('expand');
 });
 
 test('a stalled dive falls back and finishes', async ({ page }, testInfo) => {
   test.setTimeout(60_000);
-  await page.goto('/');
+  await openHome(page);
   const button = await settle(page, 'iris');
   await timeOpen(page);
   // Two 60 ms stalls on the dive's first frames: two frames over 50 ms in its first 200 ms
@@ -240,7 +275,7 @@ test('one scene renders while open', async ({ page }) => {
   await page.addInitScript(() => {
     window.__perfProbe = true;
   });
-  await page.goto('/');
+  await openHome(page);
   const button = await settle(page, 'iris');
   const counts = () => page.evaluate(() => ({ ...window.__renderCounts }));
   const grew = (a, b) => Object.keys(b).filter(id => (b[id] ?? 0) > (a[id] ?? 0));
@@ -271,7 +306,7 @@ test('one scene renders while open', async ({ page }) => {
 test('render counts stay off in production without the probe', async ({ page }) => {
   // A model load on a loaded machine can take most of the default 30 s
   test.setTimeout(60_000);
-  await page.goto('/');
+  await openHome(page);
   await settle(page, 'iris');
   expect(await page.evaluate(() => window.__renderCounts)).toBe(undefined);
 });
