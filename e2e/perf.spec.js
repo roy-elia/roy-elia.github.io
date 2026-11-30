@@ -1,0 +1,245 @@
+import { test, expect } from '@playwright/test';
+
+// Measured on main @ 4caaacb (before the device-dive work), at 1440×900 after network
+// idle + 3 s, as request.sizes() body + headers. Source and method:
+// .superpowers/sdd/2026-11-29-device-dive-demos/baseline-js.md
+const BASELINE_JS_BYTES = 283_035;
+const JS_BUDGET_BYTES = BASELINE_JS_BYTES + 15 * 1024;
+
+test.use({ viewport: { width: 1440, height: 900 } });
+
+const device = (page, id) => page.locator(`[data-device-button="${id}"]`);
+
+// Scroll a device into view and let its model load and finish its reveal
+async function settle(page, id) {
+  const button = device(page, id);
+  // The first layout pass can remount the section (desktop vs. mobile order): retry
+  await expect(async () => {
+    await button.scrollIntoViewIfNeeded({ timeout: 1000 });
+    await expect(button.locator('[data-loaded="true"]')).toBeVisible({ timeout: 2000 });
+  }).toPass();
+  await page.waitForTimeout(2500);
+  return button;
+}
+
+// Records every animation frame from the click until the demo is open. A frame counts
+// as part of the dive from the first frame the dived canvas is pinned to the window,
+// through the first frame the dialog reports 'open' (the handover's last frame).
+async function recordDiveFrames(page) {
+  await page.evaluate(() => {
+    window.__diveFrames = null;
+    document.addEventListener(
+      'click',
+      () => {
+        const frames = [];
+        const tick = now => {
+          const dialog = document.querySelector('[role=dialog]');
+          const pinned = [...document.querySelectorAll('canvas')].some(
+            canvas => getComputedStyle(canvas.parentElement).position === 'fixed'
+          );
+          const phase = dialog?.dataset.phase;
+          frames.push({ now, pinned, phase, path: dialog?.dataset.path });
+          if (phase === 'open') window.__diveFrames = frames;
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      },
+      { capture: true, once: true }
+    );
+  });
+}
+
+function diveGaps(frames) {
+  const start = frames.findIndex(frame => frame.pinned);
+  const end = frames.findIndex(frame => frame.phase === 'open');
+  const gaps = [];
+  for (let i = Math.max(start, 0) + 1; i <= end; i++)
+    gaps.push(frames[i].now - frames[i - 1].now);
+  return { start, gaps };
+}
+
+function p95(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.95) - 1)];
+}
+
+// The smoothness threshold is enforced on the GPU. Headless Chromium's default is
+// SwiftShader (software GL), which draws a full-window frame in 33-83 ms on this
+// M1 whatever the code does; with these flags headless Chromium uses ANGLE on Metal.
+const GPU_ARGS = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'];
+
+test('dive is smooth on desktop', async ({ playwright, baseURL }, testInfo) => {
+  test.setTimeout(90_000);
+  const browser = await playwright.chromium.launch({ args: GPU_ARGS });
+  const page = await browser.newPage({ baseURL, viewport: { width: 1440, height: 900 } });
+  const gl = await page.evaluate(() => {
+    const context = document.createElement('canvas').getContext('webgl');
+    const info = context?.getExtension('WEBGL_debug_renderer_info');
+    return info ? context.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'none';
+  });
+  testInfo.annotations.push({ type: 'gl', description: gl });
+  console.log('gl', gl);
+  test.skip(
+    /SwiftShader|none/i.test(gl),
+    `no GPU in this browser (${gl}): smoothness is only measured on a GPU`
+  );
+  await page.goto('/');
+  const button = await settle(page, 'iris');
+  const dialog = page.getByRole('dialog');
+  const results = [];
+  // The first dive in a page load, then repeats: the first must be as smooth
+  for (let run = 0; run < 3; run++) {
+    await recordDiveFrames(page);
+    await button.click();
+    await expect(dialog).toHaveAttribute('data-phase', 'open');
+    const frames = await page.evaluate(() => window.__diveFrames);
+    const fallback = await page.evaluate(
+      () => document.documentElement.dataset.diveFallback
+    );
+    const { start, gaps } = diveGaps(frames);
+    results.push({
+      run: run === 0 ? 'first' : `repeat ${run}`,
+      frames: gaps.length,
+      p95: Number(p95(gaps).toFixed(1)),
+      max: Number(Math.max(...gaps).toFixed(1)),
+      fallback: fallback ?? null,
+    });
+    // It dived the whole way: no frame drop handed it to the 2D expand
+    expect(start, 'the canvas was pinned for a dive').toBeGreaterThanOrEqual(0);
+    expect(fallback).toBe(undefined);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await page.waitForTimeout(1500);
+  }
+  testInfo.annotations.push({
+    type: 'dive frames',
+    description: JSON.stringify(results),
+  });
+  console.log('dive frames', JSON.stringify(results));
+  await browser.close();
+  for (const result of results) expect(result.p95, result.run).toBeLessThan(20);
+});
+
+test('throttled dive falls back and finishes', async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
+  await page.goto('/');
+  const button = await settle(page, 'iris');
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  // Timed in the page, from the click to the dialog fully shown and open
+  await page.evaluate(() => {
+    window.__shownAfter = null;
+    document.addEventListener(
+      'click',
+      () => {
+        const start = performance.now();
+        const check = () => {
+          const dialog = document.querySelector('[role=dialog]');
+          if (
+            dialog &&
+            dialog.dataset.phase === 'open' &&
+            getComputedStyle(dialog).opacity === '1'
+          ) {
+            window.__shownAfter = performance.now() - start;
+            window.__fallbackAtOpen =
+              document.documentElement.dataset.diveFallback ?? null;
+          } else requestAnimationFrame(check);
+        };
+        requestAnimationFrame(check);
+      },
+      { capture: true, once: true }
+    );
+  });
+  await recordDiveFrames(page);
+  await button.click();
+  await expect
+    .poll(() => page.evaluate(() => window.__shownAfter), { timeout: 10_000 })
+    .not.toBe(null);
+  const shownAfter = await page.evaluate(() => window.__shownAfter);
+  const frames = await page.evaluate(() => window.__diveFrames);
+  const firstPinned = frames.findIndex(frame => frame.pinned);
+  const gaps = frames
+    .slice(1)
+    .map(
+      (frame, n) => `${(frame.now - frames[n].now).toFixed(0)}${frame.path?.[0] ?? '-'}`
+    );
+  console.log('throttled gaps from frame', firstPinned, gaps.join(' '));
+  const fallback = await page.evaluate(() => window.__fallbackAtOpen);
+  testInfo.annotations.push({
+    type: 'throttled open',
+    description: `${shownAfter.toFixed(0)} ms, fallback ${fallback}`,
+  });
+  console.log('throttled open', shownAfter.toFixed(0), 'ms, fallback', fallback);
+  expect(fallback).toBe('expand');
+  expect(shownAfter).toBeLessThan(1200);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+});
+
+test('one scene renders while open', async ({ page }) => {
+  // A model load on a loaded machine can take most of the default 30 s
+  test.setTimeout(60_000);
+  await page.addInitScript(() => {
+    window.__perfProbe = true;
+  });
+  await page.goto('/');
+  const button = await settle(page, 'iris');
+  const counts = () => page.evaluate(() => ({ ...window.__renderCounts }));
+  const grew = (a, b) => Object.keys(b).filter(id => (b[id] ?? 0) > (a[id] ?? 0));
+
+  // The probe works: at rest on the page, the iris scene draws (its screen video)
+  await expect.poll(async () => Object.keys(await counts()).length).toBeGreaterThan(0);
+
+  const dialog = page.getByRole('dialog');
+  // During the dive itself, one scene draws: the one diving
+  const beforeDive = await counts();
+  await button.click();
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  const atOpen = await counts();
+  expect(grew(beforeDive, atOpen).length).toBeLessThanOrEqual(1);
+
+  // And over a second with the demo open, at most one scene id increases
+  await page.waitForTimeout(300);
+  const before = await counts();
+  await page.waitForTimeout(1000);
+  const after = await counts();
+  expect(grew(before, after).length).toBeLessThanOrEqual(1);
+  expect(grew(before, after)).not.toContain('intro-sphere');
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('render counts stay off in production without the probe', async ({ page }) => {
+  // A model load on a loaded machine can take most of the default 30 s
+  test.setTimeout(60_000);
+  await page.goto('/');
+  await settle(page, 'iris');
+  expect(await page.evaluate(() => window.__renderCounts)).toBe(undefined);
+});
+
+test('home first load does not fetch media', async ({ page }, testInfo) => {
+  const requests = [];
+  page.on('requestfinished', async request => {
+    const sizes = await request.sizes().catch(() => null);
+    requests.push({
+      url: request.url(),
+      type: request.resourceType(),
+      bytes: sizes ? sizes.responseBodySize + sizes.responseHeadersSize : 0,
+    });
+  });
+  // Started requests too, so a failed or unfinished media fetch still counts
+  const started = [];
+  page.on('request', request => started.push(request.url()));
+  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.waitForTimeout(3000);
+
+  const lazy = started.filter(url => /\/media\/|pdp-viewer/.test(url));
+  expect(lazy).toEqual([]);
+  const scripts = requests.filter(request => request.type === 'script');
+  const js = scripts.reduce((sum, request) => sum + request.bytes, 0);
+  const total = requests.reduce((sum, request) => sum + request.bytes, 0);
+  const summary = `JS ${js} B in ${scripts.length} files (baseline ${BASELINE_JS_BYTES}, budget ${JS_BUDGET_BYTES}); total ${total} B in ${requests.length} requests`;
+  testInfo.annotations.push({ type: 'first load', description: summary });
+  console.log('first load', summary);
+  expect(js).toBeLessThanOrEqual(JS_BUDGET_BYTES);
+});

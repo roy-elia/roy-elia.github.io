@@ -42,6 +42,7 @@ import {
 import { ModelAnimationType } from './device-models';
 import {
   canRender,
+  countRender,
   setActiveScene,
   subscribe as subscribeRenderGate,
 } from './render-gate';
@@ -344,6 +345,7 @@ export const Model = forwardRef(function Model(
     applyRotation();
 
     renderer.current.render(scene.current, camera.current);
+    countRender(sceneId);
   }, [applyRotation, blurShadow, sceneId]);
 
   // A new video frame changes only the screen, so skip the shadow passes.
@@ -353,6 +355,7 @@ export const Model = forwardRef(function Model(
     applyRotation();
     renderer.current.setRenderTarget(null);
     renderer.current.render(scene.current, camera.current);
+    countRender(sceneId);
   }, [applyRotation, sceneId]);
 
   // Several videos in one scene each report new frames; draw the scene once per frame
@@ -480,8 +483,9 @@ export const Model = forwardRef(function Model(
       applyRotation();
       renderer.current.setRenderTarget(null);
       renderer.current.render(scene.current, cam);
+      countRender(sceneId);
     }
-  }, [applyRotation, getDivePoses, renderFrame]);
+  }, [applyRotation, getDivePoses, renderFrame, sceneId]);
 
   // Size the fixed container and the renderer to the window
   const fitDiveViewport = useCallback(() => {

@@ -20,17 +20,86 @@ test('plays only while visible', async ({ page }) => {
 });
 
 test('never more than two playing', async ({ page }) => {
+  // About a dozen stops, each waiting for its videos to settle: on a loaded machine
+  // a stop can take a few seconds (model load, first decode), so allow for all of them
+  test.setTimeout(90_000);
+  // Watch the count in the page itself, at every play event and every frame, so a
+  // third video that plays for a moment between two stops still fails the test
+  await page.addInitScript(() => {
+    window.__maxPlaying = 0;
+    // Animation frames since a video last started or stopped: a quiet spell counted in
+    // frames, not ms, so a main thread busy loading the next model cannot fake one
+    window.__framesSinceChange = 0;
+    const count = () => {
+      const playing = [...document.querySelectorAll('video[data-screen]')].filter(
+        video => !video.paused
+      ).length;
+      window.__maxPlaying = Math.max(window.__maxPlaying, playing);
+    };
+    for (const type of ['play', 'pause']) {
+      document.addEventListener(
+        type,
+        () => {
+          window.__framesSinceChange = 0;
+          count();
+        },
+        true
+      );
+    }
+    const sample = () => {
+      count();
+      window.__framesSinceChange++;
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
   await page.goto('/');
   await expect(page.locator('#intro')).toBeVisible();
-  const height = await page.evaluate(() => document.body.scrollHeight);
+  // Two stops per project: the project alone, then it and the next one each half on
+  // screen (the most videos that can be visible at once), down to the footer
+  const stops = await page.evaluate(() => {
+    const sections = [...document.querySelectorAll('section[id^="project-"]')];
+    const half = window.innerHeight / 2;
+    return sections.flatMap(section => {
+      const top = section.getBoundingClientRect().top + window.scrollY;
+      const center = top + section.offsetHeight / 2;
+      return [Math.round(center - half), Math.round(top + section.offsetHeight - half)];
+    });
+  });
+  expect(stops.length).toBeGreaterThanOrEqual(12);
   let sawPlaying = false;
-  for (let y = 0; y < height; y += 400) {
+  for (const y of stops) {
     await page.evaluate(top => window.scrollTo(0, top), y);
-    await page.waitForTimeout(400);
-    const playing = await page
-      .locator('video[data-screen]')
-      .evaluateAll(videos => videos.filter(video => !video.paused).length);
-    expect(playing).toBeLessThanOrEqual(2);
+    // Settled: every model on screen has loaded, and no video has started or stopped
+    // for 20 frames since (at most 4 s per stop)
+    await page.evaluate(() => (window.__framesSinceChange = 0));
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const onScreen = [...document.querySelectorAll('[data-loaded]')].filter(
+              model => {
+                const box = model.getBoundingClientRect();
+                const shown =
+                  Math.min(box.bottom, window.innerHeight) - Math.max(box.top, 0);
+                return shown > box.height * 0.2;
+              }
+            );
+            if (onScreen.some(model => model.dataset.loaded !== 'true')) return false;
+            return window.__framesSinceChange >= 20;
+          }),
+        { timeout: 4000, intervals: [100] }
+      )
+      .toBe(true)
+      // A stop that never settles is still checked below
+      .catch(() => {});
+    const { playing, max } = await page.evaluate(() => ({
+      playing: [...document.querySelectorAll('video[data-screen]')].filter(
+        video => !video.paused
+      ).length,
+      max: window.__maxPlaying,
+    }));
+    expect(max, `most videos playing at once, by y = ${y}`).toBeLessThanOrEqual(2);
     if (playing > 0) sawPlaying = true;
   }
   // Guard against a vacuous pass: some screen must have played on the way down
@@ -57,10 +126,14 @@ test('a failed still lets the video take over the screen', async ({ page }) => {
   page.on('pageerror', error => errors.push(error));
   // Fail the full-resolution stills only; the placeholder still loads
   await page.route(
-    url => /demo-iris(-large)?-[^/]*\.jpg$/.test(url.pathname) && !/placeholder/.test(url.pathname),
+    url =>
+      /demo-iris(-large)?-[^/]*\.jpg$/.test(url.pathname) &&
+      !/placeholder/.test(url.pathname),
     route => route.fulfill({ status: 404, body: '' })
   );
   await scrollToIris(page);
-  await expect(page.locator(`${iris}[data-shown="true"]`)).toHaveCount(1, { timeout: 8000 });
+  await expect(page.locator(`${iris}[data-shown="true"]`)).toHaveCount(1, {
+    timeout: 8000,
+  });
   expect(errors).toEqual([]);
 });
