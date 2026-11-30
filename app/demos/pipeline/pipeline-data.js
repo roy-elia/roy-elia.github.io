@@ -94,8 +94,8 @@ export const STATUS = {
     '[PIPELINE UPDATE] Review complete\n\nUpdate: Rejected. Feedback was saved and nothing was published.',
 };
 
-// The render under review. Its YouTube thumbnail stands in for the video file.
-export const REVIEW_VIDEO_ID = 'yTkmdnpiO8w';
+// The render under review (its edit hook, from the summary above).
+export const REVIEW_HOOK = 'Alcaraz slices forehand crosscourt.';
 export const REVIEW_DURATION = '0:21'; // ceil(20.373 s), as sendVideo is given it
 
 // Most viewed Short on youtube.com/@AlcarazAttack. Set id to null to hide the embed.

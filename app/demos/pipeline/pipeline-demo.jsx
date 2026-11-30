@@ -5,7 +5,7 @@ import {
   NODES,
   REJECT_REASONS,
   REVIEW_DURATION,
-  REVIEW_VIDEO_ID,
+  REVIEW_HOOK,
   STATUS,
   approvalCaption,
   detailsText,
@@ -166,8 +166,8 @@ export default function PipelineDemo() {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
   }, [log]);
 
+  // Decisions never cancel pending steps: the details reply may still be on its way.
   const approve = message => {
-    clear();
     editVideo(message.id, { caption: STATUS.publishing, keyboard: null });
     note(`resume: Command(approved, approval_sha256=${short(digest.current)})`);
     play([
@@ -188,7 +188,6 @@ export default function PipelineDemo() {
   };
 
   const reject = message => {
-    clear();
     if (message.roundsRemaining > 0) {
       editVideo(message.id, { keyboard: 'reasons' });
       note('telegram: Reject asks for a reason; the review stays open');
@@ -204,7 +203,6 @@ export default function PipelineDemo() {
   };
 
   const chooseReason = (message, reason) => {
-    clear();
     editVideo(message.id, { caption: STATUS.revising, keyboard: null });
     note(`resume: Command(rejected, reason=${reason.id})`);
     play([
@@ -308,13 +306,10 @@ function VideoMessage({ message, onApprove, onReject, onReason, onHint }) {
   return (
     <div className={styles.group}>
       <div className={`${styles.bubble} ${styles.media}`}>
-        <div className={styles.preview}>
-          <img
-            src={`https://i.ytimg.com/vi/${REVIEW_VIDEO_ID}/hqdefault.jpg`}
-            alt="Frame from the render under review"
-            loading="lazy"
-            decoding="async"
-          />
+        {/* No match footage is hosted or captured here: the render is drawn as a card */}
+        <div className={styles.preview} role="img" aria-label="The rendered Short under review">
+          <span className={styles.renderTag}>render · 1080x1920</span>
+          <span className={styles.renderHook}>{REVIEW_HOOK}</span>
           <span className={styles.playBadge} aria-hidden>
             ▶
           </span>
