@@ -22,7 +22,12 @@ const realFile = fileURLToPath(new URL('app/media-real.json', rootUrl));
 const LIMIT = 1_572_864;
 const CLIP = 10; // seconds
 const LAPTOP = [1280, 800];
+// The home page's laptop loops: the 3D screen spans ~820 CSS px at 1440 wide, ~1640 device
+// px on a 2x display, so a 1280 px loop was upscaled (soft text). The demo players keep 1280.
+const LAPTOP_LOOP = [1920, 1200];
 const PHONE = [780, 1688];
+// ONLY=iris,sweep re-encodes just those demo loops (and skips the Casa steps)
+const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
 const FPS = 25;
 
 mkdirSync(`${outDir}casa/`, { recursive: true });
@@ -88,11 +93,11 @@ const seg = (src, start, length = CLIP) => {
 };
 
 const loopIds = {
-  mais: LAPTOP,
-  iris: LAPTOP,
-  'roy-flow': LAPTOP,
-  clipper: LAPTOP,
-  sweep: LAPTOP,
+  mais: LAPTOP_LOOP,
+  iris: LAPTOP_LOOP,
+  'roy-flow': LAPTOP_LOOP,
+  clipper: LAPTOP_LOOP,
+  sweep: LAPTOP_LOOP,
 };
 const realIds = ['iris', 'clipper', 'roy-flow', 'sweep', 'pipeline-telegram'];
 // Real clips that are not a demo loop: shown inside a demo, never replacing its loop
@@ -156,7 +161,7 @@ async function casaPan(handle, kind, [w, h], base, poster = false) {
 
 const casaTiles = readTiles();
 const onlyHandles = process.env.HANDLES ? process.env.HANDLES.split(',') : null;
-for (const [handle] of casaHandles) {
+for (const [handle] of only ? [] : casaHandles) {
   if (onlyHandles && !onlyHandles.includes(handle)) continue;
   for (const [kind, size] of [['desktop', LAPTOP], ['mobile', PHONE]]) {
     if (!casaTiles[handle]?.[kind]?.length) {
@@ -169,7 +174,7 @@ for (const [handle] of casaHandles) {
 }
 
 // 1b. The 720 px desktop captures, from the full-size ones already in public/
-for (const [handle] of casaHandles) {
+for (const [handle] of only ? [] : casaHandles) {
   const capture = `${outDir}casa/${handle}-desktop-capture.jpg`;
   if (!existsSync(capture)) {
     console.warn(`missing ${capture}`);
@@ -182,6 +187,7 @@ for (const [handle] of casaHandles) {
 // 2. The home page's laptop and phone: the first page, the whole way down in one pass
 const [homePage] = casaHandles[0];
 for (const [key, kind, size] of [['casa-laptop', 'desktop', LAPTOP], ['casa-phone', 'mobile', PHONE]]) {
+  if (only) continue;
   if (!casaTiles[homePage]?.[kind]?.length) {
     console.warn(`skipping ${key}: no tiles for ${homePage} ${kind}`);
     continue;
@@ -194,10 +200,12 @@ if (process.env.ONLY_CASA) process.exit(0);
 // 3. Demo loops, and Roy's real clips where they exist
 const real = [];
 for (const [id, size] of Object.entries(loopIds)) {
+  if (only && !only.includes(id)) continue;
   const mov = `${srcDir}${id}-real.mov`;
   if (realIds.includes(id) && existsSync(mov)) {
-    encode([seg(mov, 0)], size, `${outDir}${id}-real`, true);
-    encode([seg(mov, 0)], size, `${outDir}${id}`, true);
+    if (!only) encode([seg(mov, 0)], LAPTOP, `${outDir}${id}-real`, true);
+    // The whole recording, so the loop plays through to its end (check-media allows 8-12 s)
+    encode([seg(mov, 0, 12)], size, `${outDir}${id}`, true);
     real.push(id);
     continue;
   }
@@ -209,6 +217,7 @@ for (const [id, size] of Object.entries(loopIds)) {
   encode([seg(src, loopOffsets[id] ?? 1)], size, `${outDir}${id}`, true);
 }
 for (const [id, size] of Object.entries(realOnly)) {
+  if (only && !only.includes(id)) continue;
   const mov = `${srcDir}${id}-real.mov`;
   if (!existsSync(mov)) continue;
   encode([seg(mov, 0)], size, `${outDir}${id}-real`, true);

@@ -1,25 +1,26 @@
-import { real } from '~/media';
+import { useState } from 'react';
 // The device frames are Casa's, so the two laptop + phone demos match each other and the
 // 3D devices they grow out of
 import frames from '../casa/pdp-viewer.module.css';
 import { ChannelPage } from './channel-page';
 import { CHANNEL } from './channel-data';
+import { TelegramChat } from './telegram-chat';
 import styles from './pipeline-demo.module.css';
 
-const telegram = real['pipeline-telegram'];
-const telegramPoster = '/media/pipeline-telegram-real.jpg';
-
-// The laptop shows the channel the pipeline publishes to; the phone plays a screen
-// recording of a real approval request from the pipeline's Telegram bot.
+// The phone holds the pipeline's Telegram review; approving it publishes the Short, and
+// the laptop's channel page shows it arrive.
 // active: false while the demo is still opening (nothing plays or loads until it lands)
 export default function PipelineDemo({ active = true }) {
+  // { id, key }: the Short the phone just published; key restarts the laptop's pop-up
+  const [published, setPublished] = useState(null);
+
   return (
     <div className={frames.viewer}>
       <div className={frames.stage}>
         <figure className={frames.device} data-frame="laptop">
           <div className={frames.bezel}>
             <div className={`${frames.screen} ${styles.laptopScreen}`} data-frame-screen>
-              <ChannelPage active={active} />
+              <ChannelPage active={active} published={published} />
             </div>
           </div>
           <div className={frames.base} aria-hidden />
@@ -27,22 +28,11 @@ export default function PipelineDemo({ active = true }) {
         <figure className={frames.device} data-frame="phone">
           <div className={frames.bezel}>
             <div className={`${frames.screen} ${styles.phoneScreen}`} data-frame-screen>
-              {active && telegram ? (
-                <video
-                  className={styles.telegram}
-                  muted
-                  playsInline
-                  loop
-                  autoPlay
-                  poster={telegramPoster}
-                  aria-label="Screen recording: the pipeline's approval request in Telegram"
-                >
-                  <source src={telegram.mp4} type="video/mp4" />
-                  <source src={telegram.webm} type="video/webm" />
-                </video>
-              ) : (
-                <img className={styles.telegram} src={telegramPoster} alt="" />
-              )}
+              <TelegramChat
+                active={active}
+                onPublished={id => setPublished({ id, key: Date.now() })}
+                onReset={() => setPublished(null)}
+              />
             </div>
           </div>
         </figure>

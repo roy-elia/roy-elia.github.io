@@ -259,15 +259,29 @@ test('double click reverses cleanly', async ({ page }) => {
 });
 
 test('a second click on the device mid-dive closes it', async ({ page }) => {
+  // Keep the dive even on a loaded machine (its slow-device fade covers the window with the
+  // demo, where a click rightly does not close it), and slow it so the click lands mid-move
+  await page.addInitScript(() => {
+    window.__takeoverProbe = { noDrop: true, timeScale: 8 };
+  });
   await watchPage(page);
   await page.goto('/');
   const button = await settle(page, 'iris');
   const box = await button.boundingBox();
   await button.click();
-  await page.waitForTimeout(300);
+  const dialog = page.getByRole('dialog');
+  // Mid-dive: the camera has started moving and the demo is not open yet
+  await expect(dialog).toHaveAttribute('data-path', 'dive');
+  await expect(dialog).toHaveAttribute('data-phase', 'opening');
+  // The dive has begun once the device's canvas fills the window
+  await expect
+    .poll(() => button.evaluate(node => node.querySelector('canvas')?.clientWidth >= innerWidth))
+    .toBe(true);
+  await expect(dialog).toHaveAttribute('data-phase', 'opening');
+  expect(await page.evaluate(() => document.documentElement.dataset.diveFallback)).toBeUndefined();
   // Mid-dive the canvas fills the window inside the same button
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 1500 });
+  await expect(dialog).toHaveCount(0, { timeout: 10000 });
   await expect(page).toHaveURL('/');
   expect(await page.evaluate(() => window.__dialogsMounted)).toBe(1);
   // History has no stray entry: Back leaves the site's first page untouched
@@ -309,7 +323,7 @@ test('a close that starts as the opening ends still closes', async ({ page }) =>
 test('resize while open', async ({ page }) => {
   // Hold the close once it has measured, so the test can check where it lands
   await page.addInitScript(() => {
-    window.__takeoverProbe = { holdClose: true };
+    window.__takeoverProbe = { holdClose: true, noDrop: true };
     window.__diveProbe = true;
   });
   await page.goto('/');
@@ -482,26 +496,47 @@ test('no home scene draws while a demo is open, the intro sphere included', asyn
 
 test('demos that already play real footage have no "watch the real app" toggle', async ({ page }) => {
   await page.goto('/');
-  await device(page, 'iris').scrollIntoViewIfNeeded();
-  await device(page, 'iris').click();
+  await device(page, 'roy-flow').scrollIntoViewIfNeeded();
+  await device(page, 'roy-flow').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Watch the real app' })).toHaveCount(0);
 });
 
-test('the pipeline demo: the real Telegram clip on the phone, the channel on the laptop', async ({
-  page,
-}) => {
+test('the Iris recreation has one "watch the real app" toggle, its own', async ({ page }) => {
+  await page.goto('/');
+  await device(page, 'iris').scrollIntoViewIfNeeded();
+  await device(page, 'iris').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: /^beach\.heic/ })).toBeVisible({ timeout: 10000 });
+  await expect(dialog.getByRole('button', { name: 'Watch the real app' })).toHaveCount(1);
+});
+
+async function openPipeline(page) {
   await page.goto('/');
   await device(page, 'pipeline').scrollIntoViewIfNeeded();
   await device(page, 'pipeline').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toHaveAttribute('data-phase', 'open');
-  const phone = dialog.locator('[data-frame="phone"]');
-  await expect(phone.locator('video source[src="/media/pipeline-telegram-real.mp4"]')).toHaveCount(1);
-  // No separate toggle: the phone already plays it
+  return {
+    dialog,
+    phone: dialog.locator('[data-frame="phone"]'),
+    laptop: dialog.locator('[data-frame="laptop"]'),
+  };
+}
+
+test('the pipeline demo: the bot’s review on the phone, the channel on the laptop', async ({
+  page,
+}) => {
+  await watchPage(page);
+  const { dialog, phone, laptop } = await openPipeline(page);
+  // The phone is a live chat now, not the old screen recording
+  await expect(phone.locator('video')).toHaveCount(0);
+  await expect(
+    phone.getByRole('log', { name: 'Telegram chat with the pipeline bot' })
+  ).toBeVisible();
+  await expect(phone.getByRole('button', { name: 'Approve & Publish to YouTube' })).toBeEnabled();
   await expect(dialog.getByRole('button', { name: /Watch the real/ })).toHaveCount(0);
-  const laptop = dialog.locator('[data-frame="laptop"]');
   await expect(laptop.getByText('Most viewed on the channel')).toBeVisible();
   // Only a thumbnail until play is pressed; then the most viewed Short loads
   await expect(laptop.locator('iframe')).toHaveCount(0);
@@ -511,6 +546,44 @@ test('the pipeline demo: the real Telegram clip on the phone, the channel on the
   await laptop.getByRole('button', { name: 'Latest' }).click();
   await laptop.locator('li button').first().click();
   await expect(laptop.locator('iframe')).not.toHaveAttribute('src', /E2w-7TV9j4E/);
+
+  // Reject asks why; each reason names the step the run goes back to, and nothing publishes
+  await phone.getByRole('button', { name: 'Reject', exact: true }).click();
+  const reasons = phone.getByRole('group', { name: 'Why reject?' });
+  await expect(reasons.getByRole('button')).toHaveCount(7);
+  await reasons.getByRole('button', { name: 'Too long' }).click();
+  const behind = phone.getByRole('region', { name: 'Behind the scenes' });
+  await expect(behind).toContainText('routes the run back to render');
+  await expect(behind).toContainText('Nothing was published');
+  await expect(phone.getByText('Rejected (Canceled)')).toBeVisible();
+  await expect(laptop.getByText('Just published from Telegram')).toHaveCount(0);
+});
+
+test('approving in the pipeline chat publishes the Short on the laptop', async ({ page }) => {
+  await watchPage(page);
+  const { phone, laptop } = await openPipeline(page);
+  await phone.getByRole('button', { name: 'Approve & Publish to YouTube' }).click();
+  await expect(phone.getByText('Approved (Publishing Live...)')).toBeVisible();
+  // The publish steps run in order, then the run completes
+  const steps = phone.getByRole('region', { name: 'Behind the scenes' }).locator('li');
+  await expect(steps).toHaveCount(5);
+  const replay = phone.getByRole('button', { name: /Replay the review/ });
+  await expect(replay).toBeVisible({ timeout: 15_000 });
+  for (const item of await steps.all()) {
+    await expect(item).toHaveAttribute('data-state', 'done');
+  }
+  await expect(phone.getByText('Update: Published successfully.')).toBeVisible();
+  // The laptop shows the approved Short, and Popular marks its card
+  await expect(laptop.getByText('Just published from Telegram')).toBeVisible();
+  await expect(
+    laptop.getByRole('button', { name: /^Play "Alcaraz slices forehand crosscourt/ })
+  ).toBeVisible();
+  await laptop.getByRole('button', { name: 'Find in Popular' }).click();
+  await expect(laptop.locator('li button[data-new="true"]')).toBeVisible();
+  // Replay resets both devices
+  await replay.click();
+  await expect(phone.getByRole('button', { name: 'Approve & Publish to YouTube' })).toBeVisible();
+  await expect(laptop.getByText('Just published from Telegram')).toHaveCount(0);
 });
 
 test('a laptop + phone dive lands its screens on the demo frames', async ({ page }) => {

@@ -1,0 +1,84 @@
+/* One laptop, larger than in the two-device demos */
+.stage[class] {
+  --h: min(60vh, calc((100cqi - 80px) / 1.85), 640px);
+}
+
+.screen {
+  container-type: size;
+  overflow: hidden;
+  background: #6f70a3;
+  touch-action: manipulation;
+}
+
+.key {
+  opacity: 0.6;
+}
+
+.hint {
+  position: absolute;
+  z-index: 4;
+  bottom: 6%;
+  left: 50%;
+  margin: 0;
+  padding: 0.45em 1.1em;
+  border-radius: 999px;
+  color: #fff;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif;
+  font-size: max(10px, 2.6cqh);
+  font-weight: 600;
+  white-space: nowrap;
+  background: rgb(30 22 70 / 0.35);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transform: translateX(-50%);
+  pointer-events: none;
+  transition: opacity 240ms ease;
+}
+
+.hint[data-hidden] {
+  opacity: 0;
+}
+
+.reset {
+  padding: 0;
+  border: 0;
+  color: var(--primary);
+  font: inherit;
+  font-size: var(--fontSizeBodyS);
+  background: none;
+  cursor: pointer;
+  text-underline-offset: 3px;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+}
+
+.real {
+  display: flex;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+
+@media (max-width: 767px) {
+  /* A little taller than the shared phone layout, so the wheel has room for its labels */
+  .stage [data-frame='laptop'] {
+    --h: calc((100cqi - 2 * var(--spaceM)) / 1.66);
+  }
+
+  .stage .base[class] {
+    width: calc(var(--h) * 1.64);
+  }
+
+  .hint {
+    font-size: max(10px, 5cqh);
+  }
+}

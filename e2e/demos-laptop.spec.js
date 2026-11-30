@@ -3,36 +3,106 @@ import { test, expect } from '@playwright/test';
 test.use({ viewport: { width: 1280, height: 800 } });
 
 test.describe('iris', () => {
-  test('iris shows the poster at once and chapters switch the video', async ({ page }) => {
+  // The centre of an element, in page coordinates
+  const centre = async locator => {
+    const box = await locator.boundingBox();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+
+  test('iris: drag a file, drop it on JPEG, and beach.jpg appears beside it', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', error => errors.push(String(error)));
     await page.goto('/demo/iris');
+    const file = page.getByRole('button', { name: /^beach\.heic/ });
+    await expect(file).toBeVisible();
+    const start = await centre(file);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 40, start.y + 30, { steps: 5 });
+    const wheel = page.getByRole('group', { name: /Convert wheel, page 1 of 2/ });
+    await expect(wheel).toBeVisible();
+    for (const title of ['PNG', 'PDF', 'JPEG', 'HEIC', 'AVIF', 'TIFF', 'WebP', 'GIF']) {
+      await expect(wheel.getByRole('button', { name: title, exact: true })).toHaveCount(1);
+    }
+    // Hovering a petal lights it and names it in the centre
+    const jpeg = wheel.getByRole('button', { name: 'JPEG', exact: true });
+    const target = await centre(jpeg);
+    await page.mouse.move(target.x, target.y, { steps: 8 });
+    await expect(jpeg).toHaveAttribute('data-hot', 'true');
+    await page.mouse.up();
+    await expect(wheel).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: 'Convert to JPEG' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^beach\.jpg/ })).toBeVisible({ timeout: 4000 });
+    await expect(page.getByText('Convert to JPEG: saved 1 file')).toBeVisible();
+    // Reset puts the desktop back
+    await page.getByRole('button', { name: 'Reset' }).click();
+    await expect(page.getByRole('button', { name: /^beach\.jpg/ })).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('iris: a drop off the petals cancels', async ({ page }) => {
+    await page.goto('/demo/iris');
+    const file = page.getByRole('button', { name: /^notes\.pdf/ });
+    const start = await centre(file);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 40, start.y, { steps: 5 });
+    const wheel = page.getByRole('group', { name: /Convert wheel/ });
+    await expect(wheel.getByRole('button', { name: 'DOCX', exact: true })).toHaveCount(1);
+    // Let go in the centre hole
+    const hub = await centre(wheel);
+    await page.mouse.move(hub.x, hub.y, { steps: 4 });
+    await page.mouse.up();
+    await expect(wheel).toHaveCount(0);
+    await expect(page.locator('[data-file]')).toHaveCount(3);
+  });
+
+  test('iris works from the keyboard: Enter opens the wheel, arrows move, Enter runs', async ({ page }) => {
+    await page.goto('/demo/iris');
+    await page.getByRole('button', { name: 'Tools' }).click();
+    const file = page.getByRole('button', { name: /^beach\.heic/ });
+    await file.focus();
+    await page.keyboard.press('Enter');
+    const wheel = page.getByRole('group', { name: /Tools wheel/ });
+    await expect(wheel.getByRole('button', { name: 'Compress', exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(wheel.getByRole('button', { name: 'Metadata', exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: /^beach-compressed\.heic/ })).toBeVisible({ timeout: 4000 });
+  });
+
+  test('iris tap opens the wheel and the hub turns the page', async ({ page }) => {
+    await page.goto('/demo/iris');
+    await page.getByRole('button', { name: /^beach\.heic/ }).click();
+    const wheel = page.getByRole('group', { name: /Convert wheel, page 1 of 2/ });
+    await expect(wheel).toBeVisible();
+    const hub = await centre(wheel);
+    await page.mouse.click(hub.x, hub.y);
+    await expect(page.getByRole('group', { name: /Convert wheel, page 2 of 2/ })).toBeVisible();
+    // The new page's first petal takes focus; the arrows move round the wheel
+    const second = page.getByRole('group', { name: /page 2 of 2/ });
+    await expect(second.getByRole('button', { name: 'BMP', exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(second.getByRole('button', { name: 'ICO', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: /^beach\.ico/ })).toBeVisible({ timeout: 4000 });
+  });
+
+  test('iris keeps the real footage one click away, with chapters', async ({ page }) => {
+    await page.goto('/demo/iris');
+    await page.getByRole('button', { name: 'Watch the real app' }).click();
     const video = page.locator('video');
     await expect(video).toHaveAttribute('poster', /\/media\/iris-footage\.jpg/);
-    await expect(video).toBeVisible();
     const list = page.getByRole('list', { name: 'Chapters' });
-    const titles = ['Drop a file', 'Pick a tool on the wheel', 'Done'];
-    for (const title of titles) await expect(list.getByRole('button', { name: new RegExp(title) })).toBeVisible();
-    await expect(list.getByRole('button', { name: /Drop a file/ })).toHaveAttribute('aria-current', 'step');
-    await list.getByRole('button', { name: /Done/ }).click();
-    await expect(list.getByRole('button', { name: /Done/ })).toHaveAttribute('aria-current', 'step');
-    await expect(list.getByRole('button', { name: /Drop a file/ })).not.toHaveAttribute('aria-current');
+    for (const title of ['Drop a file', 'Pick a tool on the wheel', 'Done']) {
+      await expect(list.getByRole('button', { name: new RegExp(title) })).toBeVisible();
+    }
     await list.getByRole('button', { name: /Pick a tool/ }).click();
     await expect(list.getByRole('button', { name: /Pick a tool/ })).toHaveAttribute('aria-current', 'step');
-    // The footage seeks to the chapter start
     await expect.poll(() => video.evaluate(v => v.currentTime)).toBeGreaterThan(2.5);
-  });
-
-  test('iris play button toggles the footage', async ({ page }) => {
-    await page.goto('/demo/iris');
-    const video = page.locator('video');
-    await page.getByRole('button', { name: 'Pause' }).first().click();
-    await expect.poll(() => video.evaluate(v => v.paused)).toBe(true);
-    await expect(page.getByRole('button', { name: 'Play' }).first()).toBeVisible();
-  });
-
-  test('iris has no simulated wheel or Convert button', async ({ page }) => {
-    await page.goto('/demo/iris');
-    await expect(page.getByRole('button', { name: 'beach.heic' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /Convert/ })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Try it' }).click();
+    await expect(page.getByRole('button', { name: /^beach\.heic/ })).toBeVisible();
   });
 });
 
