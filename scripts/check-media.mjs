@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ffmpeg, ffprobe } from './ffmpeg-bin.mjs';
+import sharp from 'sharp';
 import { createServer } from 'vite';
 
 const LIMIT = 1_572_864;
@@ -75,6 +76,31 @@ for (const path of new Set(files)) {
 
 for (const page of media.casaPages) {
   if (!(page.desktop.captureHeight > 0 && page.mobile.captureHeight > 0)) fail(`${page.handle} has no captureHeight`);
+}
+
+// Full-page captures: slice into viewport-height bands. A near-uniform band (other than the last)
+// means scroll-reveal or lazy images never loaded before the screenshot.
+const bandStd = async (file, left, top, width, height) => {
+  const data = await sharp(file).extract({ left, top, width, height }).greyscale().raw().toBuffer();
+  let sum = 0;
+  for (const v of data) sum += v;
+  const mean = sum / data.length;
+  let sq = 0;
+  for (const v of data) sq += (v - mean) ** 2;
+  return Math.sqrt(sq / data.length);
+};
+const BAND_STD = Number(process.env.BAND_STD ?? 12);
+for (const page of media.casaPages) {
+  for (const [kind, side, bandHeight] of [['desktop', page.desktop, 900], ['mobile', page.mobile, 844]]) {
+    const file = `${publicDir}${side.capture}`;
+    if (!existsSync(file)) continue;
+    const { width, height } = await sharp(file).metadata();
+    const blank = [];
+    for (let top = 0; top + bandHeight < height; top += bandHeight) {
+      if ((await bandStd(file, 0, top, width, bandHeight)) < BAND_STD) blank.push(`${top}-${top + bandHeight}`);
+    }
+    if (blank.length) fail(`${side.capture} has blank bands (${kind}): ${blank.join(', ')}`);
+  }
 }
 
 if (failures) process.exit(1);

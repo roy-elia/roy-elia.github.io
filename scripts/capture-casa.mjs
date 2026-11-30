@@ -63,6 +63,15 @@ const hideShopifyCss =
   'shopify-payment-terms, shop-follow-button, shop-cart-sync { display: none !important; } ' +
   'html, body { overflow-x: clip !important; }';
 
+// Forces scroll-reveal elements to their revealed state, for the full-page screenshot only.
+// The theme pauses every section's animations until it scrolls into view (and pauses them again
+// when it leaves), freezing entrance animations at opacity 0. Let them all run.
+const revealCss =
+  '[data-casa-anim], [data-casa-anim] *, [data-casa-anim]::before, [data-casa-anim]::after, ' +
+  '[data-casa-anim] ::before, [data-casa-anim] ::after { animation-play-state: running !important; } ' +
+  // Sections use content-visibility: auto, which a full-page screenshot leaves unrendered.
+  '* { content-visibility: visible !important; }';
+
 async function open(page, url) {
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
   // The store keeps polling, so networkidle may never arrive; settle for 10 s at most.
@@ -79,6 +88,62 @@ async function open(page, url) {
     }
     await pause(500);
   }
+}
+
+// Scroll-reveal animations and lazy images only fire when scrolled into view, so walk the whole
+// page in viewport-height steps, force images eager, then return to the top for the screenshot.
+async function revealWholePage(page) {
+  if (revealCss) await page.addStyleTag({ content: revealCss });
+  await page.evaluate(() => {
+    for (const img of document.querySelectorAll('img[loading="lazy"]')) img.loading = 'eager';
+    for (const el of document.querySelectorAll('[data-src], [data-srcset]')) {
+      if (el.tagName === 'IMG' && el.dataset.src && !el.currentSrc) el.src = el.dataset.src;
+    }
+  });
+  const step = await page.evaluate(() => window.innerHeight);
+  for (let pass = 0; pass < 2; pass++) {
+    for (let y = 0, steps = 0; steps < 60; y += step, steps++) {
+      await page.evaluate(top => window.scrollTo({ top, behavior: 'instant' }), y);
+      await pause(350);
+      await page.evaluate(() =>
+        Promise.race([
+          Promise.all(
+            [...document.images]
+              .filter(img => {
+                const r = img.getBoundingClientRect();
+                return r.bottom > 0 && r.top < window.innerHeight;
+              })
+              .map(img => img.decode().catch(() => {}))
+          ),
+          new Promise(resolve => setTimeout(resolve, 2000)), // an image that never loads must not hang us
+        ])
+      );
+      const max = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+      if (y >= max) break;
+    }
+  }
+  await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
+  await page.evaluate(() =>
+    Promise.race([
+      Promise.all([...document.images].map(img => img.decode().catch(() => {}))),
+      new Promise(resolve => setTimeout(resolve, 5000)),
+    ])
+  );
+  // Scroll-pinned sections (a sticky stage inside a tall runway) leave screens of empty page in a
+  // full-page screenshot, so collapse each runway to the height of its pinned stage.
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll('*')) {
+      if (getComputedStyle(el).position !== 'sticky') continue;
+      el.style.setProperty('position', 'relative', 'important');
+      el.style.setProperty('top', 'auto', 'important');
+      // The runway can be several wrappers up; let each ancestor size to its content.
+      for (let up = el.parentElement, depth = 0; up && up !== document.body && depth < 5; up = up.parentElement, depth++) {
+        for (const prop of ['height', 'min-height', 'max-height']) up.style.setProperty(prop, 'auto', 'important');
+      }
+    }
+  });
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await pause(4000); // let the entrance animations finish
 }
 
 async function smoothScroll(page, fraction, ms) {
@@ -105,6 +170,7 @@ const browser = await chromium.launch();
 // KINDS=mobile / HANDLES=a,b re-record only those; VIDEO_ONLY=1 skips the full-page captures.
 const onlyKinds = process.env.KINDS ? process.env.KINDS.split(',') : null;
 const onlyHandles = process.env.HANDLES ? process.env.HANDLES.split(',') : null;
+const shotsOnly = !!process.env.SHOTS_ONLY; // skip the recordings, redo the full-page captures
 const videoOnly = !!process.env.VIDEO_ONLY;
 const readJson = file => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return {}; } };
 const heights = readJson(heightsFile);
@@ -117,19 +183,21 @@ try {
     heights[page.handle] ??= {};
     for (const [kind, cfg] of Object.entries(kinds)) {
       if (onlyKinds && !onlyKinds.includes(kind)) continue;
-      // 1. Recording
-      const context = await browser.newContext(cfg.record);
-      const tab = await context.newPage();
-      const t0 = Date.now();
-      await open(tab, page.url);
-      offsets[`${page.handle}-${kind}`] = Number(((Date.now() - t0) / 1000).toFixed(2));
-      await pause(1200);
-      await smoothScroll(tab, 0.6, 8000);
-      await pause(500);
-      const video = tab.video();
-      await context.close();
-      renameSync(await video.path(), `${srcDir}${page.handle}-${kind}.webm`);
+      if (!shotsOnly) {
+        // 1. Recording
+        const context = await browser.newContext(cfg.record);
+        const tab = await context.newPage();
+        const t0 = Date.now();
+        await open(tab, page.url);
+        offsets[`${page.handle}-${kind}`] = Number(((Date.now() - t0) / 1000).toFixed(2));
+        await pause(1200);
+        await smoothScroll(tab, 0.6, 8000);
+        await pause(500);
+        const video = tab.video();
+        await context.close();
+        renameSync(await video.path(), `${srcDir}${page.handle}-${kind}.webm`);
 
+      }
       if (videoOnly) {
         console.log(`recorded ${page.handle} ${kind}`);
         continue;
@@ -138,10 +206,7 @@ try {
       const shotContext = await browser.newContext(cfg.shot);
       const shotTab = await shotContext.newPage();
       await open(shotTab, page.url);
-      await smoothScroll(shotTab, 1, 1500); // triggers lazy images
-      await pause(800);
-      await shotTab.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-      await pause(500);
+      await revealWholePage(shotTab);
       await dismiss(shotTab);
       const png = await shotTab.screenshot({ fullPage: true, type: 'png' });
       const full = sharp(png);
