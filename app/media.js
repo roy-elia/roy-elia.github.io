@@ -11,9 +11,20 @@ const clip = key => ({
   poster: `/media/${key}.jpg`,
 });
 
+// Casa's home devices scroll down each product page in turn and start over after the
+// last (scripts/encode-media.mjs, step 2): the first page is casa-laptop / casa-phone
+const casaHome = device => {
+  const first = clip(`casa-${device}`);
+  const rest = casaHandles.slice(1).map(([handle]) => ({
+    webm: `/media/casa-home/${handle}-${device}.webm`,
+    mp4: `/media/casa-home/${handle}-${device}.mp4`,
+  }));
+  return { ...first, playlist: [first, ...rest] };
+};
+
 export const loops = {
-  'casa-laptop': clip('casa-laptop'),
-  'casa-phone': clip('casa-phone'),
+  'casa-laptop': casaHome('laptop'),
+  'casa-phone': casaHome('phone'),
   // The phone plays the real Telegram review recording; the laptop shows a still
   'pipeline-phone': {
     webm: '/media/pipeline-telegram-real.webm',
