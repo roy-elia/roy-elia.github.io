@@ -2,5 +2,6 @@
   "clipper",
   "iris",
   "roy-flow",
-  "sweep"
+  "sweep",
+  "pipeline-telegram"
 ]
