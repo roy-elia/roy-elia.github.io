@@ -27,6 +27,12 @@ export function liveStatus(state, event) {
   return state;
 }
 
+// CSS zoom scales the page inside the frame as the browser draws it, so its text is
+// painted at the final size. transform: scale() painted the 1280 px page and then
+// shrank the pixels, which left the live site blurry (the Casa viewer does the same).
+const zoomSupported = () =>
+  typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('zoom', '0.5');
+
 // useLayoutEffect warns during the build-time render
 const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -70,10 +76,10 @@ function LiveSite({ status, onStatus }) {
         <iframe
           className={styles.frame}
           src={LIVE_URL}
-          title="Chronolex: when was this written? (live site)"
+          title="Chronolex (live site)"
           width={fit.width}
           height={fit.height}
-          style={{ transform: `scale(${fit.scale})` }}
+          style={zoomSupported() ? { zoom: fit.scale } : { transform: `scale(${fit.scale})` }}
           onLoad={() => report.current('load')}
           onError={() => report.current('error')}
         />
