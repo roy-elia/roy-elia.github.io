@@ -1,0 +1,322 @@
+/* Side-by-side laptop and phone frames showing captures of the live store pages */
+
+.viewer {
+  container-type: inline-size;
+  position: relative;
+  flex: 1;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: var(--spaceL);
+  padding: var(--spaceL) var(--spaceL) var(--spaceXL);
+  color: var(--textBody);
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    color-mix(in lab, var(--primary) 9%, transparent),
+    transparent 65%
+  );
+}
+
+/* Chips and the Scroll / Watch toggle */
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spaceS) var(--spaceM);
+  max-width: 100%;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.chip,
+.mode {
+  padding: 7px 14px;
+  border: 1px solid color-mix(in lab, var(--text) 16%, transparent);
+  border-radius: 999px;
+  font: inherit;
+  font-size: var(--fontSizeBodyXS);
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--textBody);
+  background: color-mix(in lab, var(--text) 4%, transparent);
+  cursor: pointer;
+  transition: color var(--durationS) ease, background var(--durationS) ease,
+    border-color var(--durationS) ease;
+
+  &:hover {
+    color: var(--textTitle);
+    border-color: color-mix(in lab, var(--text) 32%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+.chip[aria-selected='true'] {
+  color: var(--background);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.modes {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: color-mix(in lab, var(--text) 7%, transparent);
+}
+
+.mode {
+  padding: 5px 14px;
+  border-color: transparent;
+  background: transparent;
+
+  &[aria-pressed='true'] {
+    color: var(--textTitle);
+    background: var(--background);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  }
+}
+
+/* The devices. --h is the shared screen height, so both screens line up. */
+.stage {
+  --h: min(58vh, calc((100cqi - 140px) / 2.15), 620px);
+  --bezel: #0b0b0d;
+
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: clamp(20px, 4cqi, 56px);
+  width: 100%;
+}
+
+.device {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.bezel {
+  position: relative;
+  background: var(--bezel);
+  box-shadow: 0 0 0 1px color-mix(in lab, var(--text) 22%, transparent),
+    inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 30px 60px -20px rgb(0 0 0 / 0.55);
+}
+
+.screen {
+  position: relative;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  background: #f4f2ee;
+  outline: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.screen:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+
+/* Laptop: 16:10 screen in a thin black bezel on a wide base */
+[data-frame='laptop'] {
+  .bezel {
+    padding: calc(var(--h) * 0.035) calc(var(--h) * 0.035) calc(var(--h) * 0.045);
+    border-radius: calc(var(--h) * 0.045) calc(var(--h) * 0.045) 6px 6px;
+
+    /* Camera */
+    &::before {
+      content: '';
+      position: absolute;
+      top: calc(var(--h) * 0.013);
+      left: 50%;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #26262b;
+      transform: translateX(-50%);
+    }
+  }
+
+  .screen {
+    width: calc(var(--h) * 1.6);
+    height: var(--h);
+    border-radius: 3px;
+  }
+}
+
+.base {
+  position: relative;
+  width: calc(var(--h) * 1.85);
+  height: calc(var(--h) * 0.035);
+  min-height: 8px;
+  border-radius: 0 0 calc(var(--h) * 0.06) calc(var(--h) * 0.06) / 0 0 100% 100%;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in lab, var(--text) 42%, var(--background)),
+    color-mix(in lab, var(--text) 22%, var(--background))
+  );
+  box-shadow: 0 14px 28px -10px rgb(0 0 0 / 0.5);
+
+  /* Thumb notch */
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 16%;
+    height: 40%;
+    border-radius: 0 0 8px 8px;
+    background: color-mix(in lab, var(--text) 30%, var(--background));
+    transform: translateX(-50%);
+  }
+}
+
+/* Phone: 390:844 screen, rounded, with a dynamic island */
+[data-frame='phone'] {
+  /* The base under the laptop is this tall; keep the screens' bottoms level */
+  padding-bottom: max(calc(var(--h) * 0.035), 8px);
+
+  .bezel {
+    padding: calc(var(--h) * 0.02);
+    border-radius: calc(var(--h) * 0.085);
+
+    &::before {
+      content: '';
+      position: absolute;
+      z-index: 2;
+      top: calc(var(--h) * 0.036);
+      left: 50%;
+      width: 30%;
+      height: calc(var(--h) * 0.032);
+      border-radius: 999px;
+      background: #000;
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+  }
+
+  .screen {
+    width: calc(var(--h) * 390 / 844);
+    height: var(--h);
+    border-radius: calc(var(--h) * 0.068);
+  }
+}
+
+.capture {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #f4f2ee;
+}
+
+.unavailable {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-size: var(--fontSizeBodyS);
+  color: #6b6760;
+  background: #f4f2ee;
+}
+
+/* Under the frames */
+.caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--spaceXS) var(--spaceM);
+  text-align: center;
+}
+
+.name {
+  margin: 0;
+  font-size: var(--fontSizeBodyL);
+  font-weight: 500;
+  color: var(--textTitle);
+}
+
+.link {
+  font-size: var(--fontSizeBodyS);
+  color: var(--primary);
+  text-decoration: none;
+  text-underline-offset: 3px;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+}
+
+.note {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--fontSizeBodyS);
+  color: var(--textLight);
+}
+
+/* Narrow screens: laptop on top, phone underneath */
+@media (max-width: 767px) {
+  .viewer {
+    padding: var(--spaceM) var(--spaceM) var(--spaceXL);
+    gap: var(--spaceM);
+  }
+
+  .chips {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    padding: 2px 24px 2px 2px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+
+    .chip {
+      scroll-snap-align: center;
+    }
+  }
+
+  .controls {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .stage {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  [data-frame='laptop'] {
+    --h: calc((100cqi - 2 * var(--spaceM)) / 1.85);
+  }
+
+  [data-frame='phone'] {
+    --h: min(68vh, 560px);
+
+    padding-bottom: 0;
+  }
+}

@@ -21,8 +21,8 @@ export const projects = [
     device: 'laptop-phone',
     stack: ['Shopify', 'Liquid', 'Python', 'MCP', 'Claude'],
     links: [{ label: 'Live store', href: 'https://casadilumo.com' }],
-    simulated: true,
-    note: 'Built with the Casa Di Lumo team',
+    simulated: false,
+    note: 'Real pages from the live store, captured automatically.',
   },
   {
     id: 'pipeline',

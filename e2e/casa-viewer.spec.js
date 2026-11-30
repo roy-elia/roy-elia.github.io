@@ -1,0 +1,159 @@
+import { expect, test } from '@playwright/test';
+
+const pages = [
+  ['Phoenix Floor Lamp', 'https://casadilumo.com/products/phoenix-floor-lamp'],
+  ['Apōllō Floor Lamp', 'https://casadilumo.com/products/apollo-floor-lamp'],
+  ['Infinity Cube', 'https://casadilumo.com/products/infinity-cube'],
+  ['Infinity OctaMirror', 'https://casadilumo.com/products/infinity-octamirror'],
+  ['Calini Coffee Table', 'https://casadilumo.com/products/calini-coffee-table'],
+];
+
+const LINK = 'Open on casadilumo.com ↗';
+
+// Scroll position of a frame as a share of its scrollable range
+const ratio = frame =>
+  frame.evaluate(el => {
+    const max = el.scrollHeight - el.clientHeight;
+    return max > 0 ? el.scrollTop / max : -1;
+  });
+
+test('five chips with exact names', async ({ page }) => {
+  await page.goto('/demo/casa');
+  const tabs = page.getByRole('tablist').getByRole('tab');
+  await expect(tabs).toHaveText(pages.map(([name]) => name));
+  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+});
+
+test('links point at the exact URLs', async ({ page }) => {
+  await page.goto('/demo/casa');
+  for (const [name, url] of pages) {
+    await page.getByRole('tab', { name }).click();
+    await expect(page.getByRole('tab', { name })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    const link = page.getByRole('link', { name: LINK });
+    await expect(link).toHaveAttribute('href', url);
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(link).toHaveAttribute('rel', /noopener/);
+  }
+});
+
+test('scroll stays in sync', async ({ page }) => {
+  await page.goto('/demo/casa');
+  const laptop = page.locator('[data-frame="laptop"] [data-scroller]');
+  const phone = page.locator('[data-frame="phone"] [data-scroller]');
+  await expect.poll(() => ratio(laptop)).toBeGreaterThanOrEqual(0);
+  await expect.poll(() => ratio(phone)).toBeGreaterThanOrEqual(0);
+  await laptop.evaluate(el => {
+    el.scrollTop = (el.scrollHeight - el.clientHeight) * 0.5;
+  });
+  await expect
+    .poll(async () => Math.abs((await ratio(phone)) - 0.5))
+    .toBeLessThanOrEqual(0.03);
+  // And back the other way
+  await phone.evaluate(el => {
+    el.scrollTop = (el.scrollHeight - el.clientHeight) * 0.2;
+  });
+  await expect
+    .poll(async () => Math.abs((await ratio(laptop)) - 0.2))
+    .toBeLessThanOrEqual(0.03);
+});
+
+test('watch mode plays both', async ({ page }) => {
+  await page.goto('/demo/casa');
+  await page.getByRole('button', { name: 'Watch' }).click();
+  await expect(page.getByRole('button', { name: 'Watch' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  const videos = page.locator('[data-frame] video');
+  await expect(videos).toHaveCount(2);
+  await expect
+    .poll(
+      () =>
+        videos.evaluateAll(
+          list => list.filter(v => !v.paused && v.currentTime > 0).length
+        ),
+      {
+        timeout: 10_000,
+      }
+    )
+    .toBe(2);
+  for (const video of await videos.all()) {
+    expect(await video.evaluate(v => v.muted && v.loop && v.playsInline)).toBe(true);
+  }
+});
+
+test('arrow keys switch pages', async ({ page }) => {
+  await page.goto('/demo/casa');
+  const last = page.getByRole('tab', { name: 'Calini Coffee Table' });
+  await last.click();
+  await page.keyboard.press('ArrowRight');
+  const first = page.getByRole('tab', { name: 'Phoenix Floor Lamp' });
+  await expect(first).toHaveAttribute('aria-selected', 'true');
+  await expect(first).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(last).toHaveAttribute('aria-selected', 'true');
+});
+
+test('missing capture', async ({ page }) => {
+  await page.route('**/infinity-cube-desktop-capture.jpg', route =>
+    route.fulfill({ status: 404 })
+  );
+  await page.goto('/demo/casa');
+  await page.getByRole('tab', { name: 'Infinity Cube' }).click();
+  await expect(
+    page.locator('[data-frame="laptop"]').getByText('Preview unavailable')
+  ).toBeVisible();
+  await expect(
+    page.locator('[data-frame="phone"]').getByText('Preview unavailable')
+  ).toHaveCount(0);
+  await expect(page.getByRole('link', { name: LINK })).toHaveAttribute(
+    'href',
+    'https://casadilumo.com/products/infinity-cube'
+  );
+});
+
+test('no note text when note is null', async ({ page }) => {
+  await page.goto('/demo/casa');
+  await expect(page.getByRole('tablist')).toBeVisible();
+  await expect(page.locator('[data-note]')).toHaveCount(0);
+});
+
+test('only the current and next page captures load', async ({ page }) => {
+  const requested = new Set();
+  page.on('request', req => {
+    const match = req.url().match(/\/media\/casa\/([^/?]+-capture\.jpg)/);
+    if (match) requested.add(match[1]);
+  });
+  await page.goto('/demo/casa');
+  await expect(page.getByRole('tablist')).toBeVisible();
+  const shown = page.locator('[data-frame] img');
+  await expect(shown).toHaveCount(2);
+  for (const img of await shown.all()) {
+    await expect(img).toHaveAttribute('loading', 'eager');
+    await expect(img).toHaveAttribute('decoding', 'async');
+  }
+  const expected = [
+    'apollo-floor-lamp-desktop-capture.jpg',
+    'apollo-floor-lamp-mobile-capture.jpg',
+    'phoenix-floor-lamp-desktop-capture.jpg',
+    'phoenix-floor-lamp-mobile-capture.jpg',
+  ];
+  await expect.poll(() => [...requested].sort()).toEqual(expected);
+  await page.waitForTimeout(500);
+  expect([...requested].sort()).toEqual(expected);
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  test('frames stack', async ({ page }) => {
+    await page.goto('/demo/casa');
+    const laptop = await page.locator('[data-frame="laptop"]').boundingBox();
+    const phone = await page.locator('[data-frame="phone"]').boundingBox();
+    expect(phone.y).toBeGreaterThanOrEqual(laptop.y + laptop.height - 1);
+    expect(laptop.x + laptop.width).toBeLessThanOrEqual(375);
+  });
+});
