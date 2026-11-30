@@ -13,6 +13,7 @@ const projects = [
   { id: 'mais', title: 'When was this written?' },
   { id: 'roy-flow', title: 'Dictate' },
   { id: 'clipper', title: 'Clipper' },
+  { id: 'sweep', title: 'Sweep' },
 ];
 
 const device = (page, id) => page.locator(`[data-device-button="${id}"]`);
