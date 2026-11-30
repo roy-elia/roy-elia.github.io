@@ -801,8 +801,9 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
 
   useFocusTrap(layerRef, { active: phase !== 'closed', onEscape: requestClose });
 
-  // The focus trap only listens once a demo has rendered. Note the clicks that open demos
-  // and any Esc in between, so startOpen can honor an Esc that came first.
+  // The focus trap only listens once a demo has rendered as open. Note the clicks that open
+  // demos and any Esc in between, so startOpen can honor an Esc that came first, and close
+  // on an Esc that lands after startOpen but before that render.
   useEffect(() => {
     const onClick = () => {
       run.current.lastActivationAt = performance.now();
@@ -810,6 +811,9 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
     const onKeyDown = event => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (run.current.phase === 'closed') run.current.lastEscapeAt = performance.now();
+      // startOpen has begun but the trap only listens after the next render: close here
+      // (requestClose ignores the trap's second call for the same Esc)
+      else run.current.requestClose?.();
     };
     window.addEventListener('click', onClick, true);
     document.addEventListener('keydown', onKeyDown);
