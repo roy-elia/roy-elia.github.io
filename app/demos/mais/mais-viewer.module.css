@@ -55,12 +55,18 @@
   }
 }
 
-/* Laptop: a 16:10 screen in a thin black bezel on a wide base. --h is the screen height. */
+/* Laptop, drawn to match the home page's 3D model (scripts/build-device-models.mjs): a 16"
+   laptop with thin even bezels, a 16:10 screen, and the menu-bar strip with the camera
+   notch above it. --h is the screen height; every length is a share of it. */
 .device {
-  --h: min(56vh, calc((100cqi - 2 * var(--spaceL)) / 1.85), 620px);
-  --bezel: #0b0b0d;
-  --body: #2a2a2e;
-  --bodyDark: #1a1a1d;
+  --h: min(56vh, calc((100cqi - 2 * var(--spaceL)) / 1.75), 620px);
+  --strip-h: calc(var(--h) * 0.0343);
+  --glass: #050506;
+  --strip: #111114;
+  --ink: #020203;
+  --body: #2a2b30;
+  --edge: #3a3b41;
+  --bodyDark: #1b1c20;
 
   margin: 0;
   display: flex;
@@ -70,52 +76,72 @@
 
 .bezel {
   position: relative;
-  padding: calc(var(--h) * 0.035) calc(var(--h) * 0.035) calc(var(--h) * 0.045);
-  border-radius: calc(var(--h) * 0.045) calc(var(--h) * 0.045) 6px 6px;
-  background: var(--bezel);
-  box-shadow: 0 0 0 max(calc(var(--h) * 0.005), 2px) var(--body),
-    inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 30px 60px -20px rgb(0 0 0 / 0.55);
+  padding: calc(var(--h) * 0.016) calc(var(--h) * 0.016) calc(var(--h) * 0.05);
+  border-radius: calc(var(--h) * 0.051) calc(var(--h) * 0.051) calc(var(--h) * 0.02)
+    calc(var(--h) * 0.02);
+  background: var(--glass);
+  box-shadow: 0 0 0 max(calc(var(--h) * 0.0074), 2px) var(--body),
+    0 0 0 max(calc(var(--h) * 0.0084), 2.5px) rgb(255 255 255 / 0.07),
+    inset 0 0 0 1px rgb(255 255 255 / 0.05), 0 30px 60px -20px rgb(0 0 0 / 0.55);
 
-  /* Camera */
-  &::before {
+  /* Notch */
+  &::before,
+  &::after {
     content: '';
     position: absolute;
-    top: calc(var(--h) * 0.013);
+    z-index: 2;
     left: 50%;
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: #26262b;
+    pointer-events: none;
+  }
+
+  &::before {
+    top: calc(var(--h) * 0.016);
+    width: calc(var(--h) * 0.24);
+    height: calc(var(--strip-h) + 1px);
+    border-radius: 0 0 calc(var(--h) * 0.012) calc(var(--h) * 0.012);
+    background: var(--ink);
     transform: translateX(-50%);
+  }
+
+  /* Camera */
+  &::after {
+    z-index: 3;
+    top: calc(var(--h) * 0.016 + var(--strip-h) / 2);
+    width: max(calc(var(--h) * 0.011), 3px);
+    height: max(calc(var(--h) * 0.011), 3px);
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #2b3140, #0b0d14 70%);
+    transform: translate(-50%, -50%);
   }
 }
 
 .screen {
   position: relative;
   width: calc(var(--h) * 1.6);
-  height: var(--h);
+  height: calc(var(--h) + var(--strip-h));
   overflow: hidden;
-  border-radius: 3px;
+  border-top: var(--strip-h) solid var(--strip);
+  border-radius: calc(var(--h) * 0.035) calc(var(--h) * 0.035) 0 0;
   background: #f6f4f4;
 }
 
+/* The base, seen edge on: a thin slab a little wider than the lid, with the thumb scoop */
 .base {
   position: relative;
-  width: calc(var(--h) * 1.85);
-  height: calc(var(--h) * 0.035);
-  min-height: 8px;
-  border-radius: 0 0 calc(var(--h) * 0.06) calc(var(--h) * 0.06) / 0 0 100% 100%;
-  background: linear-gradient(to bottom, var(--body), var(--bodyDark));
+  width: calc(var(--h) * 1.72);
+  height: calc(var(--h) * 0.03);
+  min-height: 7px;
+  border-radius: 0 0 calc(var(--h) * 0.05) calc(var(--h) * 0.05) / 0 0 100% 100%;
+  background: linear-gradient(to bottom, var(--edge), var(--body) 30%, var(--bodyDark));
   box-shadow: 0 14px 28px -10px rgb(0 0 0 / 0.5);
 
-  /* Thumb notch */
   &::before {
     content: '';
     position: absolute;
     top: 0;
     left: 50%;
-    width: 16%;
-    height: 40%;
+    width: 15%;
+    height: 38%;
     border-radius: 0 0 8px 8px;
     background: var(--bodyDark);
     transform: translateX(-50%);

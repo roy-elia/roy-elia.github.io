@@ -132,7 +132,7 @@ function screenToFrame(rect, screen, target) {
 function measureLanding(layer) {
   if (!layer) return null;
   const rects = frameKinds.map(kind =>
-    elementRect(layer.querySelector(`[data-frame="${kind}"] [data-frame-screen]`))
+    screenRect(layer.querySelector(`[data-frame="${kind}"] [data-frame-screen]`))
   );
   if (rects.some(rect => !rect || rect.width <= 0 || rect.height <= 0)) return null;
   return { landing: rects[0], followers: rects.slice(1) };
@@ -142,6 +142,22 @@ function elementRect(element) {
   if (!element?.isConnected) return null;
   const { x, y, width, height } = element.getBoundingClientRect();
   return { x, y, width, height };
+}
+
+// A frame's screen without its borders: the laptop's menu-bar strip and the phone's status
+// bar are top borders, and the 3D screens they stand for end below them. Scaled, so a frame
+// mid-move (transformed) measures right too.
+function screenRect(element) {
+  const rect = elementRect(element);
+  if (!rect || !element.offsetWidth || !element.offsetHeight) return rect;
+  const sx = rect.width / element.offsetWidth;
+  const sy = rect.height / element.offsetHeight;
+  return {
+    x: rect.x + element.clientLeft * sx,
+    y: rect.y + element.clientTop * sy,
+    width: element.clientWidth * sx,
+    height: element.clientHeight * sy,
+  };
 }
 
 export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose }) {
@@ -215,7 +231,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       node.style.transform = '';
       node.style.transformOrigin = '0 0';
       const rect = elementRect(node);
-      const screen = elementRect(node.querySelector('[data-frame-screen]')) ?? rect;
+      const screen = screenRect(node.querySelector('[data-frame-screen]')) ?? rect;
       return { node, rect, screen };
     });
     return state.frames;

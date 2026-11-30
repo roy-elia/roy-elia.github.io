@@ -608,8 +608,16 @@ test('a laptop + phone dive lands its screens on the demo frames', async ({ page
       ?.__diveHandle;
     const edges = r => ({ left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height });
     const frame = dialogNode.querySelector('[data-frame="laptop"] [data-frame-screen]');
+    // The screen under the menu-bar strip (a top border), as the 3D screen is
+    const box = frame.getBoundingClientRect();
+    const content = {
+      x: box.x + frame.clientLeft,
+      y: box.y + frame.clientTop,
+      width: frame.clientWidth,
+      height: frame.clientHeight,
+    };
     return {
-      frame: edges(frame.getBoundingClientRect()),
+      frame: edges(content),
       screen: handle ? edges(handle.getScreenRect(0)) : null,
     };
   });

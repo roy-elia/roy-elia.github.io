@@ -10,7 +10,7 @@ Built with [Remix](https://remix.run/) in SPA mode, [Three.js](https://threejs.o
 
 - **Template:** based on [Hamish Williams' open-source portfolio](https://github.com/HamishMW/portfolio), used under the MIT licence (see `LICENSE`). The theme and components come from his work; the content, demos and green accent are mine.
 - **Font:** [Montserrat](https://github.com/JulietaUla/Montserrat) by The Montserrat Project Authors, under the SIL Open Font License 1.1, installed from the [`@fontsource/montserrat`](https://www.npmjs.com/package/@fontsource/montserrat) npm package.
-- **3D models:** the iPhone 11 and MacBook Pro device models (`app/assets/iphone-11.glb`, `app/assets/macbook-pro.glb`) come from the upstream HamishMW/portfolio project, which does not credit an original author.
+- **3D models:** the phone and laptop models (`app/assets/iphone-pro-max.glb`, `app/assets/macbook-pro-16.glb`) are generated from three.js geometry by `scripts/build-device-models.mjs`; run `node scripts/build-device-models.mjs` after changing a dimension there.
 
 ## Develop
 
