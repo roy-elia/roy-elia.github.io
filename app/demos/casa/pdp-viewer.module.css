@@ -215,26 +215,34 @@
   }
 }
 
-/* Phone: a 6.9" Pro Max. Even 1.35%-of-height bezels, squircle corners, the island in a
-   status bar above the page (as in iOS, the page runs below it) */
+/* Phone: a 6.9" Pro Max in natural titanium, matching the 3D model. Even 1.35%-of-height
+   black bezels, round continuous corners, a light titanium band, and the 18 Pro's narrow
+   island over a status bar in the store header's own colour (as Safari tints it), so the
+   screen reads as one surface. The page runs below the bar, as in iOS. */
 [data-frame='phone'] {
   --status-h: calc(var(--h) * 0.0617);
+  --titanium: #b4b5b9;
+  --titaniumShade: #8c8e93;
+  /* The top of the store's header */
+  --status: #0b0a10;
   /* The base under the laptop is this tall; keep the screens' bottoms level */
   padding-bottom: max(calc(var(--h) * 0.03), 7px);
 
   .bezel {
     padding: calc(var(--h) * 0.0135);
-    border-radius: calc(var(--h) * 0.081);
-    corner-shape: squircle;
-    box-shadow: 0 0 0 max(calc(var(--h) * 0.006), 2.5px) var(--edge),
-      0 0 0 max(calc(var(--h) * 0.007), 3px) rgb(255 255 255 / 0.08),
-      inset 0 0 0 1px rgb(255 255 255 / 0.05), 0 30px 60px -20px rgb(0 0 0 / 0.55);
+    border-radius: calc(var(--h) * 0.098);
+    /* The titanium band, lit along its top edge, a hairline where it meets the glass,
+       and the drop shadow */
+    box-shadow: 0 0 0 max(calc(var(--h) * 0.0065), 2.5px) var(--titanium),
+      0 max(calc(var(--h) * -0.002), -1px) 0 max(calc(var(--h) * 0.0065), 2.5px)
+        var(--titaniumShade),
+      inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 30px 60px -20px rgb(0 0 0 / 0.5);
 
-    /* Dynamic Island */
+    /* Dynamic Island: 13.5 x 5.4 mm, 11 pt under the top of the display */
     &::before {
-      top: calc(var(--h) * (0.0135 + 0.012));
-      width: calc(var(--h) * 0.132);
-      height: calc(var(--h) * 0.0385);
+      top: calc(var(--h) * (0.0135 + 0.0115));
+      width: calc(var(--h) * 0.0852);
+      height: calc(var(--h) * 0.0341);
       border-radius: 999px;
       background: var(--ink);
     }
@@ -242,12 +250,12 @@
     /* Its front camera, at the right end */
     &::after {
       z-index: 3;
-      top: calc(var(--h) * (0.0135 + 0.012 + 0.0385 / 2));
-      left: calc(50% + var(--h) * 0.044);
-      width: calc(var(--h) * 0.0165);
-      height: calc(var(--h) * 0.0165);
+      top: calc(var(--h) * (0.0135 + 0.0115 + 0.0341 / 2));
+      left: calc(50% + var(--h) * 0.02555);
+      width: calc(var(--h) * 0.0205);
+      height: calc(var(--h) * 0.0205);
       border-radius: 50%;
-      background: radial-gradient(circle at 35% 35%, #222839, #08090d 70%);
+      background: radial-gradient(circle at 35% 35%, #2c3350, #121626 60%, #08090d);
       transform: translate(-50%, -50%);
     }
   }
@@ -255,9 +263,11 @@
   .screen {
     width: calc(var(--h) * 0.4603);
     height: var(--h);
-    border-radius: calc(var(--h) * 0.067);
-    corner-shape: squircle;
-    border-top: var(--status-h) solid var(--strip);
+    border-radius: calc(var(--h) * 0.0846);
+    border-top: var(--status-h) solid var(--status);
+    /* Behind the page: the rounded inner corners under the bar would show the light
+       screen colour as two slivers */
+    background-color: var(--status);
   }
 }
 

@@ -90,6 +90,9 @@ const well = material('Well', 0x1b1c20, { metalness: 0.3, roughness: 0.55 });
 const hole = material('Hole', 0x060607, { roughness: 0.9 });
 // Antenna bands in the phone's frame
 const antenna = material('Antenna', 0x4a4c53, { metalness: 0.2, roughness: 0.6 });
+// The phone's natural-titanium frame and buttons, and its frosted back glass
+const titanium = material('Titanium', 0xb4b5b9, { metalness: 0.35, roughness: 0.3 });
+const titaniumBack = material('TitaniumBack', 0x9c9ea3, { metalness: 0.2, roughness: 0.6 });
 const hinge = material('Hinge', 0x111113, { metalness: 0.3, roughness: 0.5 });
 
 // Layers in front of the cover glass, far enough apart that no GPU's depth buffer mixes
@@ -128,8 +131,9 @@ function roundedRect(width, height, radius) {
   return s;
 }
 
-/** A continuous-curvature corner (closer to Apple's squircle than a circular arc). */
-function squircleRect(width, height, radius, segments = 12) {
+/** A continuous-curvature corner (closer to Apple's squircle than a circular arc). n is
+ *  the superellipse exponent: 2 is a circular arc, higher is squarer. */
+function squircleRect(width, height, radius, segments = 12, n = 5) {
   const s = new Shape();
   const hw = width / 2;
   const hh = height / 2;
@@ -140,8 +144,8 @@ function squircleRect(width, height, radius, segments = 12) {
       // Superellipse exponent 5 softens the tangent points like the real devices
       const c = Math.cos(t);
       const sn = Math.sin(t);
-      const px = cx + r * Math.sign(c) * Math.abs(c) ** (2 / 5);
-      const py = cy + r * Math.sign(sn) * Math.abs(sn) ** (2 / 5);
+      const px = cx + r * Math.sign(c) * Math.abs(c) ** (2 / n);
+      const py = cy + r * Math.sign(sn) * Math.abs(sn) ** (2 / n);
       if (i === 0 && start === 0) s.moveTo(px, py);
       else s.lineTo(px, py);
     }
@@ -291,34 +295,36 @@ function buildPhone() {
   const W = 78.0 * mm;
   const H = 163.4 * mm;
   const T = 8.75 * mm;
-  const R = 12.8 * mm; // outer corner
+  const R = 15.5 * mm; // outer corner: rounder than the squircle's radius suggests
+  // iPhone corners are continuous curves, softer than Android's squarer ones
+  const corner = 3.4;
   const front = T / 2;
   const back = -T / 2;
 
   // Display: 1320 x 2868 at 460 ppi, 1.15 mm of black glass around it (even on all sides)
   const sw = 72.9 * mm;
   const sh = 158.4 * mm;
-  const sr = 10.6 * mm;
+  const sr = 13.4 * mm;
 
   const scene = new Scene();
 
   // The aluminium band: flat sides, softly rounded front and back edges
-  const band = slab(squircleRect(W, H, R), back, front, 1.3 * mm, 5, 12);
-  scene.add(mesh('Body', edge, band));
+  const band = slab(squircleRect(W, H, R, 16, corner), back, front, 1.3 * mm, 5, 12);
+  scene.add(mesh('Body', titanium, band));
 
   // Front cover glass, flush with the band, slightly inset at the rounded edge
-  const glassShape = squircleRect(W - 1.1 * mm, H - 1.1 * mm, R - 0.55 * mm);
+  const glassShape = squircleRect(W - 1.1 * mm, H - 1.1 * mm, R - 0.55 * mm, 16, corner);
   scene.add(mesh('Glass', glass, face(glassShape, front + layer.glass, 12)));
 
   // Back glass panel (matte) and the full-width camera plateau
-  const backPanel = face(squircleRect(W - 1.1 * mm, H - 1.1 * mm, R - 0.55 * mm), 0, 12);
+  const backPanel = face(squircleRect(W - 1.1 * mm, H - 1.1 * mm, R - 0.55 * mm, 16, corner), 0, 12);
   backPanel.rotateY(Math.PI);
   backPanel.translate(0, 0, back - 0.0005);
   const plateauH = 40 * mm;
   const plateauY = H / 2 - 1.4 * mm - plateauH / 2;
   const plateau = slab(roundedRect(W - 2.6 * mm, plateauH, [R - 1.4 * mm, R - 1.4 * mm, 6 * mm, 6 * mm]), -1.6 * mm, 0, 0.6 * mm, 2, 8);
   plateau.translate(0, plateauY, back);
-  scene.add(mesh('Back', aluminium, [backPanel, plateau]));
+  scene.add(mesh('Back', titaniumBack, [backPanel, plateau]));
 
   // Three lenses in a triangle on the left of the plateau, flash and sensor on the right
   const lensParts = [];
@@ -345,7 +351,7 @@ function buildPhone() {
     dot.translate(dx, plateauY + dy, back - 1.6 * mm - 0.2 * mm);
     lensParts.push(dot);
   }
-  scene.add(mesh('LensRings', edge, lensRing));
+  scene.add(mesh('LensRings', titanium, lensRing));
   scene.add(mesh('Lenses', lens, lensParts));
 
   // Buttons: action and volume on the left, side button and camera control on the right
@@ -356,7 +362,7 @@ function buildPhone() {
   };
   const side = W / 2 - 0.25 * mm;
   scene.add(
-    mesh('Buttons', edge, [
+    mesh('Buttons', titanium, [
       button(-side, H / 2 - 31 * mm, 6.5 * mm),
       button(-side, H / 2 - 47 * mm, 10 * mm),
       button(-side, H / 2 - 61 * mm, 10 * mm),
@@ -365,23 +371,28 @@ function buildPhone() {
     ])
   );
 
-  // The display. Like iOS, content starts under a status bar (59 of 956 pt) in dark mode:
-  // the clock in the left ear, signal, Wi-Fi and battery in the right, the true-black
-  // island between them. The screenshot (390:844, taller than what is left) fills the
-  // rest, cropped at the bottom. The bar's panel runs under the whole screen, so its
-  // rounded top corners need no shape of their own.
+  // The display. Like iOS, content starts under a 59 pt status bar that takes the colour
+  // of the top of the page below it (as Safari tints it), so there is no band: the
+  // island floats over one continuous screen. `StatusTint` samples only the screenshot's
+  // top row (model.jsx gives it the screen's texture); it runs under the whole screen,
+  // so its rounded top corners need no shape of their own. The screenshot (390:844,
+  // taller than what is left) fills the rest, cropped at the bottom.
   const pt = sh / 956;
   const statusH = 59 * pt;
   const contentH = sh - statusH;
   const vSpan = contentH / sw / (844 / 390);
-  scene.add(mesh('StatusBar', bar, face(squircleRect(sw, sh, sr), front + layer.bar, 12)));
-  const content = face(roundedRect(sw, contentH, [0, 0, sr * 0.92, sr * 0.92]), front + layer.screen, 12, vSpan);
+  const tint = face(squircleRect(sw, sh, sr, 16, corner), front + layer.bar, 12);
+  const tintUv = tint.attributes.uv;
+  for (let i = 0; i < tintUv.count; i++) tintUv.setY(i, 0.004);
+  scene.add(mesh('StatusTint', bar, tint));
+  const content = face(roundedRect(sw, contentH, [0, 0, sr * 0.8, sr * 0.8]), front + layer.screen, 12, vSpan);
   content.translate(0, -statusH / 2, 0);
   scene.add(mesh('Screen', screen, content));
 
-  // Dynamic Island: a 126 x 37 pt pill, 11 pt under the top, with its front camera
-  const iw = 126 * pt;
-  const ih = 37 * pt;
+  // Dynamic Island, the 18 Pro's narrower one: 13.5 x 5.4 mm, 11 pt under the top, with
+  // its front camera at the right end
+  const iw = 13.5 * mm;
+  const ih = 5.4 * mm;
   const iy = sh / 2 - 11 * pt - ih / 2;
   const island = face(roundedRect(iw, ih, ih / 2), front + layer.cutout, 24);
   island.translate(0, iy, 0);
@@ -396,14 +407,16 @@ function buildPhone() {
   scene.add(mesh('IslandCamera', pupil, eye));
   scene.add(mesh('IslandGlint', emissive('IslandGlint', 0x2c3350), glint));
 
-  // Status glyphs, centred in each ear of the bar
+  // Status glyphs, centred in each ear of the bar, a size down from iOS's so they read
+  // as detail, not as text competing with the page
   const z = front + layer.glyph;
+  const gpt = pt * 0.82;
   const earL = (-sw / 2 + -iw / 2) / 2;
   const earR = (sw / 2 + iw / 2) / 2;
-  const clock = text('9:41', 0, iy, z, 16.5 * pt);
-  clock.geos.forEach(g => g.translate(earL - clock.width / 2 + 3 * pt, 0, 0));
-  const icons = row(0, iy, z, pt, [x => signal(x, iy, z, pt), x => wifi(x, iy, z, pt), x => battery(x, iy, z, pt)], 5.5);
-  [...icons.geos, ...icons.dim].forEach(g => g.translate(earR - icons.width / 2 - 2 * pt, 0, 0));
+  const clock = text('9:41', 0, iy, z, 14 * pt);
+  clock.geos.forEach(g => g.translate(earL - clock.width / 2 + 4 * pt, 0, 0));
+  const icons = row(0, iy, z, gpt, [x => signal(x, iy, z, gpt), x => wifi(x, iy, z, gpt), x => battery(x, iy, z, gpt)], 5.5);
+  [...icons.geos, ...icons.dim].forEach(g => g.translate(earR - icons.width / 2 - 3 * pt, 0, 0));
   scene.add(mesh('StatusGlyphs', glyph, [...clock.geos, ...icons.geos]));
   scene.add(mesh('StatusGlyphsDim', glyphDim, icons.dim));
 
@@ -634,11 +647,12 @@ function buildLaptop() {
   const menuY = stripCy;
   const left = -dw / 2 + 20 * pt;
   const menus = row(left, menuY, gz, pt, [
-    x => text('Finder', x, menuY, gz, 13 * pt),
-    ...['File', 'Edit', 'View', 'Go', 'Window', 'Help'].map(word => x => text(word, x, menuY, gz, 13 * pt, fontRegular)),
-  ], 20);
-  const clock = text('Mon Dec 1  9:41', 0, menuY, gz, 13 * pt, fontRegular);
-  const tray = row(0, menuY, gz, pt, [x => wifi(x, menuY, gz, pt), x => battery(x, menuY, gz, pt)], 14);
+    x => text('Finder', x, menuY, gz, 10.5 * pt),
+    ...['File', 'Edit', 'View', 'Go', 'Window', 'Help'].map(word => x => text(word, x, menuY, gz, 10.5 * pt, fontRegular)),
+  ], 17);
+  const clock = text('Mon Dec 1  9:41', 0, menuY, gz, 10.5 * pt, fontRegular);
+  const tpt = pt * 0.85;
+  const tray = row(0, menuY, gz, tpt, [x => wifi(x, menuY, gz, tpt), x => battery(x, menuY, gz, tpt)], 14);
   const right = dw / 2 - 20 * pt;
   clock.geos.forEach(g => g.translate(right - clock.width, 0, 0));
   [...tray.geos, ...tray.dim].forEach(g => g.translate(right - clock.width - 18 * pt - tray.width, 0, 0));

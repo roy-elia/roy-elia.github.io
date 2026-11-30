@@ -68,6 +68,8 @@ const MeshType = {
   Frame: 'Frame',
   Logo: 'Logo',
   Screen: 'Screen',
+  // The phone's status bar: samples the top row of whatever the screen shows
+  StatusTint: 'StatusTint',
 };
 
 // Start fetching screen recordings half a viewport before the model scrolls in
@@ -965,6 +967,9 @@ const Device = ({
   const reduceMotion = useReducedMotion();
   const placeholderScreen = useRef();
   const screenNode = useRef();
+  const statusTint = useRef();
+  // The clock and icons on it, and the dimmed parts (battery outline)
+  const statusGlyphs = useRef({});
   const videoShown = useRef(false);
   const stillFailed = useRef(false);
   const placeholderFaded = useRef(false);
@@ -975,6 +980,37 @@ const Device = ({
     const promise = new Promise(r => (resolve = r));
     return { promise, resolve };
   });
+
+  // The status bar takes the colour of the top of the page, as Safari tints it: one
+  // average of the still's top rows, set once, so it holds steady while a recording
+  // scrolls the page under it (sampling the live picture striped it like a barcode)
+  const tintFrom = texture => {
+    const tint = statusTint.current;
+    const image = texture?.image;
+    if (!tint || !image?.width) return;
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 16;
+      canvas.height = 1;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      context.drawImage(image, 0, 0, image.width, Math.max(1, image.height * 0.012), 0, 0, 16, 1);
+      const data = context.getImageData(0, 0, 16, 1).data;
+      const rgb = [0, 1, 2].map(c => {
+        let sum = 0;
+        for (let i = c; i < data.length; i += 4) sum += data[i];
+        return sum / 16 / 255;
+      });
+      tint.material.color = new Color().setRGB(...rgb, SRGBColorSpace);
+      // Black glyphs on a light bar, white on a dark one, as iOS does
+      const [r, g, b] = rgb;
+      const light = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6;
+      const { bright, dim } = statusGlyphs.current;
+      bright?.material.color.set(light ? 0x000000 : 0xf2f2f4);
+      dim?.material.color.set(light ? 0x8e8e93 : 0x6c6c72);
+    } catch {
+      // A tainted or undecodable image: keep the dark default
+    }
+  };
 
   const fadeOutPlaceholder = () => {
     if (placeholderFaded.current || !placeholderScreen.current) return;
@@ -1009,6 +1045,7 @@ const Device = ({
       node.material.map = texture;
       // A material already drawn without a map needs a new shader to sample one
       node.material.needsUpdate = true;
+      tintFrom(texture);
     };
 
     // Generate promises to await when ready
@@ -1027,6 +1064,17 @@ const Device = ({
         // Models built by scripts/build-device-models.mjs carry their own finishes
         if (node.material && !node.material.userData?.authored) {
           node.material.color = new Color(0x1f2025);
+        }
+
+        if (node.name === 'StatusGlyphs') statusGlyphs.current.bright = node;
+        if (node.name === 'StatusGlyphsDim') statusGlyphs.current.dim = node;
+
+        if (node.name === MeshType.StatusTint) {
+          // Dark until the screen has a picture to take its colour from
+          node.material = new MeshBasicMaterial({ color: 0x1c1c1f, toneMapped: false });
+          // A flat colour, not a picture: drop the top-row UVs' map entirely
+          node.material.map = null;
+          statusTint.current = node;
         }
 
         if (node.name === MeshType.Screen) {

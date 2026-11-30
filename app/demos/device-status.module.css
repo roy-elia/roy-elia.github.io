@@ -40,8 +40,8 @@
   width: calc(var(--h) * 0.4603);
   /* 59 pt: its centre line is the island's (11 pt down plus half its 37 pt) */
   height: calc(var(--pt) * 59);
-  /* Leave the island's width clear between the ears */
-  gap: calc(var(--pt) * 126);
+  /* Leave the island's width (13.5 mm, 82 pt) clear between the ears */
+  gap: calc(var(--pt) * 82);
 
   .clock,
   .icons {
@@ -52,25 +52,26 @@
   }
 
   .clock {
-    font-size: calc(var(--pt) * 17);
+    /* A size down from iOS's 17 pt: detail, not text competing with the page */
+    font-size: calc(var(--pt) * 14);
     font-weight: 600;
     letter-spacing: -0.01em;
   }
 
   .icons {
-    gap: calc(var(--pt) * 5.5);
+    gap: calc(var(--pt) * 4.5);
   }
 
   .signal {
-    width: calc(var(--pt) * 17);
+    width: calc(var(--pt) * 14);
   }
 
   .wifi {
-    width: calc(var(--pt) * 15.4);
+    width: calc(var(--pt) * 12.6);
   }
 
   .battery {
-    width: calc(var(--pt) * 27);
+    width: calc(var(--pt) * 22);
   }
 }
 
@@ -84,13 +85,13 @@
   width: calc(var(--h) * 1.6);
   height: calc(var(--h) * 0.0343);
   padding: 0 calc(var(--pt) * 20);
-  font-size: calc(var(--pt) * 13);
+  font-size: calc(var(--pt) * 10.5);
 
   .menus,
   .icons {
     display: flex;
     align-items: center;
-    gap: calc(var(--pt) * 20);
+    gap: calc(var(--pt) * 17);
   }
 
   b {
@@ -98,14 +99,14 @@
   }
 
   .icons {
-    gap: calc(var(--pt) * 16);
+    gap: calc(var(--pt) * 14);
   }
 
   .wifi {
-    width: calc(var(--pt) * 15.4);
+    width: calc(var(--pt) * 13);
   }
 
   .battery {
-    width: calc(var(--pt) * 27);
+    width: calc(var(--pt) * 23);
   }
 }
