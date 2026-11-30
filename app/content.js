@@ -69,6 +69,7 @@ export const projects = [
       { label: 'Code', href: 'https://github.com/roy-elia/MAISProject' },
     ],
     simulated: false,
+    note: 'The real site, running inside the laptop screen. Scroll to the demo and type your own comment.',
   },
   {
     id: 'roy-flow',
