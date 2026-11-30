@@ -66,6 +66,14 @@ const guard = `<script>
     event.preventDefault();
     window.open('__PRODUCT__', '_blank', 'noopener');
   }, true);
+  // Esc inside the page reaches the demo around it, so the keyboard can always close it
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || window.parent === window) return;
+    try {
+      const target = window.frameElement || window.parent.document.body;
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    } catch {}
+  });
   // The store's JSON endpoints refuse cross-origin calls: the product data and the
   // recommendations were saved next to this page, and the cart answers empty
   const own = name => new URL('__HANDLE__.' + name, location.href).href;

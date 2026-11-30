@@ -300,6 +300,7 @@ test('the tabpanel is focusable in watch mode, and not in scroll mode', async ({
 
 test('the capture layout does not depend on :has()', async ({ page }) => {
   await page.goto('/demo/casa');
+  await openSnapshot(page);
   const picture = page.locator('[data-frame="laptop"] picture');
   await expect(picture).toHaveCount(1);
   expect(await picture.evaluate(el => getComputedStyle(el).display)).toBe('contents');
