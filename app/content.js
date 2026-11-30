@@ -32,8 +32,12 @@ export const projects = [
       'A 5-agent LangGraph pipeline that makes tennis Shorts, with SHA-256-bound human approval in Telegram and fail-closed publishing.',
     device: 'phone',
     stack: ['Python', 'LangGraph', 'Qwen2.5-VL', 'Telegram'],
-    links: [{ label: 'Code', href: 'https://github.com/roy-elia/AlcarazAttackPipeline' }],
-    simulated: true,
+    links: [
+      { label: 'Code', href: 'https://github.com/roy-elia/AlcarazAttackPipeline' },
+      { label: 'YouTube channel', href: 'https://www.youtube.com/@AlcarazAttack' },
+    ],
+    simulated: false,
+    note: 'The channel’s most-viewed Short, playing inside the frame. Switch to Telegram approval for the review step.',
   },
   {
     id: 'iris',

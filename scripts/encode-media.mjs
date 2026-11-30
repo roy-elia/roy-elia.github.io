@@ -1,6 +1,7 @@
 // Encodes raw recordings in media-src/ to WebM (VP9) + MP4 (H.264) under public/media/.
 // Every video must stay under 1.5 MB; if not, CRF goes up by 3 (max 3 retries), then it fails.
 // Roy's real Mac clips (media-src/<id>-real.mov) win over the scripted loops when present.
+// media-src/pipeline-telegram-real.mov (the Telegram review flow) is encoded on its own.
 // It also (re)writes the 720 px copies of the Casa desktop captures.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -91,7 +92,9 @@ const loopIds = {
   clipper: LAPTOP,
   sweep: LAPTOP,
 };
-const realIds = ['iris', 'clipper', 'roy-flow'];
+const realIds = ['iris', 'clipper', 'roy-flow', 'sweep', 'pipeline-telegram'];
+// Real clips that are not a demo loop: shown inside a demo, never replacing its loop
+const realOnly = { 'pipeline-telegram': PHONE };
 const done = [];
 
 // 1. Casa page clips (10 s from the moment the page has settled)
@@ -146,6 +149,12 @@ for (const [id, size] of Object.entries(loopIds)) {
     continue;
   }
   encode([seg(src, loopOffsets[id] ?? 1)], size, `${outDir}${id}`, true);
+}
+for (const [id, size] of Object.entries(realOnly)) {
+  const mov = `${srcDir}${id}-real.mov`;
+  if (!existsSync(mov)) continue;
+  encode([seg(mov, 0)], size, `${outDir}${id}-real`, true);
+  real.push(id);
 }
 // Merge with the clips listed before: one encoded elsewhere stays while its mp4 exists
 const realList = mergeRealIds(
