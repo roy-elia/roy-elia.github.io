@@ -6,6 +6,7 @@ import { Icon } from '~/components/icon';
 import { Loader } from '~/components/loader';
 import { Text } from '~/components/text';
 import { DemoErrorBoundary } from './demo-error-boundary';
+import { releaseGateIfHeld } from './gate';
 import { chooseTransition } from '~/components/dive/choose-transition';
 import { createFrameMonitor } from '~/components/dive/frame-monitor';
 import { setActiveScene } from '~/components/model/render-gate';
@@ -709,8 +710,9 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         state.handle.setHidden(false);
         state.handle.endDive();
       }
-      // Also covers a release still pending from finishClose (the seq bump cancels it)
-      setActiveScene(null);
+      // Also covers a release still pending from finishClose (the seq bump cancels it).
+      // Only a gate the takeover holds: never one another owner has taken since.
+      releaseGateIfHeld([TAKEOVER_SCENE, state.diving ? state.handle?.sceneId : null]);
       if (state.phase !== 'closed') {
         delete document.documentElement.dataset.diveFallback;
         window.removeEventListener('resize', state.onResize);
