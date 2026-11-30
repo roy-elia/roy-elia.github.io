@@ -9,15 +9,19 @@ import { Text } from '~/components/text';
 import { useTheme } from '~/components/theme-provider';
 import { Transition } from '~/components/transition';
 import { Loader } from '~/components/loader';
-import { useWindowSize } from '~/hooks';
-import { Suspense, lazy, useRef, useState } from 'react';
+import { useInViewport, useWindowSize } from '~/hooks';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { loadImageFromSrcSet } from '~/utils/image';
 import { media } from '~/utils/style';
 import { useHydrated } from '~/hooks/useHydrated';
 import styles from './project-summary.module.css';
 
-const Model = lazy(() =>
-  import('~/components/model').then(module => ({ default: module.Model }))
-);
+const importModel = () => import('~/components/model');
+const Model = lazy(() => importModel().then(module => ({ default: module.Model })));
+
+// A viewport ahead of the section: fetch the 3D code, the device and its screen still
+// before the section scrolls in, so the device is ready when it appears
+const nearViewportOptions = { rootMargin: '100% 0px' };
 
 export function ProjectSummary({
   id,
@@ -46,7 +50,34 @@ export function ProjectSummary({
   const isMobile = width <= media.tablet;
   const indexText = index < 10 ? `0${index}` : index;
   const phoneSizes = `(max-width: ${media.tablet}px) 30vw, 20vw`;
-  const laptopSizes = `(max-width: ${media.tablet}px) 80vw, 40vw`;
+  // The laptop's still is also what the dive zooms to fill the window, so pick the
+  // candidate for the full window width, not the resting screen's (40vw picked the
+  // 1280 px still at 1440 @2x, then the dive stretched it to 2880 px)
+  const laptopSizes = '100vw';
+  const nearViewport = useInViewport(sectionRef, true, nearViewportOptions);
+
+  useEffect(() => {
+    if (!nearViewport || !isHydrated) return;
+    const preloadScene = () => {
+      importModel().catch(() => {});
+      for (const { url, texture } of getSceneProps().models) {
+        // Same URLs the Model loads later: they come from the HTTP and image caches
+        fetch(url, { priority: 'low' }).catch(() => {});
+        loadImageFromSrcSet({ src: texture.placeholder }).catch(() => {});
+        loadImageFromSrcSet(texture).catch(() => {});
+      }
+    };
+    // Not on first load: the first section sits within a viewport of the fold, and
+    // fetching its 3D code before the visitor moves would slow the intro. The first
+    // scroll still gives a full viewport of head start.
+    if (window.scrollY > 0) {
+      preloadScene();
+      return;
+    }
+    window.addEventListener('scroll', preloadScene, { once: true, passive: true });
+    return () => window.removeEventListener('scroll', preloadScene);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nearViewport, isHydrated]);
 
   function handleModelLoad() {
     setModelLoaded(true);

@@ -26,6 +26,13 @@ export function liveStatus(state, event) {
   return state;
 }
 
+// CSS zoom draws the site at its final size: the frame keeps its 1280 / 390 px viewport,
+// sees the matching devicePixelRatio, and paints every glyph at the pixels it fills. A
+// transform: scale() drew it at 2x and resampled it down, softer and slower (Casa's frames
+// moved to zoom for the same reason). Checked in Chromium and WebKit: innerWidth stays 1280.
+const zoomSupported = () =>
+  typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('zoom', '0.5');
+
 // useLayoutEffect warns during the build-time render
 const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -72,7 +79,7 @@ function LiveSite({ status, onStatus }) {
           title="Chronolex: when was this written? (live site)"
           width={fit.width}
           height={fit.height}
-          style={{ transform: `scale(${fit.scale})` }}
+          style={zoomSupported() ? { zoom: fit.scale } : { transform: `scale(${fit.scale})` }}
           onLoad={() => report.current('load')}
           onError={() => report.current('error')}
         />

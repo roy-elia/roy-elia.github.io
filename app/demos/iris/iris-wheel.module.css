@@ -13,8 +13,10 @@
   color: #fff;
   opacity: 0;
   transform: scale(0.4);
+  /* No will-change: a layer promoted ahead of time keeps the raster it was given at
+     scale(0.4), so the open wheel showed blurry petals and labels. The transition
+     composites the move by itself, and the browser redraws it sharp at rest. */
   transition: transform 360ms var(--spring), opacity 180ms ease-out;
-  will-change: transform;
   pointer-events: none;
 }
 

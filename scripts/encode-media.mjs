@@ -1,7 +1,10 @@
 // Encodes raw recordings in media-src/ to WebM (VP9) + MP4 (H.264) under public/media/.
-// Every video must stay under 1.5 MB; if not, CRF goes up by 3 (max 3 retries), then it fails.
+// Screen content: text must stay crisp, so quality comes first (x264 CRF 18, VP9 CRF 30) and
+// CRF only steps up (by 2, max 3 retries) if a clip is over 2.5 MB. Keyframes every 2 s so a
+// loop starts and seeks fast; MP4s carry +faststart. Posters are the first frame, taken from
+// the source (not the compressed clip) at full size, JPEG q85 without chroma subsampling.
 // The Casa clips are the exception: a ~27 s pass down a whole page, made from the captures,
-// under 3 MB (ONLY_CASA=1 stops after them, LOOPS_ONLY=1 makes only the home page's two).
+// under 4 MB (ONLY_CASA=1 stops after them, LOOPS_ONLY=1 makes only the home page's two).
 // Roy's real Mac clips (media-src/<id>-real.mov) win over the scripted loops when present.
 // media-src/pipeline-telegram-real.mov (the Telegram review flow) is encoded on its own.
 // It also (re)writes the 720 px copies of the Casa desktop captures.
@@ -19,21 +22,52 @@ const rootUrl = new URL('..', import.meta.url);
 const srcDir = fileURLToPath(new URL('media-src/', rootUrl));
 const outDir = fileURLToPath(new URL('public/media/', rootUrl));
 const realFile = fileURLToPath(new URL('app/media-real.json', rootUrl));
-const LIMIT = 1_572_864;
+const LIMIT = 2_621_440; // 2.5 MB
 const CLIP = 10; // seconds
 const LAPTOP = [1280, 800];
 // The home page's laptop loops: the 3D screen spans ~820 CSS px at 1440 wide, ~1640 device
 // px on a 2x display, so a 1280 px loop was upscaled (soft text). The demo players keep 1280.
+// The home page's Casa laptop pass uses it too.
 const LAPTOP_LOOP = [1920, 1200];
 const PHONE = [780, 1688];
 // ONLY=iris,clipper re-encodes just those demo loops (and skips the Casa steps)
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
-const FPS = 25;
+// Never above the source's own rate: resampling 30 to 25 fps judders and blurs motion
+const MAX_FPS = 30;
+const KEY_SECONDS = 2;
 
 mkdirSync(`${outDir}casa/`, { recursive: true });
 
 const readJson = file => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {});
 const loopOffsets = readJson(`${srcDir}loop-offsets.json`);
+
+const sourceFps = file => {
+  const [n, d] = execFileSync(
+    ffprobe,
+    ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=r_frame_rate', '-of', 'csv=p=0', file],
+    { encoding: 'utf8' }
+  )
+    .trim()
+    .split('/')
+    .map(Number);
+  return Math.min(MAX_FPS, Math.round(n / (d || 1)) || MAX_FPS);
+};
+
+// Codec flags for screen content. yuv420p stays for Safari/iOS hardware decode.
+const encoderArgs = (codec, crf, fps, keySeconds = KEY_SECONDS) =>
+  codec === 'vp9'
+    ? ['-c:v', 'libvpx-vp9', '-crf', String(crf), '-b:v', '0', '-row-mt', '1', '-tile-columns', '2',
+       '-deadline', 'good', '-cpu-used', '2', '-pix_fmt', 'yuv420p', '-g', String(fps * keySeconds), '-an']
+    : ['-c:v', 'libx264', '-crf', String(crf), '-preset', 'slow', '-tune', 'animation',
+       '-pix_fmt', 'yuv420p', '-g', String(fps * keySeconds), '-an', '-movflags', '+faststart'];
+
+// The first frame of a filter graph's output, as a sharp full-size JPEG poster
+async function writePoster(ffmpegArgs, file) {
+  const png = execFileSync(ffmpeg, ['-v', 'error', ...ffmpegArgs, '-frames:v', '1', '-c:v', 'png', '-f', 'image2pipe', '-'], {
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  await sharp(png).jpeg({ quality: 85, chromaSubsampling: '4:4:4', mozjpeg: true }).toFile(file);
+}
 
 const duration = file =>
   Number(
@@ -43,46 +77,46 @@ const duration = file =>
   );
 
 // segments: [{ src, start, length }]. One segment = a trim; several = concatenated montage.
-function filterFor(segments, [w, h]) {
+function filterFor(segments, [w, h], fps) {
   const parts = segments.map(
     (s, i) =>
       `[${i}:v]trim=start=${s.start}:duration=${s.length},setpts=PTS-STARTPTS,` +
-      `scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},fps=${FPS}[v${i}]`
+      `scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},fps=${fps}[v${i}]`
   );
   const joined = segments.map((_, i) => `[v${i}]`).join('');
   return [...parts, `${joined}concat=n=${segments.length}:v=1:a=0[v]`].join(';');
 }
 
-function run(segments, size, outFile, codec) {
+const CRF_TRIES = { vp9: [30, 32, 34, 36], h264: [18, 20, 22, 24] };
+
+function run(segments, size, outFile, codec, fps) {
   const inputs = segments.flatMap(s => ['-i', s.src]);
-  const tries = codec === 'vp9' ? [38, 41, 44, 47] : [28, 31, 34, 37];
-  for (const crf of tries) {
-    const enc =
-      codec === 'vp9'
-        ? ['-c:v', 'libvpx-vp9', '-crf', String(crf), '-b:v', '0', '-row-mt', '1', '-an']
-        : ['-c:v', 'libx264', '-crf', String(crf), '-preset', 'slow', '-pix_fmt', 'yuv420p', '-an', '-movflags', '+faststart'];
+  for (const crf of CRF_TRIES[codec]) {
     execFileSync(
       ffmpeg,
-      ['-y', '-v', 'error', ...inputs, '-filter_complex', filterFor(segments, size), '-map', '[v]', ...enc, outFile],
+      ['-y', '-v', 'error', ...inputs, '-filter_complex', filterFor(segments, size, fps), '-map', '[v]',
+       ...encoderArgs(codec, crf, fps), outFile],
       { stdio: 'inherit' }
     );
     const bytes = statSync(outFile).size;
     if (bytes <= LIMIT) return { bytes, crf };
     console.warn(`  ${outFile} is ${bytes} bytes at CRF ${crf}; retrying`);
   }
-  throw new Error(`${outFile} is still over 1.5 MB after 3 retries`);
+  throw new Error(`${outFile} is still over ${LIMIT} bytes after 3 retries`);
 }
 
 // ONLY_PHONE=1 re-encodes just the phone-sized clips.
-function encode(segments, size, base, poster = false) {
+async function encode(segments, size, base, poster = false) {
   if (process.env.ONLY_PHONE && size !== PHONE) return;
+  const fps = Math.min(...segments.map(s => sourceFps(s.src)));
   const lines = [];
   for (const [codec, ext] of [['vp9', 'webm'], ['h264', 'mp4']]) {
-    const { bytes, crf } = run(segments, size, `${base}.${ext}`, codec);
+    const { bytes, crf } = run(segments, size, `${base}.${ext}`, codec, fps);
     lines.push(`${ext} ${(bytes / 1024).toFixed(0)} KB (CRF ${crf})`);
   }
   if (poster) {
-    execFileSync(ffmpeg, ['-y', '-v', 'error', '-i', `${base}.mp4`, '-frames:v', '1', '-q:v', '4', `${base}.jpg`]);
+    const inputs = segments.flatMap(s => ['-i', s.src]);
+    await writePoster([...inputs, '-filter_complex', filterFor(segments, size, fps), '-map', '[v]'], `${base}.jpg`);
   }
   console.log(`${base.replace(outDir, '')}: ${lines.join(', ')}, ${duration(`${base}.mp4`).toFixed(1)} s`);
 }
@@ -109,7 +143,7 @@ const done = [];
 const CASA_FPS = 30;
 const CASA_HOLD = 1.5; // seconds at the top and at the bottom
 const CASA_MOVE = 24; // seconds from the top to the bottom, the same for laptop and phone
-const CASA_LIMIT = 3_145_728;
+const CASA_LIMIT = 4_194_304; // 4 MB: 27 s of scrolling text at 1920 px
 
 async function casaPan(handle, kind, [w, h], base, poster = false) {
   if (process.env.ONLY_PHONE && kind !== 'mobile') return;
@@ -126,15 +160,11 @@ async function casaPan(handle, kind, [w, h], base, poster = false) {
   const lines = [];
   for (const [codec, ext] of [['vp9', 'webm'], ['h264', 'mp4']]) {
     const out = `${base}.${ext}`;
-    const tries = codec === 'vp9' ? [34, 37, 40, 43] : [24, 27, 30, 33];
+    const tries = codec === 'vp9' ? [32, 34, 36, 38, 40] : [24, 26, 28, 30];
     let done = null;
     for (const crf of tries) {
-      const enc =
-        codec === 'vp9'
-          ? ['-c:v', 'libvpx-vp9', '-crf', String(crf), '-b:v', '0', '-row-mt', '1',
-             '-deadline', 'good', '-cpu-used', '3', '-g', String(CASA_FPS * 4)]
-          : ['-c:v', 'libx264', '-crf', String(crf), '-preset', 'slow', '-tune', 'animation',
-             '-pix_fmt', 'yuv420p', '-g', String(CASA_FPS * 4), '-movflags', '+faststart'];
+      // A 27 s pan only needs a keyframe at its start; 4 s GOPs keep the scrolling text sharper
+      const enc = encoderArgs(codec, crf, CASA_FPS, 4);
       execFileSync(
         ffmpeg,
         ['-y', '-v', 'error', '-loop', '1', '-framerate', String(CASA_FPS), '-t', String(total),
@@ -151,9 +181,7 @@ async function casaPan(handle, kind, [w, h], base, poster = false) {
     if (!done) throw new Error(`${out} is still over ${CASA_LIMIT} bytes`);
     lines.push(`${ext} ${(done.bytes / 1024).toFixed(0)} KB (CRF ${done.crf})`);
   }
-  if (poster) {
-    execFileSync(ffmpeg, ['-y', '-v', 'error', '-i', `${base}.mp4`, '-frames:v', '1', '-q:v', '3', `${base}.jpg`]);
-  }
+  if (poster) await writePoster(['-loop', '1', '-i', still, '-vf', filter], `${base}.jpg`);
   console.log(`${base.replace(outDir, '')}: ${lines.join(', ')}, ${duration(`${base}.mp4`).toFixed(1)} s, ${pageHeight} px page`);
 }
 
@@ -184,7 +212,7 @@ for (const [handle] of only ? [] : casaHandles) {
 
 // 2. The home page's laptop and phone: the first page, the whole way down in one pass
 const [homePage] = casaHandles[0];
-for (const [key, kind, size] of [['casa-laptop', 'desktop', LAPTOP], ['casa-phone', 'mobile', PHONE]]) {
+for (const [key, kind, size] of [['casa-laptop', 'desktop', LAPTOP_LOOP], ['casa-phone', 'mobile', PHONE]]) {
   if (only) continue;
   if (!casaTiles[homePage]?.[kind]?.length) {
     console.warn(`skipping ${key}: no tiles for ${homePage} ${kind}`);
@@ -201,24 +229,35 @@ for (const [id, size] of Object.entries(loopIds)) {
   if (only && !only.includes(id)) continue;
   const mov = `${srcDir}${id}-real.mov`;
   if (realIds.includes(id) && existsSync(mov)) {
-    if (!only) encode([seg(mov, 0)], LAPTOP, `${outDir}${id}-real`, true);
+    if (!only) await encode([seg(mov, 0)], LAPTOP, `${outDir}${id}-real`, true);
     // The whole recording, so the loop plays through to its end (check-media allows 8-12 s)
-    encode([seg(mov, 0, 12)], size, `${outDir}${id}`, true);
+    await encode([seg(mov, 0, 12)], size, `${outDir}${id}`, true);
+    // The demo player's clip (app/demos/iris/footage.js): the recording at its own 2x size
+    const [w, h] = execFileSync(
+      ffprobe,
+      ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0:s=x', mov],
+      { encoding: 'utf8' }
+    )
+      .trim()
+      .split('x')
+      .map(Number);
+    await encode([seg(mov, 0, 12)], [w, h], `${outDir}${id}-footage`, true);
     real.push(id);
     continue;
   }
-  const src = `${srcDir}${id}.webm`;
-  if (!existsSync(src)) {
-    console.warn(`missing ${src}`);
+  // capture-loops.mjs writes a lossless .mkv; older captures are Playwright .webm
+  const src = [`${srcDir}${id}.mkv`, `${srcDir}${id}.webm`].find(existsSync);
+  if (!src) {
+    console.warn(`missing ${srcDir}${id}.mkv`);
     continue;
   }
-  encode([seg(src, loopOffsets[id] ?? 1)], size, `${outDir}${id}`, true);
+  await encode([seg(src, loopOffsets[id] ?? 1)], size, `${outDir}${id}`, true);
 }
 for (const [id, size] of Object.entries(realOnly)) {
   if (only && !only.includes(id)) continue;
   const mov = `${srcDir}${id}-real.mov`;
   if (!existsSync(mov)) continue;
-  encode([seg(mov, 0)], size, `${outDir}${id}-real`, true);
+  await encode([seg(mov, 0)], size, `${outDir}${id}-real`, true);
   real.push(id);
 }
 // Merge with the clips listed before: one encoded elsewhere stays while its mp4 exists

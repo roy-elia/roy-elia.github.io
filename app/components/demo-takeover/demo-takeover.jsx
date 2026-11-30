@@ -11,7 +11,7 @@ import { chooseTransition } from '~/components/dive/choose-transition';
 import { createFrameMonitor } from '~/components/dive/frame-monitor';
 import { setActiveScene } from '~/components/model/render-gate';
 import { projects } from '~/content';
-import { demos, preloadDemo } from '~/demos';
+import { decodePoster, demos, posterFor, preloadDemo } from '~/demos';
 import { useFocusTrap } from '~/hooks/useFocusTrap';
 import { real } from '~/media';
 
@@ -38,23 +38,11 @@ export const TAKEOVER_SCENE = 'takeover';
 const READY_WAIT_MS = 250;
 // How long past its own duration a move may run before it is landed without animation
 const GUARD_MS = 1000;
-// Each device's screenshot (scripts/capture-textures.mjs): the poster shown while a demo
-// opens, so the move draws an image and the demo itself mounts once it has finished
-const posters = import.meta.glob('../../assets/demo-*.jpg', { eager: true, import: 'default' });
-const posterFor = ({ id, device }) =>
-  posters[`../../assets/demo-${id}${device === 'laptop-phone' ? '-laptop' : ''}.jpg`] ?? null;
 // A fade waits less: it has no move to hide the wait behind
 const FADE_WAIT_MS = 100;
 // An Esc pressed after the click that opens a demo, but before the demo has rendered
 // (a slow device), cancels that open. Only within this long of the click.
 const EARLY_ESC_MS = 2000;
-const decodePoster = project => {
-  const src = project ? posterFor(project) : null;
-  if (!src) return Promise.resolve();
-  const image = new Image();
-  image.src = src;
-  return image.decode().catch(() => {});
-};
 const ease = cubicBezier(...DIVE_EASE);
 const durations = { dive: DIVE_MS, expand: EXPAND_MS, fade: FADE_MS };
 const frameKinds = ['laptop', 'phone'];
@@ -618,7 +606,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       // The poster is decoded up front too, so the demo never fades in as an empty
       // (or, under a dark demo, black) window while its image loads
       const ready = Promise.race([
-        Promise.all([preloadDemo(id), decodePoster(project)]),
+        Promise.all([preloadDemo(id), decodePoster(id)]),
         new Promise(resolve =>
           setTimeout(resolve, next === 'fade' ? FADE_WAIT_MS : READY_WAIT_MS)
         ),
@@ -888,9 +876,16 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   // A laptop + phone demo mounts its frames (still, nothing live) with the opening, so
   // the dive can land on them; it goes live once the move ends
   const framesEarly = shown.device === 'laptop-phone' && phase !== 'closed';
-  const posterSrc = posterFor(shown);
-  const poster = posterSrc ? (
-    <img className={styles.poster} src={posterSrc} alt="" decoding="async" />
+  const posterSources = posterFor(shown);
+  const poster = posterSources ? (
+    <img
+      className={styles.poster}
+      src={posterSources.src}
+      srcSet={posterSources.srcSet}
+      sizes={posterSources.sizes}
+      alt=""
+      decoding="async"
+    />
   ) : (
     <Loader center />
   );

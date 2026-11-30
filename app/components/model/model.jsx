@@ -26,6 +26,7 @@ import {
   SRGBColorSpace,
   Scene,
   ShaderMaterial,
+  Vector2,
   Vector3,
   WebGLRenderTarget,
   WebGLRenderer,
@@ -56,6 +57,7 @@ import {
   unionScreens,
 } from '~/components/dive/dive-math';
 import { createFrameCoalescer } from './frame-coalescer';
+import { getPixelRatio } from './pixel-ratio';
 import { createScreenVideo } from './screen-video';
 import { acquireSlot, onSlotFreed, releaseSlot } from './video-slots';
 import { throttle } from '~/utils/throttle';
@@ -75,15 +77,24 @@ const inViewportOptions = { threshold: 0.2 };
 // Above the navbar (--zIndex4): the dive owns the whole window. The demo that takes
 // over at the end of a dive must stack above this.
 const diveZIndex = 'var(--zIndex5, 64)';
-// Device pixels, capped at 2 at rest and 1.5 for the full-window dive
-const maxRestPixelRatio = 2;
-const maxDivePixelRatio = 1.5;
-const getPixelRatio = max =>
-  Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, max);
+// The current frame's timestamp, shared by every callback of one animation frame
+const frameTime = () =>
+  typeof document === 'undefined' ? null : document.timeline?.currentTime ?? null;
+const sizeScratch = new Vector2();
+// Resizes the drawing buffer only when its size changes: setSize reallocates (and
+// clears) the buffer even when nothing changed
+function sizeRenderer(renderer, width, height) {
+  const ratio = getPixelRatio(width, height);
+  const size = renderer.getSize(sizeScratch);
+  if (renderer.getPixelRatio() === ratio && size.x === width && size.y === height) return;
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(width, height);
+}
 // The contact shadow is re-baked this long after the tilt stops moving
 const shadowSettleDelay = 150;
-// A screen texture sampled without mipmaps gains little past this
-const maxScreenAnisotropy = 4;
+// The screen is seen at a slant at rest; full anisotropy keeps its text from smearing
+// along the tilt (16 is the most any GPU offers)
+const maxScreenAnisotropy = 16;
 // An ancestor with its own z-index is a stacking context that traps the fixed canvas
 // at that ancestor's level, so the section's text drew over the diving device. Lift each
 // such ancestor for the dive; endDive puts their inline z-index back.
@@ -248,13 +259,14 @@ export const Model = forwardRef(function Model(
     renderer.current = new WebGLRenderer({
       canvas: canvas.current,
       alpha: true,
-      antialias: false,
+      // A 2x+ screen has its own fine pixels; a 1x one shows stair-stepped device edges
+      // without MSAA, and at 1x its cost is small
+      antialias: (window.devicePixelRatio || 1) < 2,
       powerPreference: 'high-performance',
       failIfMajorPerformanceCaveat: true,
     });
 
-    renderer.current.setPixelRatio(getPixelRatio(maxRestPixelRatio));
-    renderer.current.setSize(clientWidth, clientHeight);
+    sizeRenderer(renderer.current, clientWidth, clientHeight);
     renderer.current.outputColorSpace = SRGBColorSpace;
 
     camera.current = new PerspectiveCamera(36, clientWidth / clientHeight, 0.1, 100);
@@ -480,6 +492,10 @@ export const Model = forwardRef(function Model(
   // Anything that moves the model still goes through renderFrame.
   const renderScreen = useCallback(() => {
     if (!renderer.current || !canRender(sceneId)) return;
+    // The dive already drew this frame (with the newest video frame): a second
+    // full-window draw would only double the frame's cost
+    const now = frameTime();
+    if (dive.current && now !== null && dive.current.drawnAt === now) return;
     applyRotation();
     renderer.current.setRenderTarget(null);
     renderer.current.render(scene.current, camera.current);
@@ -644,6 +660,7 @@ export const Model = forwardRef(function Model(
       viewport.height
     );
 
+    state.drawnAt = frameTime();
     // The contact shadow only changes when the model's tilt does
     if (state.rotating) {
       renderFrame();
@@ -699,8 +716,7 @@ export const Model = forwardRef(function Model(
     state.viewport = viewport;
     if (resized) state.poses.clear();
 
-    renderer.current.setPixelRatio(getPixelRatio(maxDivePixelRatio));
-    renderer.current.setSize(viewport.width, viewport.height);
+    sizeRenderer(renderer.current, viewport.width, viewport.height);
   }, []);
 
   const getScreenRect = useCallback(
@@ -801,8 +817,7 @@ export const Model = forwardRef(function Model(
     cam.up.copy(state.rest.up);
 
     const { clientWidth, clientHeight } = element;
-    renderer.current.setPixelRatio(getPixelRatio(maxRestPixelRatio));
-    renderer.current.setSize(clientWidth, clientHeight);
+    sizeRenderer(renderer.current, clientWidth, clientHeight);
     cam.aspect = clientWidth / clientHeight;
     cam.updateProjectionMatrix();
 
@@ -857,8 +872,7 @@ export const Model = forwardRef(function Model(
       const { clientWidth, clientHeight } = container.current;
 
       // A window moved to another display changes the device pixel ratio
-      renderer.current.setPixelRatio(getPixelRatio(maxRestPixelRatio));
-      renderer.current.setSize(clientWidth, clientHeight);
+      sizeRenderer(renderer.current, clientWidth, clientHeight);
       camera.current.aspect = clientWidth / clientHeight;
       camera.current.updateProjectionMatrix();
 
