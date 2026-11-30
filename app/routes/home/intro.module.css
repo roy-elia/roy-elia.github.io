@@ -10,6 +10,7 @@
   max-width: 1024px;
   width: 100%;
   position: relative;
+  container-type: inline-size;
   top: calc(var(--spaceL) * -1);
 
   @media (--mediaDesktop) {
@@ -73,6 +74,9 @@
 
 .title {
   letter-spacing: -0.03em;
+  /* "+ AI agent engineer" needs about 10em with its plus. The text starts at the column's
+     left edge, so cap the size to what fits between there and the window edge */
+  font-size: min(var(--fontSizeH0), calc((50vw + 50cqi - 32px) / 10.2));
 }
 
 .row {

@@ -13,38 +13,50 @@ const CharType = {
   Value: 'value',
 };
 
-// Slow (terminal) mode: how many scrambling glyphs run ahead of the cursor,
-// and how long each glyph holds before it changes
-const TRAIL = 3;
-const GLYPH_HOLD_MS = 30;
+const CharTypeSoft = 'soft';
+
+// How often a scrambling character may swap to a new glyph
+const GLYPH_HOLD_MS = 50;
 
 /** How long a slow decode of `text` takes, in seconds */
 export function decodeDuration(text) {
-  return Math.max(0.3, text.length * 0.025);
+  return Math.max(0.7, text.length * 0.05);
 }
 
 function randomGlyph() {
   return glyphs[Math.floor(Math.random() * glyphs.length)];
 }
 
-// Types the text in left to right: resolved characters, then a short trail of
-// glyphs that change at a steady terminal pace, then nothing
-function type(content, output, position, refresh) {
-  const end = Math.min(content.length, Math.ceil(position) + TRAIL);
-  const next = [];
+// Slow mode follows the classic text-scramble technique (Justin Windle's
+// TextScramble): every character gets its own window, as a fraction of the
+// run, in which it shows a changing glyph before settling. Windows lean
+// left to right with some jitter, so the word resolves rather than types.
+function makeSchedule(length) {
+  return Array.from({ length }, (_, index) => {
+    const lean = length > 1 ? index / (length - 1) : 0;
+    const start = lean * 0.3 + Math.random() * 0.1;
+    const end = Math.min(1, start + 0.35 + lean * 0.2 + Math.random() * 0.15);
+    return { start, end };
+  });
+}
 
-  for (let index = 0; index < end; index++) {
-    if (index < Math.floor(position)) {
-      next.push({ type: CharType.Value, value: content[index] });
-      continue;
+function scramble(content, output, schedule, progress, refresh) {
+  return content.map((value, index) => {
+    const { start, end } = schedule[index];
+
+    if (value === ' ' || progress >= end) {
+      return { type: CharType.Value, value };
+    }
+
+    if (progress < start) {
+      return { type: CharType.Value, value: '' };
     }
 
     const previous = output[index];
-    const keep = !refresh && previous?.type === CharType.Glyph && previous.value;
-    next.push({ type: CharType.Glyph, value: keep ? previous.value : randomGlyph() });
-  }
-
-  return next;
+    // Like the original, a glyph doesn't change on every tick, only some of the time
+    const keep = previous?.type === CharTypeSoft && (!refresh || Math.random() > 0.5);
+    return { type: CharTypeSoft, value: keep ? previous.value : randomGlyph() };
+  });
 }
 
 function shuffle(content, output, position) {
@@ -101,14 +113,15 @@ export const DecoderText = memo(
         if (slow) {
           // A timed tween (not a spring) so the slow decode always finishes
           let lastRefresh = 0;
-          tween = animate(0, content.length, {
+          const schedule = makeSchedule(content.length);
+          tween = animate(0, 1, {
             duration: decodeDuration(text),
             ease: 'linear',
-            onUpdate: value => {
+            onUpdate: progress => {
               const now = performance.now();
               const refresh = now - lastRefresh >= GLYPH_HOLD_MS;
               if (refresh) lastRefresh = now;
-              output.current = type(content, output.current, value, refresh);
+              output.current = scramble(content, output.current, schedule, progress, refresh);
               renderOutput();
             },
             onComplete: () => {
