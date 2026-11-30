@@ -20,6 +20,7 @@ import {
   EXPAND_MS,
   FADE_MS,
   clipInset,
+  coverRect,
   handoverProgress,
   lerpRect,
   rectTransform,
@@ -178,13 +179,17 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         const t = ease(p);
         // Fades in over the first 200 ms, and out over the last 200 ms of a close
         style.opacity = String(clamp01((p * EXPAND_MS) / 200));
-        style.clipPath = '';
         const frames = getFrames();
         if (frames) {
+          style.clipPath = '';
           style.transform = '';
           drawFrames(frames, state.frameFrom, t);
         } else {
-          style.transform = rectTransform(lerpRect(state.fromRect, viewport, t), viewport);
+          // One scale on both axes plus a clip: text never squashes when the device's
+          // shape differs from the window's
+          const cover = coverRect(lerpRect(state.fromRect, viewport, t), viewport);
+          style.transform = cover.transform;
+          style.clipPath = cover.clipPath;
         }
         return;
       }

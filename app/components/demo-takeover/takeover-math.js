@@ -55,6 +55,28 @@ export function rectTransform(rect, box) {
   return `translate3d(${round(dx)}px, ${round(dy)}px, 0) scale(${round(sx * 1e4) / 1e4}, ${round(sy * 1e4) / 1e4})`;
 }
 
+// Transform (origin top left) and clip-path that draw a box laid out at `box` inside
+// `rect` without distorting it: one scale on both axes, the larger of the two, so the
+// box covers `rect`, centred on it, then clipped to it. The clip is in the box's own
+// (untransformed) coordinates, as clip-path applies before the transform.
+export function coverRect(rect, box) {
+  const scale = Math.max(rect.width / box.width, rect.height / box.height);
+  const dx = rect.x + rect.width / 2 - (box.x + (box.width * scale) / 2);
+  const dy = rect.y + rect.height / 2 - (box.y + (box.height * scale) / 2);
+  if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01 && Math.abs(scale - 1) < 1e-4) {
+    return { transform: 'none', clipPath: '' };
+  }
+  const left = (rect.x - box.x - dx) / scale;
+  const top = (rect.y - box.y - dy) / scale;
+  const right = box.width - left - rect.width / scale;
+  const bottom = box.height - top - rect.height / scale;
+  const s = round(scale * 1e4) / 1e4;
+  return {
+    transform: `translate3d(${round(dx)}px, ${round(dy)}px, 0) scale(${s})`,
+    clipPath: `inset(${[top, right, bottom, left].map(v => `${round(Math.max(0, v))}px`).join(' ')})`,
+  };
+}
+
 // A rect with some area inside the viewport
 export function visibleRect(rect, viewport) {
   if (!rect || rect.width <= 0 || rect.height <= 0) return false;
