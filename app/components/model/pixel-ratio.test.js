@@ -27,6 +27,10 @@ describe('getPixelRatio', () => {
 
   it('never drops a 1x screen below its own density', () => {
     expect(getPixelRatio(3840, 2160, 1)).toBe(1);
-    expect(getPixelRatio(800, 600, 1)).toBe(1);
+  });
+
+  it('supersamples a 1x screen at 2x when the budget allows', () => {
+    expect(getPixelRatio(800, 600, 1)).toBe(2);
+    expect(getPixelRatio(1440, 900, 1)).toBe(2);
   });
 });

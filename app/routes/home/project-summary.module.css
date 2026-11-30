@@ -223,8 +223,9 @@
   }
 }
 
-/* A soft pool of light under the devices, in the accent: it grounds them on the page
-   and fades in with them */
+/* A soft, neutral pool under the devices: a faint shadow on light pages and a faint
+   lift on dark ones, as in product photography. It grounds them and fades in with them.
+   (It was tinted with the accent, which read as a green glow.) */
 .floor {
   position: absolute;
   z-index: -1;
@@ -236,8 +237,8 @@
   border-radius: 50%;
   background: radial-gradient(
     closest-side,
-    color-mix(in lab, var(--accent) 20%, transparent),
-    color-mix(in lab, var(--accent) 6%, transparent) 55%,
+    color-mix(in lab, var(--text) 7%, transparent),
+    color-mix(in lab, var(--text) 2%, transparent) 55%,
     transparent
   );
   filter: blur(16px);
@@ -257,8 +258,8 @@
   &[data-light='true'] {
     background: radial-gradient(
       closest-side,
-      color-mix(in lab, var(--text) 12%, transparent),
-      color-mix(in lab, var(--accent) 8%, transparent) 55%,
+      color-mix(in lab, var(--text) 11%, transparent),
+      color-mix(in lab, var(--text) 3%, transparent) 55%,
       transparent
     );
   }

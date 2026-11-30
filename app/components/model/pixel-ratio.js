@@ -8,6 +8,8 @@ const maxSmallPixelRatio = 3;
 const smallCanvasArea = 500_000;
 // 1440 x 900 at 2x is 5.2M: a MacBook dives at full density, a 4K window drops a bit
 const maxCanvasPixels = 6_000_000;
+// The least a 1x screen draws at, budget permitting
+const minSupersample = 2;
 export function getPixelRatio(
   width,
   height,
@@ -16,6 +18,8 @@ export function getPixelRatio(
   const area = Math.max(1, width * height);
   const cap = area <= smallCanvasArea ? maxSmallPixelRatio : maxPixelRatio;
   const budget = Math.sqrt(maxCanvasPixels / area);
-  // Never below 1x for the budget's sake: a 1x screen keeps its own density
-  return Math.min(dpr, cap, Math.max(1, budget));
+  // A 1x screen draws at 2x where the budget allows: supersampling smooths the thin
+  // bezels, island and keys that MSAA alone left stepped. Never below 1x for the
+  // budget's sake: a 1x screen keeps at least its own density.
+  return Math.min(Math.max(dpr, minSupersample), cap, Math.max(1, budget));
 }
