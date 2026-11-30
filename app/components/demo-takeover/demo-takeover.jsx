@@ -33,6 +33,8 @@ import styles from './demo-takeover.module.css';
 export const TAKEOVER_SCENE = 'takeover';
 // The longest an opening waits for the demo's code before it starts to move
 const READY_WAIT_MS = 250;
+// How long past its own duration a move may run before it is landed without animation
+const GUARD_MS = 1000;
 // Each device's screenshot (scripts/capture-textures.mjs): the poster shown while a demo
 // opens, so the move draws an image and the demo itself mounts once it has finished
 const posters = import.meta.glob('../../assets/demo-*.jpg', { eager: true, import: 'default' });
@@ -401,6 +403,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
     (target, onComplete, duration) => {
       const state = run.current;
       state.anim?.stop();
+      clearTimeout(state.guard);
       const from = progress.get();
       const ms = duration ?? durations[state.path] * Math.abs(target - from);
       if (ms <= 0) {
@@ -410,7 +413,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         onComplete();
         return;
       }
-      state.anim = animate(progress, target, {
+      const anim = animate(progress, target, {
         duration: ms / 1000,
         ease: 'linear',
         onUpdate: value => {
@@ -434,8 +437,25 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
             onComplete();
           }
         },
-        onComplete,
+        onComplete: () => {
+          clearTimeout(run.current.guard);
+          onComplete();
+        },
       });
+      state.anim = anim;
+      // framer-motion runs every animation from one frame loop, and a throw in any of its
+      // callbacks (anywhere on the page) stops that loop for good. Never leave the demo
+      // half-open behind it: if this move has not ended well after its time, land it.
+      state.guard = setTimeout(() => {
+        const live = run.current;
+        if (live.anim !== anim) return;
+        console.warn('demo-takeover: the transition stalled, finishing it without animation');
+        anim.stop();
+        live.anim = null;
+        progress.set(target);
+        draw(target);
+        onComplete();
+      }, ms + GUARD_MS);
     },
     [draw, progress]
   );
@@ -737,6 +757,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       // Cancels a deferred reverse or a pending opening frame
       state.seq = (state.seq ?? 0) + 1;
       state.anim?.stop();
+      clearTimeout(state.guard);
       if (state.diving && state.handle?.isMounted()) {
         state.handle.setHidden(false);
         state.handle.endDive();

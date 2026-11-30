@@ -1,0 +1,196 @@
+import { test, expect } from '@playwright/test';
+
+// Casa opened the way a visitor opens it: read down the home page, come back up, click the
+// laptop. The live pages load the store's theme from its CDN, so this spec needs the network.
+
+// Makes the next frames late, as a busy page does now and then: every animation frame
+// waits `ms` before it runs. A heading that starts decoding just before such a frame gets
+// its first update well into its spring.
+async function slowFrames(page, ms) {
+  await page.evaluate(ms => {
+    window.__frameDelay = ms;
+  }, ms);
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const raf = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = callback =>
+      raf(time => {
+        const ms = window.__frameDelay;
+        if (ms) {
+          const until = performance.now() + ms;
+          while (performance.now() < until) {
+            // busy: the frame is late
+          }
+        }
+        callback(time);
+      });
+  });
+});
+
+test('Casa opens from the home page after a slow frame, and its live pages run', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await expect(page.locator('#intro')).toBeVisible();
+
+  // The About heading decodes while frames are late
+  await slowFrames(page, 1030);
+  await page.locator('#about').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(4000);
+  await slowFrames(page, 0);
+
+  // Back up to Casa, and open it with a real click on the device
+  const device = page.locator('[data-device-button="casa"]');
+  await expect(async () => {
+    await device.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    // The 3D laptop, or the flat preview the page swaps in after seeing slow frames
+    await expect(
+      device
+        .locator('[data-loaded="true"]')
+        .or(device.getByRole('img', { name: /preview/ }))
+    ).toBeVisible({ timeout: 2000 });
+  }).toPass();
+  await page.waitForTimeout(2500);
+  await device.click();
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAccessibleName('Casa Di Lumo');
+  await expect(dialog).toHaveAttribute('data-phase', 'open', { timeout: 5000 });
+
+  // The device screenshot shown during the move is gone; the live pages replace their
+  // captures once parsed
+  const takeoverPoster = dialog.locator('img[class*="poster"]');
+  await expect(takeoverPoster).toHaveCount(0);
+  const laptop = dialog.locator('[data-frame="laptop"] iframe');
+  await expect(laptop).toHaveCount(1);
+  await expect(dialog.locator('[data-frame="laptop"] [data-loaded="true"]')).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(dialog.locator('[data-frame="phone"] [data-loaded="true"]')).toBeVisible({
+    timeout: 30_000,
+  });
+
+  // The page scrolls under the wheel, and the phone follows
+  const box = await laptop.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const laptopFrame = page.frameLocator('[data-frame="laptop"] iframe');
+  const phoneFrame = page.frameLocator('[data-frame="phone"] iframe');
+  await expect(async () => {
+    await page.mouse.wheel(0, 600);
+    expect(
+      await laptopFrame.locator('html').evaluate(() => window.scrollY)
+    ).toBeGreaterThan(0);
+  }).toPass({ timeout: 15_000 });
+  await expect
+    .poll(() => phoneFrame.locator('html').evaluate(() => window.scrollY))
+    .toBeGreaterThan(0);
+
+  // Apollo: the theme's own script switches the rooms from Sync to Zone
+  await dialog.getByRole('tab', { name: 'Apōllō Floor Lamp' }).click();
+  await expect(dialog.locator('[data-frame="laptop"] [data-loaded="true"]')).toBeVisible({
+    timeout: 30_000,
+  });
+  const apollo = page.frameLocator('[data-frame="laptop"] iframe');
+  const zone = apollo.locator('[data-mls-mode="zone"]');
+  await expect(async () => {
+    await zone.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await zone.click({ timeout: 2000 });
+    await expect(zone).toHaveAttribute('aria-selected', 'true', { timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(apollo.locator('[data-mls-mode="sync"]')).toHaveAttribute(
+    'aria-selected',
+    'false'
+  );
+
+  // Nothing on the portfolio's own pages threw (the store pages' own errors stay theirs)
+  expect(errors.filter(message => /decoder|reading 'value'/i.test(message))).toEqual([]);
+});
+
+// The store's CDN is not needed below: the frames show their captures, and the modes,
+// pages and closes are the portfolio's own
+const offline = page =>
+  page.route(
+    /^https:\/\/([a-z0-9-]+\.)*(casadilumo\.com|shopify\.com|shop\.app|vitals\.app|judge\.me|judgeme\.com)\//,
+    route => route.abort()
+  );
+
+async function openCasaFromHome(page) {
+  await page.goto('/');
+  const device = page.locator('[data-device-button="casa"]');
+  await expect(async () => {
+    await device.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await expect(
+      device
+        .locator('[data-loaded="true"]')
+        .or(device.getByRole('img', { name: /preview/ }))
+    ).toBeVisible({ timeout: 2000 });
+  }).toPass();
+  await page.waitForTimeout(1500);
+  await device.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-phase', 'open', { timeout: 5000 });
+  await expect(dialog.locator('img[class*="poster"]')).toHaveCount(0);
+  return dialog;
+}
+
+test('from the home page: every mode, every page, Esc and the close button', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await offline(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let dialog = await openCasaFromHome(page);
+  await expect(dialog.locator('[data-frame="laptop"] iframe')).toHaveCount(1);
+
+  for (const name of ['Snapshot', 'Watch', 'Live']) {
+    await dialog.getByRole('button', { name, exact: true }).click();
+    await expect(dialog.getByRole('button', { name, exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+  }
+  await expect(dialog.locator('[data-frame="laptop"] iframe')).toHaveAttribute(
+    'src',
+    /phoenix-floor-lamp\.html$/
+  );
+  await dialog.getByRole('button', { name: 'Snapshot', exact: true }).click();
+  await expect(dialog.locator('[data-frame="laptop"] img')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Watch', exact: true }).click();
+  await expect(dialog.locator('[data-frame="laptop"] video')).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Live', exact: true }).click();
+
+  await dialog.getByRole('tab', { name: 'Calini Coffee Table' }).click();
+  await expect(dialog.locator('[data-frame="laptop"] iframe')).toHaveAttribute(
+    'src',
+    /calini-coffee-table\.html$/
+  );
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL('/');
+
+  // Again, closed with the pointer
+  dialog = await openCasaFromHome(page);
+  await dialog.getByRole('button', { name: 'Close demo' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL('/');
+});
+
+test('from the home page at phone width, Casa opens with its frames', async ({
+  page,
+}) => {
+  await offline(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  const dialog = await openCasaFromHome(page);
+  await expect(dialog.locator('[data-frame="laptop"] iframe')).toHaveCount(1);
+  await expect(dialog.locator('[data-frame="phone"] iframe')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
