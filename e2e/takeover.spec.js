@@ -351,6 +351,50 @@ test('a /?demo= link opens with a fade, and closing goes home', async ({ page })
   expect(await page.evaluate(() => window.__fixedCanvas)).toBe(false);
 });
 
+test('no home scene draws while a demo is open, the intro sphere included', async ({ page }) => {
+  // Count WebGL draws per canvas
+  await page.addInitScript(() => {
+    window.__draws = new Map();
+    for (const C of [WebGLRenderingContext, WebGL2RenderingContext]) {
+      for (const name of ['drawElements', 'drawArrays']) {
+        const original = C.prototype[name];
+        C.prototype[name] = function (...args) {
+          window.__draws.set(this.canvas, (window.__draws.get(this.canvas) ?? 0) + 1);
+          return original.apply(this, args);
+        };
+      }
+    }
+  });
+  await page.goto('/');
+  await expect(page.locator('#intro canvas')).toBeVisible();
+  const draws = () =>
+    page.evaluate(() => {
+      const sphere = document.querySelector('#intro canvas');
+      let other = 0;
+      for (const [canvas, count] of window.__draws) if (canvas !== sphere) other += count;
+      return { sphere: window.__draws.get(sphere) ?? 0, other };
+    });
+  // The sphere animates at the top of the page
+  const a = await draws();
+  await page.waitForTimeout(500);
+  expect((await draws()).sphere).toBeGreaterThan(a.sphere);
+
+  await page.locator('[data-device-button="casa"]').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  await page.waitForTimeout(300);
+  const before = await draws();
+  await page.waitForTimeout(1000);
+  expect(await draws()).toEqual(before);
+
+  // And it comes back after the close
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  const after = await draws();
+  await page.waitForTimeout(500);
+  expect((await draws()).sphere).toBeGreaterThan(after.sphere);
+});
+
 test('watch the real app', async ({ page }) => {
   await page.goto('/');
   await device(page, 'iris').scrollIntoViewIfNeeded();

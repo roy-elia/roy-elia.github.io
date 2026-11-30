@@ -275,12 +275,23 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
     const queued = latest.current.projectId;
     if (state.diving) {
       state.handle.setHidden(false);
-      state.handle.endDive(queued ? { holdGate: TAKEOVER_SCENE } : undefined);
+      // The dived scene draws itself at rest now; the others wait (below)
+      state.handle.endDive({ holdGate: TAKEOVER_SCENE });
       state.diving = false;
     }
     clearFrames();
-    // Keep the scenes paused straight through into the next demo
-    if (!queued) setActiveScene(null);
+    // Release the other scenes two frames later, once the demo is gone from the
+    // screen: their first draws (shader compiles, texture uploads, and in software
+    // compositing a canvas readback each) can block a frame for hundreds of ms, and
+    // must not hold up the close itself. A queued demo keeps them paused throughout.
+    if (!queued) {
+      const seq = state.seq;
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (run.current.seq === seq && run.current.phase === 'closed') setActiveScene(null);
+        })
+      );
+    }
     unlockScroll();
     delete document.documentElement.dataset.diveFallback;
     window.removeEventListener('resize', state.onResize);
@@ -662,8 +673,9 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         state.handle.setHidden(false);
         state.handle.endDive();
       }
+      // Also covers a release still pending from finishClose (the seq bump cancels it)
+      setActiveScene(null);
       if (state.phase !== 'closed') {
-        setActiveScene(null);
         delete document.documentElement.dataset.diveFallback;
         window.removeEventListener('resize', state.onResize);
         const { documentElement: html, body } = document;

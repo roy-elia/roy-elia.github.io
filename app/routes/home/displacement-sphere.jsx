@@ -2,7 +2,8 @@ import { useTheme } from '~/components/theme-provider';
 import { Transition } from '~/components/transition';
 import { useReducedMotion, useSpring } from 'framer-motion';
 import { useInViewport, useWindowSize } from '~/hooks';
-import { startTransition, useEffect, useRef } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
+import { canRender, subscribe as subscribeRenderGate } from '~/components/model/render-gate';
 import {
   AmbientLight,
   DirectionalLight,
@@ -29,6 +30,9 @@ const springConfig = {
   mass: 2,
 };
 
+// Its id with the render gate (no Model uses it)
+const SPHERE_SCENE = 'intro-sphere';
+
 export const DisplacementSphere = props => {
   const { theme } = useTheme();
   const start = useRef(Date.now());
@@ -47,6 +51,13 @@ export const DisplacementSphere = props => {
   const windowSize = useWindowSize();
   const rotationX = useSpring(0, springConfig);
   const rotationY = useSpring(0, springConfig);
+  // A demo or a dive owns the window: the intro sphere pauses like every other scene
+  const [gateOpen, setGateOpen] = useState(() => canRender(SPHERE_SCENE));
+  useEffect(() => {
+    const update = () => setGateOpen(canRender(SPHERE_SCENE));
+    update();
+    return subscribeRenderGate(update);
+  }, []);
 
   useEffect(() => {
     const { innerWidth, innerHeight } = window;
@@ -173,7 +184,9 @@ export const DisplacementSphere = props => {
       renderer.current.render(scene.current, camera.current);
     };
 
-    if (!reduceMotion && isInViewport) {
+    if (!gateOpen) {
+      // Paused under a demo: keep the last frame, draw nothing
+    } else if (!reduceMotion && isInViewport) {
       animate();
     } else {
       renderer.current.render(scene.current, camera.current);
@@ -182,7 +195,7 @@ export const DisplacementSphere = props => {
     return () => {
       cancelAnimationFrame(animation);
     };
-  }, [isInViewport, reduceMotion, rotationX, rotationY]);
+  }, [gateOpen, isInViewport, reduceMotion, rotationX, rotationY]);
 
   return (
     <Transition in timeout={3000} nodeRef={canvasRef}>
