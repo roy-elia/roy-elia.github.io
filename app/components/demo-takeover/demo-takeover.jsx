@@ -47,6 +47,9 @@ const posterFor = ({ id, device }) =>
   posters[`../../assets/demo-${id}${device === 'laptop-phone' ? '-laptop' : ''}.jpg`] ?? null;
 // A fade waits less: it has no move to hide the wait behind
 const FADE_WAIT_MS = 100;
+// An Esc pressed after the click that opens a demo, but before the demo has rendered
+// (a slow device), cancels that open. Only within this long of the click.
+const EARLY_ESC_MS = 2000;
 const decodePoster = project => {
   const src = project ? posterFor(project) : null;
   if (!src) return Promise.resolve();
@@ -603,6 +606,15 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
           tween(1, finishOpen);
         });
       });
+
+      // Esc already pressed since the click that opened this: close it again
+      const { lastActivationAt: clickAt, lastEscapeAt: escAt } = state;
+      state.lastEscapeAt = 0;
+      if (clickAt && escAt > clickAt && performance.now() - clickAt < EARLY_ESC_MS) {
+        setTimeout(() => {
+          if (run.current.seq === seq) run.current.requestClose?.();
+        });
+      }
     },
     [
       dropToFade,
@@ -785,7 +797,27 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
     onClose();
   }, [onClose]);
 
+  run.current.requestClose = requestClose;
+
   useFocusTrap(layerRef, { active: phase !== 'closed', onEscape: requestClose });
+
+  // The focus trap only listens once a demo has rendered. Note the clicks that open demos
+  // and any Esc in between, so startOpen can honor an Esc that came first.
+  useEffect(() => {
+    const onClick = () => {
+      run.current.lastActivationAt = performance.now();
+    };
+    const onKeyDown = event => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (run.current.phase === 'closed') run.current.lastEscapeAt = performance.now();
+    };
+    window.addEventListener('click', onClick, true);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('click', onClick, true);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
 
   if (!shown) return null;
 

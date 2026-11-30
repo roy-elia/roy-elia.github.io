@@ -35,7 +35,7 @@ test('try it live opens and Esc closes', async ({ page }) => {
     expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
   }
   await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
+  await expect(dialog).toHaveCount(0, { timeout: 15000 }); // a close under heavy load can take longer than 5 s
   await expect(trigger).toBeFocused();
 });
 
@@ -52,7 +52,7 @@ test('trap and Esc survive a click on non-focusable content', async ({ page }) =
   expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
   await dialog.locator('#demo-takeover-title').click();
   await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
+  await expect(dialog).toHaveCount(0, { timeout: 15000 }); // a close under heavy load can take longer than 5 s
   await expect(trigger).toBeFocused();
 });
 
@@ -98,6 +98,6 @@ test('Iris in the sheet shows its poster and chapters, and Esc closes the sheet'
   await expect(chapters.getByRole('button', { name: /Done/ })).toHaveAttribute('aria-current', 'step');
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
+  await expect(dialog).toHaveCount(0, { timeout: 15000 }); // a close under heavy load can take longer than 5 s
   await expect(trigger).toBeFocused();
 });

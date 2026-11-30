@@ -617,3 +617,31 @@ for (const [from, to] of [
     expect(errors).toEqual([]);
   });
 }
+
+test('an Esc pressed after the click but before the demo renders cancels the open', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const trigger = page.getByRole('button', { name: 'Try it live' }).nth(2);
+  await trigger.scrollIntoViewIfNeeded();
+  // Same task as the click: React has not rendered the demo (or its focus trap) yet,
+  // as on a slow phone where the Esc lands before the dialog exists
+  await trigger.evaluate(node => {
+    node.click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 10000 });
+  await expect(page).toHaveURL('/');
+});
+
+test('an Esc before the click does not cancel the demo it opens', async ({ page }) => {
+  await page.goto('/');
+  const trigger = page.getByRole('button', { name: 'Try it live' }).nth(2);
+  await trigger.scrollIntoViewIfNeeded();
+  await page.keyboard.press('Escape');
+  await trigger.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  await page.waitForTimeout(500);
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+});
