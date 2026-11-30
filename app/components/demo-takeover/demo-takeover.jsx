@@ -16,6 +16,9 @@ import { useFocusTrap } from '~/hooks/useFocusTrap';
 import { real } from '~/media';
 
 const FOOTAGE_DEMOS = new Set(['iris', 'clipper', 'sweep', 'roy-flow']);
+// The pipeline's real clip is a capture of the bot's actual approval card in Roy's Telegram
+const REAL_CLIP_IDS = { pipeline: 'pipeline-telegram' };
+const REAL_CLIP_LABELS = { pipeline: 'Watch the real Telegram review' };
 import {
   CLOSE_MS,
   DIVE_EASE,
@@ -139,7 +142,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   const shown = projects.find(item => item.id === shownId) ?? null;
   const Demo = shown ? demos[shown.id] : null;
   // These demos already play the real footage, so they need no "Watch the real app" toggle
-  const realClip = shown && !FOOTAGE_DEMOS.has(shown.id) ? real[shown.id] : null;
+  const realClip = shown && !FOOTAGE_DEMOS.has(shown.id) ? real[REAL_CLIP_IDS[shown.id] ?? shown.id] : null;
+  const realLabel = REAL_CLIP_LABELS[shown?.id] ?? 'Watch the real app';
 
   const setPhaseBoth = useCallback(next => {
     run.current.phase = next;
@@ -810,7 +814,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         <div className={styles.actions}>
           {realClip && (
             <Button secondary onClick={() => setShowReal(value => !value)}>
-              {showReal ? 'Back to the demo' : 'Watch the real app'}
+              {showReal ? 'Back to the demo' : realLabel}
             </Button>
           )}
           <Button

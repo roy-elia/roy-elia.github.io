@@ -489,6 +489,18 @@ test('demos that already play real footage have no "watch the real app" toggle',
   await expect(dialog.getByRole('button', { name: 'Watch the real app' })).toHaveCount(0);
 });
 
+test('the pipeline demo plays the real Telegram review clip', async ({ page }) => {
+  await page.goto('/');
+  await device(page, 'pipeline').scrollIntoViewIfNeeded();
+  await device(page, 'pipeline').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Watch the real Telegram review' }).click();
+  await expect(dialog.locator('video source[src="/media/pipeline-telegram-real.mp4"]')).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Back to the demo' }).click();
+  await expect(dialog.locator('video source[src="/media/pipeline-telegram-real.mp4"]')).toHaveCount(0);
+});
+
 test('a double click on a device opens its demo and it stays open', async ({ page }) => {
   await page.goto('/');
   const button = await settle(page, 'iris');
