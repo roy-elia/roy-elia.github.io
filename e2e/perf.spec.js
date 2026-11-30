@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { createFrameMonitor } from '../app/components/dive/frame-monitor.js';
 
 // Measured on main @ 4caaacb (before the device-dive work), at 1440×900 after network
 // idle + 3 s, as request.sizes() body + headers. Source and method:
@@ -25,8 +26,10 @@ async function settle(page, id) {
 // Records every animation frame from the click until the demo is open. A frame counts
 // as part of the dive from the first frame the dived canvas is pinned to the window,
 // through the first frame the dialog reports 'open' (the handover's last frame).
-async function recordDiveFrames(page) {
-  await page.evaluate(() => {
+// `stalls`: busy-loop the main thread for these many ms, one per frame, from the first
+// pinned frame on, so the dive's frame monitor sees them as slow frames.
+async function recordDiveFrames(page, stalls = []) {
+  await page.evaluate(stalls => {
     window.__diveFrames = null;
     document.addEventListener(
       'click',
@@ -39,15 +42,77 @@ async function recordDiveFrames(page) {
           );
           const phase = dialog?.dataset.phase;
           frames.push({ now, pinned, phase, path: dialog?.dataset.path });
+          if (pinned && pending.length) {
+            const until = performance.now() + pending.shift();
+            while (performance.now() < until);
+          }
           if (phase === 'open') window.__diveFrames = frames;
           else requestAnimationFrame(tick);
         };
+        const pending = [...stalls];
         requestAnimationFrame(tick);
+      },
+      { capture: true, once: true }
+    );
+  }, stalls);
+}
+
+// Times the click to the dialog being open at full opacity, in the page, and notes
+// the fallback attribute at that moment (it is cleared on close)
+async function timeOpen(page) {
+  await page.evaluate(() => {
+    window.__shownAfter = null;
+    document.addEventListener(
+      'click',
+      () => {
+        const start = performance.now();
+        const check = () => {
+          const dialog = document.querySelector('[role=dialog]');
+          if (
+            dialog?.dataset.phase === 'open' &&
+            getComputedStyle(dialog).opacity === '1'
+          ) {
+            window.__shownAfter = performance.now() - start;
+            window.__fallbackAtOpen =
+              document.documentElement.dataset.diveFallback ?? null;
+          } else requestAnimationFrame(check);
+        };
+        requestAnimationFrame(check);
       },
       { capture: true, once: true }
     );
   });
 }
+
+async function readOpen(page) {
+  await expect
+    .poll(() => page.evaluate(() => window.__shownAfter), { timeout: 10_000 })
+    .not.toBe(null);
+  return page.evaluate(() => ({
+    shownAfter: window.__shownAfter,
+    fallback: window.__fallbackAtOpen,
+    frames: window.__diveFrames,
+  }));
+}
+
+// Replays the times the dive's frame monitor was fed (window.__takeoverProbe.monitorTicks)
+// through the spec's rule: within the first 200 ms, 2 or more frames over 50 ms
+function specSaysDrop(ticks) {
+  const monitor = createFrameMonitor();
+  for (const now of ticks) {
+    if (monitor.tick(now) === 'drop') return true;
+    if (monitor.done()) return false;
+  }
+  return false;
+}
+
+const gapList = frames =>
+  frames
+    .slice(1)
+    .map(
+      (frame, n) => `${(frame.now - frames[n].now).toFixed(0)}${frame.path?.[0] ?? '-'}`
+    )
+    .join(' ');
 
 function diveGaps(frames) {
   const start = frames.findIndex(frame => frame.pinned);
@@ -120,59 +185,53 @@ test('dive is smooth on desktop', async ({ playwright, baseURL }, testInfo) => {
   for (const result of results) expect(result.p95, result.run).toBeLessThan(20);
 });
 
-test('throttled dive falls back and finishes', async ({ page }, testInfo) => {
+// What the spec guarantees at 4x: the open lands within 1200 ms, and the dive either
+// fell back to the expand or, by the spec's own rule (applied to the frame times the
+// monitor saw), did not stutter in its first 200 ms. At 4x on this M1 (software GL)
+// both happen: the dive's first frame takes 83-117 ms, the next ones 33-50 ms.
+test('throttled dive falls back or keeps up, and finishes', async ({
+  page,
+}, testInfo) => {
   test.setTimeout(60_000);
   await page.goto('/');
   const button = await settle(page, 'iris');
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-  // Timed in the page, from the click to the dialog fully shown and open
-  await page.evaluate(() => {
-    window.__shownAfter = null;
-    document.addEventListener(
-      'click',
-      () => {
-        const start = performance.now();
-        const check = () => {
-          const dialog = document.querySelector('[role=dialog]');
-          if (
-            dialog &&
-            dialog.dataset.phase === 'open' &&
-            getComputedStyle(dialog).opacity === '1'
-          ) {
-            window.__shownAfter = performance.now() - start;
-            window.__fallbackAtOpen =
-              document.documentElement.dataset.diveFallback ?? null;
-          } else requestAnimationFrame(check);
-        };
-        requestAnimationFrame(check);
-      },
-      { capture: true, once: true }
-    );
-  });
+  await timeOpen(page);
   await recordDiveFrames(page);
+  await page.evaluate(() => (window.__takeoverProbe = { monitorTicks: [] }));
   await button.click();
-  await expect
-    .poll(() => page.evaluate(() => window.__shownAfter), { timeout: 10_000 })
-    .not.toBe(null);
-  const shownAfter = await page.evaluate(() => window.__shownAfter);
-  const frames = await page.evaluate(() => window.__diveFrames);
-  const firstPinned = frames.findIndex(frame => frame.pinned);
-  const gaps = frames
-    .slice(1)
-    .map(
-      (frame, n) => `${(frame.now - frames[n].now).toFixed(0)}${frame.path?.[0] ?? '-'}`
-    );
-  console.log('throttled gaps from frame', firstPinned, gaps.join(' '));
-  const fallback = await page.evaluate(() => window.__fallbackAtOpen);
-  testInfo.annotations.push({
-    type: 'throttled open',
-    description: `${shownAfter.toFixed(0)} ms, fallback ${fallback}`,
-  });
-  console.log('throttled open', shownAfter.toFixed(0), 'ms, fallback', fallback);
+  const { shownAfter, fallback, frames } = await readOpen(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  const ticks = await page.evaluate(() => window.__takeoverProbe.monitorTicks);
+  expect(ticks.length, 'the frame monitor ran').toBeGreaterThan(1);
+  const drop = specSaysDrop(ticks);
+  const summary = `${shownAfter.toFixed(0)} ms, fallback ${fallback}, rule says ${
+    drop ? 'drop' : 'ok'
+  }; gaps ${gapList(frames)}`;
+  testInfo.annotations.push({ type: 'throttled open', description: summary });
+  console.log('throttled open', summary);
+  expect(shownAfter).toBeLessThan(1200);
+  if (fallback !== 'expand')
+    expect(drop, 'stuttered by the spec rule, yet no fallback').toBe(false);
+});
+
+test('a stalled dive falls back and finishes', async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
+  await page.goto('/');
+  const button = await settle(page, 'iris');
+  await timeOpen(page);
+  // Two 60 ms stalls on the dive's first frames: two frames over 50 ms in its first 200 ms
+  await recordDiveFrames(page, [60, 60]);
+  await button.click();
+  const { shownAfter, fallback, frames } = await readOpen(page);
+  const summary = `${shownAfter.toFixed(0)} ms, fallback ${fallback}; gaps ${gapList(
+    frames
+  )}`;
+  testInfo.annotations.push({ type: 'stalled open', description: summary });
+  console.log('stalled open', summary);
   expect(fallback).toBe('expand');
   expect(shownAfter).toBeLessThan(1200);
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
 });
 
 test('one scene renders while open', async ({ page }) => {

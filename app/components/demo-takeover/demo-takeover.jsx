@@ -38,6 +38,13 @@ const frameKinds = ['laptop', 'phone'];
 // useLayoutEffect warns during the build-time render
 const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
+// Test probe only: window.__takeoverProbe.monitorTicks collects the times the frame
+// monitor is fed, so a test can check the fallback against the spec's rule
+const tickMonitor = (monitor, now) => {
+  window.__takeoverProbe?.monitorTicks?.push(now);
+  return monitor.tick(now);
+};
+
 const clamp01 = value => Math.min(1, Math.max(0, value));
 
 function measureViewport() {
@@ -382,7 +389,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
                 live.dropToExpand(value, 'gone');
                 return;
               }
-              if (live.monitor && live.monitor.tick(performance.now()) === 'drop') {
+              if (live.monitor && tickMonitor(live.monitor, performance.now()) === 'drop') {
                 live.dropToExpand(value, 'drop');
                 return;
               }
@@ -527,7 +534,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
             // The monitor's clock starts at this frame, before beginDive: its resize to
             // the window and first full-window draw make the dive's costliest frame
             live.monitor = createFrameMonitor();
-            live.monitor.tick(frameStart);
+            tickMonitor(live.monitor, frameStart);
           }
           // Test probe only: hold at the start so a test can step through the move
           if (window.__takeoverProbe?.hold) {
