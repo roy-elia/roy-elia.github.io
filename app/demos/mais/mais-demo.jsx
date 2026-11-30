@@ -1,113 +1,153 @@
-import { useEffect, useRef, useState } from 'react';
-import { Button } from '~/components/button';
-import { predictYear } from './mais-api';
-import styles from './mais-demo.module.css';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { LIVE_URL, probeLiveSite, warmMais } from './mais-api';
+import { MaisFallback } from './mais-fallback';
+import styles from './mais-live.module.css';
 
-const SAMPLE_TEXT =
-  'Honestly the new iPhone is a total game changer, and the Obama administration just announced a plan for healthcare. Cannot wait to watch the World Cup this summer!';
-const SAVED_EXAMPLE = { text: SAMPLE_TEXT, year: 2010 };
-const WAIT_MS = 8000;
+// Give the live site this long to answer and load before showing the local version
+export const LIVE_TIMEOUT_MS = 8000;
+const HOST = LIVE_URL.replace(/^https:\/\//, '');
 
+// The chunk loads when a visitor points at or focuses "Try it live": wake the model then
+if (typeof window !== 'undefined') warmMais();
+
+// The real site (mais-frontend-psi.vercel.app) in a browser window, at 1:1 CSS pixels: the
+// window takes the size of the screen, never a scaled-down copy. It is cross-origin, so the
+// page cannot read it or catch keys pressed inside it.
 export default function MaisDemo() {
-  const [text, setText] = useState(SAMPLE_TEXT);
-  // idle | loading | done | fallback | too-long
-  const [state, setState] = useState('idle');
-  const [year, setYear] = useState(null);
-  const abort = useRef(null);
-  const timer = useRef(null);
-  const status = useRef(null);
+  // loading | live | fallback
+  const [state, setState] = useState('loading');
+  const [attempt, setAttempt] = useState(0);
+  const [interacted, setInteracted] = useState(false);
+  const [frameFocused, setFrameFocused] = useState(false);
+  const iframeRef = useRef(null);
+  const loaded = useRef(false);
+  const reachable = useRef(null);
+  const iframeCheck = useRef(() => {});
 
-  useEffect(
-    () => () => {
-      abort.current?.abort();
-      clearTimeout(timer.current);
-    },
-    []
-  );
-
-  const guess = async () => {
-    abort.current?.abort();
-    clearTimeout(timer.current);
+  // Live once the frame has loaded AND the site answered a probe: a dead host still fires
+  // `load` with the browser's error page. Either missing after 8 s means the local version.
+  useEffect(() => {
+    loaded.current = false;
+    reachable.current = null;
     const controller = new AbortController();
-    abort.current = controller;
-    setState('loading');
-    setYear(null);
-    // The button disables itself while loading; keep focus in the demo, on the
-    // status line that reports progress, instead of letting it drop to <body>.
-    status.current?.focus();
-    // The model sleeps on a free host; give up politely after 8 seconds.
-    timer.current = setTimeout(() => {
+    let done = false;
+    const settle = next => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      setState(next);
+    };
+    const timer = setTimeout(() => settle('fallback'), LIVE_TIMEOUT_MS);
+    const check = () => {
+      if (reachable.current === false) settle('fallback');
+      else if (reachable.current && loaded.current) settle('live');
+    };
+    iframeCheck.current = check;
+    probeLiveSite({ timeoutMs: LIVE_TIMEOUT_MS, signal: controller.signal }).then(ok => {
+      if (controller.signal.aborted) return;
+      reachable.current = ok;
+      check();
+    });
+    return () => {
+      done = true;
+      clearTimeout(timer);
       controller.abort();
-      setState('fallback');
-      setYear(SAVED_EXAMPLE.year);
-    }, WAIT_MS);
+    };
+  }, [attempt]);
 
-    try {
-      const result = await predictYear(text, { signal: controller.signal });
-      clearTimeout(timer.current);
-      setYear(result.year);
-      setState('done');
-    } catch (error) {
-      if (controller.signal.aborted && abort.current !== controller) return;
-      clearTimeout(timer.current);
-      if (error.message === 'too-long') {
-        setState('too-long');
-      } else {
-        setYear(SAVED_EXAMPLE.year);
-        setState('fallback');
-      }
-    }
+  const onLoad = () => {
+    loaded.current = true;
+    iframeCheck.current();
   };
 
-  const loading = state === 'loading';
+  // A click or tap inside the cross-origin frame never reaches this page, but focus leaving
+  // the window for the iframe does: that is the first interaction (and Esc stops working)
+  useEffect(() => {
+    if (state !== 'live') return;
+    const onBlur = () =>
+      setTimeout(() => {
+        if (document.activeElement === iframeRef.current) {
+          setInteracted(true);
+          setFrameFocused(true);
+          clearTimeout(noteTimer);
+          noteTimer = setTimeout(() => setFrameFocused(false), 4000);
+        }
+      });
+    let noteTimer;
+    const onFocus = () => setFrameFocused(false);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
+      clearTimeout(noteTimer);
+    };
+  }, [state]);
+
+  const retry = useCallback(() => {
+    setState('loading');
+    setFrameFocused(false);
+    setAttempt(value => value + 1);
+  }, []);
+
+  if (state === 'fallback') return <MaisFallback onRetry={retry} />;
 
   return (
-    <div className={styles.page}>
-      <div className={styles.browser}>
+    <div className={styles.stage}>
+      <div className={styles.window} data-state={state}>
         <div className={styles.chrome}>
-          <span className={styles.dots} aria-hidden>
-            <i /> <i /> <i />
+          <span className={styles.lights} aria-hidden>
+            <i />
+            <i />
+            <i />
           </span>
-          <span className={styles.url}>mais-frontend-psi.vercel.app</span>
+          <span className={styles.address}>
+            <svg className={styles.lock} viewBox="0 0 16 16" aria-hidden>
+              <path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2h.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h.5Zm1.5 0h4V5a2 2 0 0 0-4 0v2Z" />
+            </svg>
+            <span className={styles.host}>{HOST}</span>
+          </span>
+          <a
+            className={styles.newTab}
+            href={LIVE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open in new tab
+            <span className={styles.visuallyHidden}> (opens a new tab)</span>
+          </a>
         </div>
-        <div className={styles.body}>
-          <h2 className={styles.title}>When was this written?</h2>
-          <label className={styles.label} htmlFor="mais-text">
-            Paste a comment
-          </label>
-          <textarea
-            id="mais-text"
-            className={styles.textarea}
-            value={text}
-            rows={5}
-            onChange={event => setText(event.target.value)}
+        <div className={styles.viewport}>
+          <iframe
+            key={attempt}
+            ref={iframeRef}
+            className={styles.frame}
+            src={LIVE_URL}
+            title="When was this written? (live site)"
+            loading="eager"
+            referrerPolicy="no-referrer"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+            onLoad={onLoad}
+            onError={() => setState('fallback')}
           />
-          <div className={styles.row}>
-            <Button onClick={guess} disabled={loading || !text.trim()}>
-              Guess the year
-            </Button>
-            <span ref={status} className={styles.status} role="status" tabIndex={-1}>
-              {loading ? (
-                <>
-                  <span className={styles.ball} aria-hidden />
-                  Waking the model…
-                </>
-              ) : null}
-              {state === 'too-long' ? 'Keep it under 2,000 characters.' : null}
-            </span>
-          </div>
-
-          <div className={styles.result} data-state={state}>
-            <span className={styles.year} aria-live="polite">
-              {year ?? '----'}
-            </span>
-            {state === 'fallback' ? (
-              <p className={styles.note}>
-                The model is waking up — here&apos;s a saved example
-                <span className={styles.exampleText}>“{SAVED_EXAMPLE.text}”</span>
-              </p>
-            ) : null}
-          </div>
+          {state === 'loading' && (
+            <div className={styles.skeleton} role="status">
+              <span className={styles.skelBar} data-size="s" />
+              <span className={styles.skelBar} data-size="l" />
+              <span className={styles.skelBar} data-size="m" />
+              <span className={styles.loadingText}>Loading the live site…</span>
+            </div>
+          )}
+          {state === 'live' && !interacted && (
+            <p className={styles.hint} aria-hidden>
+              This is the real site. Try the Demo → pick an example → Predict Year
+            </p>
+          )}
+          {frameFocused && (
+            <p className={styles.escNote} role="status">
+              Esc can&apos;t reach inside the site. Click outside it first, or use Close.
+            </p>
+          )}
         </div>
       </div>
     </div>
