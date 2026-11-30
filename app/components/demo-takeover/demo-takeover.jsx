@@ -54,22 +54,31 @@ const tickMonitor = (monitor, now) => {
 
 const clamp01 = value => Math.min(1, Math.max(0, value));
 
-// How the visitor last interacted: a pointer close gives focus back without a focus ring
-let lastInput = 'keyboard';
+// Whether the visitor is moving focus with the keyboard. Only Tab counts: Esc (to close),
+// a shortcut or a modifier key is not keyboard navigation, and must not bring back a ring
+// after a demo that was opened and used with the mouse closes
+let keyboardNav = false;
 if (typeof window !== 'undefined') {
-  window.addEventListener('pointerdown', () => (lastInput = 'pointer'), true);
-  window.addEventListener('keydown', () => (lastInput = 'keyboard'), true);
+  window.addEventListener('pointerdown', () => (keyboardNav = false), true);
+  window.addEventListener(
+    'keydown',
+    event => {
+      if (event.key === 'Tab') keyboardNav = true;
+    },
+    true
+  );
 }
 
-// Focus `element` after a close. Keyboard users get the usual ring; after a click or tap
-// the element is marked quiet until it loses focus or a key is pressed
+// Focus `element` after a close. Keyboard navigators get the usual ring; everyone else
+// gets focus back quietly (no ring) until the element loses focus or Tab is pressed
 function returnFocus(element) {
-  if (lastInput !== 'pointer') {
+  if (keyboardNav) {
     element.focus({ preventScroll: true });
     return;
   }
   element.dataset.quietFocus = '';
-  const clear = () => {
+  const clear = event => {
+    if (event.type === 'keydown' && event.key !== 'Tab') return;
     delete element.dataset.quietFocus;
     element.removeEventListener('blur', clear);
     window.removeEventListener('keydown', clear, true);

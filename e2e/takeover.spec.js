@@ -116,6 +116,53 @@ for (const how of ['Escape', 'close button', 'Back']) {
   });
 }
 
+// The ring drawn around the device after a close: none unless the visitor tabs
+const ringOf = button =>
+  button.evaluate(node => {
+    const style = getComputedStyle(node);
+    return style.outlineStyle === 'none' ? 'none' : `${style.outlineWidth} ${style.outlineStyle}`;
+  });
+
+for (const how of ['close button', 'Escape']) {
+  test(`a demo opened with the mouse and closed with ${how} leaves no focus ring`, async ({
+    page,
+  }) => {
+    await page.goto('/');
+    const button = await settle(page, 'pipeline');
+    await button.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toHaveAttribute('data-phase', 'open');
+    if (how === 'Escape') await page.keyboard.press('Escape');
+    else await dialog.getByRole('button', { name: 'Close demo' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(button).toBeFocused();
+    // Sampled for a while: the ring must not come back on its own
+    for (let i = 0; i < 4; i++) {
+      expect(await ringOf(button)).toBe('none');
+      await page.waitForTimeout(250);
+    }
+    // A modifier key (a screenshot shortcut, say) is not keyboard navigation
+    await page.keyboard.press('Shift');
+    expect(await ringOf(button)).toBe('none');
+  });
+}
+
+test('a keyboard navigator gets the focus ring back after Esc', async ({ page }) => {
+  await page.goto('/');
+  const button = await settle(page, 'pipeline');
+  await button.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(button).toBeFocused();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(button).toBeFocused();
+  expect(await ringOf(button)).not.toBe('none');
+});
+
 test('reduced motion fades', async ({ page }) => {
   await watchPage(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
