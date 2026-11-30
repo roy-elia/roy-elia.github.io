@@ -275,7 +275,7 @@ export default function PipelineDemo() {
         </header>
 
         <div className={styles.thread} ref={threadRef} tabIndex={-1}>
-          <p className={styles.dayChip}>Recreated from the real bot's messages</p>
+          <p className={styles.dayChip}>Recreated from the real bot&apos;s messages</p>
           {messages.map(message =>
             message.kind === 'video' ? (
               <VideoMessage
