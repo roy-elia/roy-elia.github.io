@@ -9,6 +9,7 @@ import { Intro } from './intro';
 import { ProjectSummary } from './project-summary';
 import { createRef, useEffect, useMemo, useRef, useState } from 'react';
 import config from '~/config.json';
+import { loops } from '~/media';
 import styles from './home.module.css';
 
 // Live-demo screenshots written by scripts/capture-textures.mjs
@@ -24,14 +25,21 @@ function getTexture(id, width) {
   return { srcSet: `${image} ${width}w, ${large} ${width * 2}w`, placeholder };
 }
 
+// Screen recording per project; casa uses its phone clip until its laptop+phone scene lands
+function getVideo(id) {
+  const clip = loops[id === 'casa' ? 'casa-phone' : id];
+  return clip && { ...clip, id };
+}
+
 function getModel(project) {
   const alt = `${project.title} preview`;
+  const video = getVideo(project.id);
   if (project.device === 'phone') {
-    // The phone scene has two handsets, both showing the demo
+    // The phone scene has two handsets, both showing the demo; only the front one plays the video
     const texture = getTexture(project.id, 375);
-    return { type: 'phone', alt, textures: [texture, texture] };
+    return { type: 'phone', alt, textures: [texture, texture], video };
   }
-  return { type: 'laptop', alt, textures: [getTexture(project.id, 1280)] };
+  return { type: 'laptop', alt, textures: [getTexture(project.id, 1280)], video };
 }
 
 // Prefetch draco decoader wasm

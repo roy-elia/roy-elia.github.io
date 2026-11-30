@@ -12,4 +12,15 @@
     position: absolute;
     inset: 0;
   }
+
+  /* Decodes frames for the screen texture; kept in the DOM (not display:none) so Safari decodes it */
+  .screenVideo {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+  }
 }

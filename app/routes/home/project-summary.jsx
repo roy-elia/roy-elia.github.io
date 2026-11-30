@@ -162,6 +162,7 @@ export function ProjectSummary({
                           ...model.textures[0],
                           sizes: laptopSizes,
                         },
+                        video: model.video,
                       },
                     ]}
                   />
@@ -193,6 +194,7 @@ export function ProjectSummary({
                           ...model.textures[0],
                           sizes: phoneSizes,
                         },
+                        video: model.video,
                       },
                       {
                         ...deviceModels.phone,

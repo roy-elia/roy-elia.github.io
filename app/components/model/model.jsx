@@ -5,6 +5,7 @@ import {
   startTransition,
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
 } from 'react';
@@ -38,6 +39,9 @@ import {
   textureLoader,
 } from '~/utils/three';
 import { ModelAnimationType } from './device-models';
+import { canRender, subscribe as subscribeRenderGate } from './render-gate';
+import { createScreenVideo } from './screen-video';
+import { acquireSlot, onSlotFreed, releaseSlot } from './video-slots';
 import { throttle } from '~/utils/throttle';
 import styles from './model.module.css';
 
@@ -46,6 +50,9 @@ const MeshType = {
   Logo: 'Logo',
   Screen: 'Screen',
 };
+
+// Start fetching screen recordings half a viewport before the model scrolls in
+const nearViewportOptions = { rootMargin: '50%' };
 
 const rotationSpringConfig = {
   stiffness: 40,
@@ -84,6 +91,8 @@ export const Model = ({
   const blurPlane = useRef();
   const fillPlane = useRef();
   const isInViewport = useInViewport(container, false, { threshold: 0.2 });
+  const isNearViewport = useInViewport(container, true, nearViewportOptions);
+  const sceneId = useId();
   const reduceMotion = useReducedMotion();
   const rotationX = useSpring(0, rotationSpringConfig);
   const rotationY = useSpring(0, rotationSpringConfig);
@@ -279,6 +288,16 @@ export const Model = ({
     renderer.current.render(scene.current, camera.current);
   }, [blurShadow, rotationX, rotationY]);
 
+  // A new video frame changes only the screen, so skip the shadow passes.
+  // Anything that moves the model still goes through renderFrame.
+  const renderScreen = useCallback(() => {
+    if (!renderer.current) return;
+    modelGroup.current.rotation.x = rotationX.get();
+    modelGroup.current.rotation.y = rotationY.get();
+    renderer.current.setRenderTarget(null);
+    renderer.current.render(scene.current, camera.current);
+  }, [rotationX, rotationY]);
+
   // Handle mouse move animation
   useEffect(() => {
     const onMouseMove = throttle(event => {
@@ -343,6 +362,11 @@ export const Model = ({
           show={show}
           showDelay={showDelay}
           renderFrame={renderFrame}
+          renderScreen={renderScreen}
+          container={container}
+          sceneId={sceneId}
+          isInViewport={isInViewport}
+          isNearViewport={isNearViewport}
           index={index}
           setLoaded={setLoaded}
           onLoad={onLoad}
@@ -358,6 +382,11 @@ const Device = ({
   model,
   modelGroup,
   renderFrame,
+  renderScreen,
+  container,
+  sceneId,
+  isInViewport,
+  isNearViewport,
   index,
   showDelay,
   setLoaded,
@@ -367,6 +396,15 @@ const Device = ({
   const [loadDevice, setLoadDevice] = useState();
   const reduceMotion = useReducedMotion();
   const placeholderScreen = createRef();
+  const screenNode = useRef();
+  const videoShown = useRef(false);
+  const [screenVideo, setScreenVideo] = useState();
+  // Resolves once the full-resolution still is on the screen
+  const [stillApplied] = useState(() => {
+    let resolve;
+    const promise = new Promise(r => (resolve = r));
+    return { promise, resolve };
+  });
 
   useEffect(() => {
     const applyScreenTexture = async (texture, node) => {
@@ -402,6 +440,8 @@ const Device = ({
         }
 
         if (node.name === MeshType.Screen) {
+          screenNode.current = node;
+
           // Create a copy of the screen mesh so we can fade it out
           // over the full resolution screen texture
           placeholderScreen.current = node.clone();
@@ -416,6 +456,7 @@ const Device = ({
             const image = await resolveSrcFromSrcSet(texture);
             const fullSize = await textureLoader.loadAsync(image);
             await applyScreenTexture(fullSize, node);
+            stillApplied.resolve();
 
             animate(1, 0, {
               onUpdate: value => {
@@ -525,6 +566,142 @@ const Device = ({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadDevice, show]);
+
+  // Screen recording: built up front with preload none, so nothing downloads yet
+  useEffect(() => {
+    if (!model.video) return;
+
+    const screen = createScreenVideo(model.video);
+    const { video } = screen;
+    let disposed = false;
+
+    // In the DOM but visually hidden: Safari will not decode a display:none video
+    video.className = styles.screenVideo;
+    video.setAttribute('aria-hidden', 'true');
+    video.tabIndex = -1;
+    if (model.video.id) video.dataset.screen = model.video.id;
+    container.current.appendChild(video);
+
+    // Keep the still until the video has a frame to show, and never swap
+    // before the still itself is in (it would overwrite the video)
+    const onLoadedData = () => {
+      stillApplied.promise.then(() => {
+        if (disposed || !screenNode.current) return;
+        screenNode.current.material.map = screen.texture;
+        videoShown.current = true;
+        if (canRender(sceneId)) renderScreen();
+      });
+    };
+
+    video.addEventListener('loadeddata', onLoadedData, { once: true });
+    setScreenVideo(screen);
+
+    return () => {
+      disposed = true;
+      video.removeEventListener('loadeddata', onLoadedData);
+      screen.dispose();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Near the viewport: let the browser start buffering
+  useEffect(() => {
+    if (!screenVideo || !isNearViewport) return;
+    const { video } = screenVideo;
+    if (video.preload === 'auto') return;
+    video.preload = 'auto';
+    // Some browsers keep a preload="none" element idle until load() is called
+    if (video.paused && video.readyState === 0) video.load();
+  }, [screenVideo, isNearViewport]);
+
+  // Play only while on screen, the tab is visible, the scene may render and a slot is free
+  useEffect(() => {
+    if (!screenVideo) return;
+
+    const { video } = screenVideo;
+    const slotId = `${sceneId}:${index}`;
+    const hasVideoFrameCallback = 'requestVideoFrameCallback' in video;
+    let generation = 0;
+    let playing = false;
+    let failed = false;
+    let cancelled = false;
+    let frameHandle;
+
+    const shouldPlay = () =>
+      isInViewport && !document.hidden && canRender(sceneId) && !failed;
+
+    const cancelFrame = () => {
+      if (frameHandle === undefined) return;
+      if (hasVideoFrameCallback) video.cancelVideoFrameCallback(frameHandle);
+      else cancelAnimationFrame(frameHandle);
+      frameHandle = undefined;
+    };
+
+    const scheduleFrame = current => {
+      const onFrame = () => {
+        frameHandle = undefined;
+        if (current !== generation) return;
+        if (videoShown.current && canRender(sceneId)) renderScreen();
+        scheduleFrame(current);
+      };
+      frameHandle = hasVideoFrameCallback
+        ? video.requestVideoFrameCallback(onFrame)
+        : requestAnimationFrame(onFrame);
+    };
+
+    const stop = () => {
+      if (!playing) return;
+      playing = false;
+      generation += 1;
+      cancelFrame();
+      screenVideo.pause();
+      releaseSlot(slotId);
+    };
+
+    const start = async () => {
+      if (playing || !shouldPlay() || !acquireSlot(slotId)) return;
+      playing = true;
+      const current = ++generation;
+      const ok = await screenVideo.play();
+
+      // Stopped (or restarted) while play() was pending
+      if (current !== generation) {
+        if (ok && !playing) screenVideo.pause();
+        return;
+      }
+
+      if (!ok) {
+        // Autoplay blocked or the file failed: keep the still, give the slot back,
+        // and do not retry until the model scrolls out and back in
+        failed = true;
+        playing = false;
+        generation += 1;
+        releaseSlot(slotId);
+        return;
+      }
+
+      scheduleFrame(current);
+    };
+
+    const update = () => {
+      if (cancelled) return;
+      if (shouldPlay()) start();
+      else stop();
+    };
+
+    update();
+    document.addEventListener('visibilitychange', update);
+    const unsubscribeGate = subscribeRenderGate(update);
+    const unsubscribeSlots = onSlotFreed(update);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', update);
+      unsubscribeGate();
+      unsubscribeSlots();
+      stop();
+    };
+  }, [screenVideo, isInViewport, sceneId, index, renderScreen]);
 };
 
 export default Model;

@@ -1,0 +1,131 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createScreenVideo } from './screen-video';
+
+// Vitest runs in node here: a minimal DOM with just what createScreenVideo touches
+class FakeElement {
+  constructor(tagName) {
+    this.tagName = tagName.toUpperCase();
+    this.children = [];
+    this.attributes = {};
+    this.listeners = {};
+  }
+  addEventListener(type, cb) {
+    (this.listeners[type] ??= []).push(cb);
+  }
+  removeEventListener(type, cb) {
+    this.listeners[type] = (this.listeners[type] ?? []).filter(l => l !== cb);
+  }
+  dispatch(type) {
+    (this.listeners[type] ?? []).forEach(cb => cb({ type }));
+  }
+  setAttribute(name, value) {
+    this.attributes[name] = String(value);
+  }
+  removeAttribute(name) {
+    delete this.attributes[name];
+  }
+  appendChild(child) {
+    this.children.push(child);
+    return child;
+  }
+  remove() {}
+}
+
+class FakeMediaElement extends FakeElement {
+  constructor(tagName) {
+    super(tagName);
+    this.paused = true;
+  }
+  play() {
+    this.paused = false;
+    // Like a browser: pending until data arrives, rejected by pause()
+    return new Promise((resolve, reject) => {
+      this.pending = { resolve, reject };
+    });
+  }
+  pause() {
+    this.paused = true;
+    this.pending?.reject(new DOMException('paused', 'AbortError'));
+    this.pending = null;
+  }
+  load() {}
+}
+
+const sources = {
+  webm: '/media/iris.webm',
+  mp4: '/media/iris.mp4',
+  poster: '/media/iris.jpg',
+};
+
+describe('createScreenVideo', () => {
+  let originalPlay;
+
+  beforeEach(() => {
+    vi.stubGlobal('HTMLMediaElement', FakeMediaElement);
+    vi.stubGlobal('document', {
+      createElement: tag =>
+        tag === 'video' ? new FakeMediaElement(tag) : new FakeElement(tag),
+    });
+    originalPlay = FakeMediaElement.prototype.play;
+  });
+
+  afterEach(() => {
+    FakeMediaElement.prototype.play = originalPlay;
+    vi.unstubAllGlobals();
+  });
+
+  it('builds a muted, inline, looping video that does not preload', () => {
+    const { video } = createScreenVideo(sources);
+    expect(video.muted).toBe(true);
+    expect(video.playsInline).toBe(true);
+    expect(video.loop).toBe(true);
+    expect(video.preload).toBe('none');
+    expect(video.poster).toBe(sources.poster);
+  });
+
+  it('lists the webm source before the mp4', () => {
+    const { video } = createScreenVideo(sources);
+    expect(video.children.map(s => [s.src, s.type])).toEqual([
+      ['/media/iris.webm', 'video/webm'],
+      ['/media/iris.mp4', 'video/mp4'],
+    ]);
+  });
+
+  it('play resolves true when playback starts', async () => {
+    const screen = createScreenVideo(sources);
+    const playing = screen.play();
+    screen.video.pending.resolve();
+    await expect(playing).resolves.toBe(true);
+  });
+
+  it('play resolves false once every source has failed, and stays false', async () => {
+    const screen = createScreenVideo(sources);
+    const playing = screen.play();
+    screen.video.children[0].dispatch('error');
+    screen.video.children[1].dispatch('error');
+    await expect(playing).resolves.toBe(false);
+    expect(screen.video.paused).toBe(true);
+    await expect(screen.play()).resolves.toBe(false);
+  });
+
+  it('play resolves false when autoplay is rejected', async () => {
+    HTMLMediaElement.prototype.play = () =>
+      Promise.reject(new DOMException('blocked', 'NotAllowedError'));
+    const screen = createScreenVideo(sources);
+    await expect(screen.play()).resolves.toBe(false);
+  });
+
+  it('play resolves false when play throws synchronously', async () => {
+    HTMLMediaElement.prototype.play = () => {
+      throw new Error('no');
+    };
+    const screen = createScreenVideo(sources);
+    await expect(screen.play()).resolves.toBe(false);
+  });
+
+  it('gives a VideoTexture of the element', () => {
+    const { video, texture } = createScreenVideo(sources);
+    expect(texture.isVideoTexture).toBe(true);
+    expect(texture.image).toBe(video);
+  });
+});
