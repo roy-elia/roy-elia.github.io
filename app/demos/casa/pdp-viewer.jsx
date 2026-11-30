@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { casaPages } from '~/media';
 import styles from './pdp-viewer.module.css';
+import { DeviceStatus } from '../device-status';
 
 const LAPTOP_WIDTH = 1440;
 // The longest the phone's live page waits for the laptop's to show before it starts
@@ -563,6 +564,7 @@ export function PdpViewer({ active = true }) {
         {frames.map(item => (
           <figure key={item.kind} className={styles.device} data-frame={item.kind}>
             <div className={styles.bezel}>
+              <DeviceStatus kind={item.kind} />
               <div
                 className={styles.screen}
                 data-frame-screen

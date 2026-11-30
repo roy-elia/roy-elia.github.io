@@ -95,8 +95,8 @@
   --h: min(58vh, calc((100cqi - 140px) / 2.15), 620px);
   /* Black cover glass, the strip the notch and island sit in, and the aluminium */
   --glass: #050506;
-  --strip: #111114;
-  --ink: #020203;
+  --strip: #1c1c1f;
+  --ink: #000;
   --body: #2a2b30;
   --edge: #3a3b41;
   --bodyDark: #1b1c20;

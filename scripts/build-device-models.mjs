@@ -26,13 +26,16 @@ import {
   ExtrudeGeometry,
   Group,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   Scene,
   Shape,
   ShapeGeometry,
 } from 'three';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import { FontLoader } from 'three/examples/jsm/loaders/FontLoader.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const { createEncoderModule } = createRequire(import.meta.url)('draco3d');
@@ -57,27 +60,59 @@ const material = (name, color, { metalness = 0, roughness = 0.6 } = {}) => {
   return m;
 };
 
+// Unlit (KHR_materials_unlit): parts of the display keep their exact colour at every tilt.
+// Lit, the black island and bars caught the key light and turned grey or white.
+const emissive = (name, color) => {
+  const m = new MeshBasicMaterial({ name, color });
+  m.userData.authored = true;
+  return m;
+};
+
 // Space-black anodised aluminium: dark, with enough sheen for the lights to find the edges
 const aluminium = material('Aluminium', 0x2a2b30, { metalness: 0.45, roughness: 0.42 });
 // The rounded edge band, a shade lighter, so the silhouette reads against a dark page
 const edge = material('Edge', 0x3a3b41, { metalness: 0.6, roughness: 0.32 });
-// Black cover glass around the display
-const glass = material('Glass', 0x050506, { metalness: 0.1, roughness: 0.12 });
+// Black cover glass around the display: a soft sheen, never a hard white highlight
+const glass = material('Glass', 0x050506, { metalness: 0, roughness: 0.32 });
 // The display itself; model.jsx swaps in an unlit material and the screenshot
 const screen = material('Screen', 0x1f2025, { roughness: 0.7 });
-// Camera notch, island, lenses
-const ink = material('Ink', 0x020203, { metalness: 0.2, roughness: 0.2 });
+// The status bar and menu bar (dark mode), the island and notch (true black) cut into
+// them, and the white glyphs drawn on them
+const bar = emissive('Bar', 0x1c1c1f);
+const ink = emissive('Ink', 0x000000);
+const glyph = emissive('Glyph', 0xf2f2f4);
+const glyphDim = emissive('GlyphDim', 0x6c6c72);
+const pupil = emissive('Pupil', 0x121626);
 const lens = material('Lens', 0x0b0d14, { metalness: 0.5, roughness: 0.08 });
-// The status bar and menu bar the island and notch sit in: lit, but near black
-const statusBar = material('StatusBar', 0x111114, { roughness: 0.5 });
 const keys = material('Keys', 0x0c0c0e, { roughness: 0.75 });
 const well = material('Well', 0x1b1c20, { metalness: 0.3, roughness: 0.55 });
+// Openings in the aluminium: ports, speaker holes, the earpiece slit
+const hole = material('Hole', 0x060607, { roughness: 0.9 });
+// Antenna bands in the phone's frame
+const antenna = material('Antenna', 0x4a4c53, { metalness: 0.2, roughness: 0.6 });
+const hinge = material('Hinge', 0x111113, { metalness: 0.3, roughness: 0.5 });
+
+// Layers in front of the cover glass, far enough apart that no GPU's depth buffer mixes
+// them up (0.07 mm apart, they z-fought into jagged edges)
+const layer = { glass: 0.0005, bar: 0.0016, screen: 0.0028, glyph: 0.0048, cutout: 0.0058, pupil: 0.0068 };
+
+// Glyph outlines for the status-bar clock: Helvetiker Bold, from three.js (MAGENTA Ltd.,
+// free licence in node_modules/three/examples/fonts/LICENSE)
+const font = new FontLoader().parse(
+  JSON.parse(readFileSync(new URL('../node_modules/three/examples/fonts/helvetiker_bold.typeface.json', import.meta.url)))
+);
+const fontRegular = new FontLoader().parse(
+  JSON.parse(readFileSync(new URL('../node_modules/three/examples/fonts/helvetiker_regular.typeface.json', import.meta.url)))
+);
 
 // Geometry helpers -------------------------------------------------------------------------
 
 /** A rounded rectangle centred on the origin; radii per corner [tl, tr, br, bl]. */
 function roundedRect(width, height, radius) {
-  const [tl, tr, br, bl] = Array.isArray(radius) ? radius : [radius, radius, radius, radius];
+  const max = Math.min(width, height) / 2;
+  const [tl, tr, br, bl] = (Array.isArray(radius) ? radius : [radius, radius, radius, radius]).map(r =>
+    Math.min(r, max)
+  );
   const x = -width / 2;
   const y = -height / 2;
   const s = new Shape();
@@ -170,6 +205,83 @@ function mesh(name, mat, geometries) {
   return m;
 }
 
+// Status glyphs ---------------------------------------------------------------------------
+// Drawn flat at z, facing +Z, in "pt" units of the device's own display. Each returns
+// { geos, dim, width } with its left edge at x and its vertical centre at y.
+
+function text(str, x, y, z, size, f = font) {
+  const g = new ShapeGeometry(f.generateShapes(str, size), 3);
+  g.computeBoundingBox();
+  const b = g.boundingBox;
+  // Centre on the cap height of a digit, not the bounding box, so "9:41" sits level
+  g.translate(x - b.min.x, y - size * 0.36, z);
+  return { geos: [g], dim: [], width: b.max.x - b.min.x };
+}
+
+function signal(x, y, z, pt) {
+  const geos = [];
+  const heights = [4.2, 6.4, 8.6, 10.8];
+  heights.forEach((h, i) => {
+    const g = new ShapeGeometry(roundedRect(3 * pt, h * pt, 0.9 * pt), 3);
+    g.translate(x + (1.5 + i * 4.6) * pt, y - (10.8 - h) * pt / 2, z);
+    geos.push(g);
+  });
+  return { geos, dim: [], width: 16.8 * pt };
+}
+
+function wifi(x, y, z, pt) {
+  const geos = [];
+  const cx = x + 7.7 * pt;
+  const cy = y - 5.2 * pt;
+  const a0 = Math.PI / 4;
+  const a1 = (3 * Math.PI) / 4;
+  const band = (r0, r1) => {
+    const s = new Shape();
+    s.absarc(cx, cy, r1, a0, a1, false);
+    s.absarc(cx, cy, r0, a1, a0, true);
+    return s;
+  };
+  const dot = new Shape();
+  dot.moveTo(cx, cy);
+  dot.absarc(cx, cy, 3.4 * pt, a0, a1, false);
+  dot.lineTo(cx, cy);
+  for (const s of [dot, band(5.1 * pt, 7.5 * pt), band(9.2 * pt, 11.6 * pt)]) {
+    const g = new ShapeGeometry(s, 12);
+    g.translate(0, 0, z);
+    geos.push(g);
+  }
+  return { geos, dim: [], width: 15.4 * pt };
+}
+
+function battery(x, y, z, pt, level = 0.8) {
+  const w = 24.5 * pt;
+  const h = 11.5 * pt;
+  const outline = roundedRect(w, h, 3.6 * pt);
+  outline.holes.push(roundedRect(w - 2 * pt, h - 2 * pt, 2.7 * pt));
+  const body = new ShapeGeometry(outline, 6);
+  body.translate(x + w / 2, y, z);
+  const nub = new ShapeGeometry(roundedRect(1.6 * pt, 4 * pt, [0, 0.8 * pt, 0.8 * pt, 0]), 3);
+  nub.translate(x + w + 1.6 * pt, y, z);
+  const fw = (w - 4 * pt) * level;
+  const fill = new ShapeGeometry(roundedRect(fw, h - 4 * pt, 1.8 * pt), 4);
+  fill.translate(x + 2 * pt + fw / 2, y, z);
+  return { geos: [fill], dim: [body, nub], width: w + 2.4 * pt };
+}
+
+/** Lay glyph groups out left to right from x, with gaps (pt) between them. */
+function row(x, y, z, pt, parts, gap) {
+  const geos = [];
+  const dim = [];
+  let cursor = x;
+  for (const part of parts) {
+    const g = part(cursor);
+    geos.push(...g.geos);
+    dim.push(...g.dim);
+    cursor += g.width + gap * pt;
+  }
+  return { geos, dim, width: cursor - gap * pt - x };
+}
+
 // Phone ------------------------------------------------------------------------------------
 // Millimetres from a 6.9" Pro Max (163.4 x 78.0 x 8.75), scaled so it stands as tall as the
 // old model (4.236 units).
@@ -196,7 +308,7 @@ function buildPhone() {
 
   // Front cover glass, flush with the band, slightly inset at the rounded edge
   const glassShape = squircleRect(W - 1.1 * mm, H - 1.1 * mm, R - 0.55 * mm);
-  scene.add(mesh('Glass', glass, face(glassShape, front + 0.0005, 12)));
+  scene.add(mesh('Glass', glass, face(glassShape, front + layer.glass, 12)));
 
   // Back glass panel (matte) and the full-width camera plateau
   const backPanel = face(squircleRect(W - 1.1 * mm, H - 1.1 * mm, R - 0.55 * mm), 0, 12);
@@ -253,22 +365,84 @@ function buildPhone() {
     ])
   );
 
-  // The display. Like iOS, content starts under a status bar (59 of 956 pt); the band is
-  // the same dark strip the laptop's notch sits in, so the island reads on it, and the
-  // screenshot (390:844, taller than what is left) fills the rest, cropped at the bottom.
-  const statusH = sh * (59 / 956);
+  // The display. Like iOS, content starts under a status bar (59 of 956 pt) in dark mode:
+  // the clock in the left ear, signal, Wi-Fi and battery in the right, the true-black
+  // island between them. The screenshot (390:844, taller than what is left) fills the
+  // rest, cropped at the bottom. The bar's panel runs under the whole screen, so its
+  // rounded top corners need no shape of their own.
+  const pt = sh / 956;
+  const statusH = 59 * pt;
   const contentH = sh - statusH;
   const vSpan = contentH / sw / (844 / 390);
-  scene.add(mesh('StatusBar', statusBar, face(squircleRect(sw, sh, sr), front + 0.0009, 12)));
-  const content = face(roundedRect(sw, contentH, [0, 0, sr * 0.92, sr * 0.92]), front + 0.0012, 12, vSpan);
+  scene.add(mesh('StatusBar', bar, face(squircleRect(sw, sh, sr), front + layer.bar, 12)));
+  const content = face(roundedRect(sw, contentH, [0, 0, sr * 0.92, sr * 0.92]), front + layer.screen, 12, vSpan);
   content.translate(0, -statusH / 2, 0);
   scene.add(mesh('Screen', screen, content));
 
-  // Dynamic island: 20.9 x 6.1 mm pill, 1.9 mm under the top of the display
-  const ih = 6.1 * mm;
-  const island = face(roundedRect(20.9 * mm, ih, ih / 2), front + 0.0035, 24);
-  island.translate(0, sh / 2 - 1.9 * mm - ih / 2, 0);
+  // Dynamic Island: a 126 x 37 pt pill, 11 pt under the top, with its front camera
+  const iw = 126 * pt;
+  const ih = 37 * pt;
+  const iy = sh / 2 - 11 * pt - ih / 2;
+  const island = face(roundedRect(iw, ih, ih / 2), front + layer.cutout, 24);
+  island.translate(0, iy, 0);
   scene.add(mesh('Island', ink, island));
+  const pupilR = ih * 0.3;
+  const eye = new CylinderGeometry(pupilR, pupilR, 0.0001, 28);
+  eye.rotateX(Math.PI / 2);
+  eye.translate(iw / 2 - ih / 2, iy, front + layer.pupil);
+  const glint = new CylinderGeometry(pupilR * 0.28, pupilR * 0.28, 0.0001, 16);
+  glint.rotateX(Math.PI / 2);
+  glint.translate(iw / 2 - ih / 2 - pupilR * 0.3, iy + pupilR * 0.3, front + layer.pupil + 0.0004);
+  scene.add(mesh('IslandCamera', pupil, eye));
+  scene.add(mesh('IslandGlint', emissive('IslandGlint', 0x2c3350), glint));
+
+  // Status glyphs, centred in each ear of the bar
+  const z = front + layer.glyph;
+  const earL = (-sw / 2 + -iw / 2) / 2;
+  const earR = (sw / 2 + iw / 2) / 2;
+  const clock = text('9:41', 0, iy, z, 16.5 * pt);
+  clock.geos.forEach(g => g.translate(earL - clock.width / 2 + 3 * pt, 0, 0));
+  const icons = row(0, iy, z, pt, [x => signal(x, iy, z, pt), x => wifi(x, iy, z, pt), x => battery(x, iy, z, pt)], 5.5);
+  [...icons.geos, ...icons.dim].forEach(g => g.translate(earR - icons.width / 2 - 2 * pt, 0, 0));
+  scene.add(mesh('StatusGlyphs', glyph, [...clock.geos, ...icons.geos]));
+  scene.add(mesh('StatusGlyphsDim', glyphDim, icons.dim));
+
+  // Earpiece: a slit in the black border above the display
+  const earY = (sh / 2 + (H / 2 - 0.55 * mm)) / 2;
+  const slit = face(roundedRect(11 * mm, 0.45 * mm, 0.22 * mm), front + layer.bar, 6);
+  slit.translate(0, earY, 0);
+
+  // Bottom edge: USB-C between two rows of speaker holes
+  const bottom = [];
+  const onBottom = (shape, x) => {
+    const g = face(shape, 0, 8);
+    g.rotateX(Math.PI / 2); // faces -Y
+    g.translate(x, -H / 2 - 0.0004, 0);
+    bottom.push(g);
+  };
+  onBottom(roundedRect(8.6 * mm, 2.9 * mm, 1.45 * mm), 0);
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i < 6; i++) {
+      const c = new Shape();
+      c.absarc(0, 0, 0.55 * mm, 0, Math.PI * 2, false);
+      onBottom(c, sign * (9 * mm + i * 2.1 * mm));
+    }
+  }
+  scene.add(mesh('Openings', hole, [slit, ...bottom]));
+
+  // Antenna bands: short breaks in the frame, on each side and across top and bottom
+  const bandLen = T - 2 * 1.3 * mm;
+  const bands = [];
+  for (const sy of [-1, 1]) {
+    for (const sx of [-1, 1]) {
+      const side = new BoxGeometry(0.06 * mm, 1.0 * mm, bandLen);
+      side.translate(sx * (W / 2 + 0.01 * mm), sy * (H / 2 - 21 * mm), 0);
+      const cap = new BoxGeometry(1.0 * mm, 0.06 * mm, bandLen);
+      cap.translate(sx * (W / 2 - 17 * mm), sy * (H / 2 + 0.01 * mm), 0);
+      bands.push(side, cap);
+    }
+  }
+  scene.add(mesh('Antennas', antenna, bands));
 
   return scene;
 }
@@ -303,7 +477,7 @@ function buildLaptop() {
   baseGroup.add(mesh('Scoop', well, scoop));
 
   // Keyboard well, keys and speaker grilles on the top face
-  const top = baseTop + 0.0006;
+  const top = baseTop + 0.001;
   const flat = (shape, z, y = top) => {
     const g = face(shape, 0, 24);
     g.rotateX(-Math.PI / 2);
@@ -367,8 +541,35 @@ function buildLaptop() {
   baseGroup.add(mesh('Grilles', well, grilles));
 
   // Trackpad: 160 x 100 mm glass, a hair proud of the deck
-  const pad = flat(roundedRect(160 * mm, 100 * mm, 6 * mm), baseBack + D - 12 * mm - 50 * mm, top + 0.0004);
+  const pad = flat(roundedRect(160 * mm, 100 * mm, 6 * mm), baseBack + D - 12 * mm - 50 * mm, top + 0.001);
   baseGroup.add(mesh('Trackpad', material('Trackpad', 0x24252a, { metalness: 0.3, roughness: 0.3 }), pad));
+
+  // Hinge: the black barrel behind the deck that the lid turns on
+  const barrel = new CylinderGeometry(3.4 * mm, 3.4 * mm, W - 2 * 30 * mm, 24);
+  barrel.rotateZ(Math.PI / 2);
+  barrel.translate(0, baseTop - 1.2 * mm, baseBack + 3.2 * mm);
+  baseGroup.add(mesh('Hinge', hinge, barrel));
+
+  // Ports along the sides, as on the 16": MagSafe, two Thunderbolt and the headphone jack
+  // on the left; HDMI, Thunderbolt and the SD slot on the right
+  const portY = baseTop - baseH / 2 + 0.3 * mm;
+  const ports = [];
+  const onSide = (sign, shape, zc) => {
+    const g = face(shape, 0, 8);
+    g.rotateY(sign * Math.PI / 2); // faces +X on the right, -X on the left
+    g.translate(sign * (W / 2 + 0.0004), portY, baseBack + zc);
+    ports.push(g);
+  };
+  const jack = new Shape();
+  jack.absarc(0, 0, 1.75 * mm, 0, Math.PI * 2, false);
+  onSide(-1, roundedRect(12.5 * mm, 2.6 * mm, 1.3 * mm), 52 * mm);
+  onSide(-1, roundedRect(8.6 * mm, 2.9 * mm, 1.45 * mm), 72 * mm);
+  onSide(-1, roundedRect(8.6 * mm, 2.9 * mm, 1.45 * mm), 86 * mm);
+  onSide(-1, jack, 160 * mm);
+  onSide(1, roundedRect(14 * mm, 4.4 * mm, 0.9 * mm), 52 * mm);
+  onSide(1, roundedRect(8.6 * mm, 2.9 * mm, 1.45 * mm), 74 * mm);
+  onSide(1, roundedRect(24 * mm, 1.5 * mm, 0.5 * mm), 102 * mm);
+  baseGroup.add(mesh('Ports', hole, ports));
 
   scene.add(baseGroup);
 
@@ -391,7 +592,7 @@ function buildLaptop() {
   // Black glass across the whole front, inset from the edge by the aluminium lip
   const lip = 1.6 * mm;
   lid.add(mesh('Glass', glass, (() => {
-    const g = face(roundedRect(W - 2 * lip, lidH - 2 * lip, lidR - lip), 0.0005, 24);
+    const g = face(roundedRect(W - 2 * lip, lidH - 2 * lip, lidR - lip), layer.glass, 24);
     g.translate(0, lidCy, 0);
     return g;
   })()));
@@ -406,22 +607,43 @@ function buildLaptop() {
   const stripCy = displayTop - stripH / 2;
   const screenCy = displayTop - stripH - dh / 2;
 
-  const strip = face(roundedRect(dw, stripH, [9 * mm, 9 * mm, 0, 0]), 0.0012, 16);
-  strip.translate(0, stripCy, 0);
-  lid.add(mesh('MenuBar', statusBar, strip));
+  // The menu bar's panel runs behind the whole display, so its 9 mm top corners (taller
+  // than the 7.4 mm strip) need no shape of their own; the screenshot covers the rest
+  const panel = face(roundedRect(dw, dh + stripH, [9 * mm, 9 * mm, 0, 0]), layer.bar, 16);
+  panel.translate(0, displayTop - (dh + stripH) / 2, 0);
+  lid.add(mesh('MenuBar', bar, panel));
 
-  const notchW = 52 * mm;
-  const notch = face(roundedRect(notchW, stripH + 0.5 * mm, [0, 0, 2.6 * mm, 2.6 * mm]), 0.0018, 12);
-  notch.translate(0, displayTop - stripH / 2 + 0.25 * mm, 0);
-  const camera = new CylinderGeometry(1.1 * mm, 1.1 * mm, 0.2 * mm, 20);
-  camera.rotateX(Math.PI / 2);
-  camera.translate(0, displayTop - stripH / 2, 0.0024);
-  lid.add(mesh('Notch', ink, notch));
-  lid.add(mesh('Camera', lens, camera));
-
-  const display = face(roundedRect(dw, dh, 0), 0.0012, 4);
+  const display = face(roundedRect(dw, dh, 0), layer.screen, 4);
   display.translate(0, screenCy, 0);
   lid.add(mesh('Screen', screen, display));
+
+  // Camera notch: true black, with the lens in it
+  const notchW = 52 * mm;
+  const notch = face(roundedRect(notchW, stripH + 0.4 * mm, [0, 0, 2.6 * mm, 2.6 * mm]), layer.cutout, 12);
+  notch.translate(0, displayTop - stripH / 2 + 0.2 * mm, 0);
+  lid.add(mesh('Notch', ink, notch));
+  const eye = new CylinderGeometry(1.15 * mm, 1.15 * mm, 0.0001, 24);
+  eye.rotateX(Math.PI / 2);
+  eye.translate(0, stripCy, layer.pupil);
+  lid.add(mesh('Camera', pupil, eye));
+
+  // Menu bar contents (dark mode): app menus on the left, status items and the clock on
+  // the right. 1 pt = 0.2 mm on this display (1728 pt across).
+  const pt = dw / 1728;
+  const gz = layer.glyph;
+  const menuY = stripCy;
+  const left = -dw / 2 + 20 * pt;
+  const menus = row(left, menuY, gz, pt, [
+    x => text('Finder', x, menuY, gz, 13 * pt),
+    ...['File', 'Edit', 'View', 'Go', 'Window', 'Help'].map(word => x => text(word, x, menuY, gz, 13 * pt, fontRegular)),
+  ], 20);
+  const clock = text('Mon Dec 1  9:41', 0, menuY, gz, 13 * pt, fontRegular);
+  const tray = row(0, menuY, gz, pt, [x => wifi(x, menuY, gz, pt), x => battery(x, menuY, gz, pt)], 14);
+  const right = dw / 2 - 20 * pt;
+  clock.geos.forEach(g => g.translate(right - clock.width, 0, 0));
+  [...tray.geos, ...tray.dim].forEach(g => g.translate(right - clock.width - 18 * pt - tray.width, 0, 0));
+  lid.add(mesh('MenuGlyphs', glyph, [...menus.geos, ...clock.geos, ...tray.geos]));
+  lid.add(mesh('MenuGlyphsDim', glyphDim, tray.dim));
 
   scene.add(lid);
   return scene;

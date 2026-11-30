@@ -248,7 +248,9 @@ export const Model = forwardRef(function Model(
     renderer.current = new WebGLRenderer({
       canvas: canvas.current,
       alpha: true,
-      antialias: false,
+      // The devices are mostly long thin edges (bezels, the island, keys): without MSAA
+      // they stair-step, worst on 1x screens
+      antialias: true,
       powerPreference: 'high-performance',
       failIfMajorPerformanceCaveat: true,
     });
