@@ -91,7 +91,7 @@ const loopIds = {
   clipper: LAPTOP,
   sweep: LAPTOP,
 };
-const realIds = ['iris', 'clipper', 'roy-flow'];
+const realIds = ['iris', 'clipper', 'roy-flow', 'sweep'];
 const done = [];
 
 // 1. Casa page clips (10 s from the moment the page has settled)

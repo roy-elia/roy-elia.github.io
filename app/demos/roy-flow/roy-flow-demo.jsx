@@ -1,140 +1,112 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { RealPlayer } from '../sweep/real-player';
 import styles from './roy-flow-demo.module.css';
 
-const SENTENCE =
-  "Hey team, the new sticky cart is live on every product page. I'll share the numbers Friday.";
-const CHARS_PER_TICK = 2;
-const TICK_MS = 45;
-const TAP_MAX_MS = 250;
-const BARS = Array.from({ length: 20 }, (_, i) => i);
+// Real footage of Dictate's own interface (roy-elia/dictate, v1.3), recorded frame by frame from
+// its renderer with invented sample history. The speech recognizer was scripted: no microphone.
+const clip = id => ({ src: `/media/roy-flow-ch-${id}.mp4`, poster: `/media/roy-flow-ch-${id}.jpg` });
 
-// Global Space only counts when focus is on the page body or the dictation pill itself.
-// Any other control (buttons, links, tabs, text fields) keeps its own Space behaviour.
-const isFlowTarget = el =>
-  !el || el === document.body || el === document.documentElement || !!el.closest?.('[data-dictation-pill]');
+const chapters = [
+  {
+    id: 'dictate',
+    title: 'Dictate anywhere',
+    ...clip('1-dictate'),
+    captions: [
+      { t: 0, text: 'The Dictate pill rests at the bottom of the screen' },
+      { t: 1, text: 'Hover: the mic, Notetaker, Quick note and rewrite buttons' },
+      { t: 2.3, text: 'Click, or tap ⌥ Space, and talk' },
+      { t: 3.7, text: 'Listening: the waveform moves and the words appear as you speak' },
+      { t: 8.3, text: 'Done: “um” is dropped and the text is cleaned up' },
+      { t: 9.4, text: 'It lands at the top of Today and on the clipboard, ready to paste' },
+    ],
+  },
+  {
+    id: 'note',
+    title: 'Into a note',
+    ...clip('2-note'),
+    captions: [
+      { t: 0, text: 'Quick notes: a scratchpad for half-formed thoughts' },
+      { t: 3.8, text: 'A new note opens beside the page' },
+      { t: 5.8, text: 'Dictating straight into the open note' },
+      { t: 12.3, text: 'Spoken words become tidy sentences in the note' },
+      { t: 14.2, text: 'One more thought, added to the same note' },
+      { t: 20.3, text: 'Closed. The note stays under Latest' },
+    ],
+  },
+  {
+    id: 'insights',
+    title: 'Speech stats',
+    ...clip('3-insights'),
+    captions: [
+      { t: 0, text: 'Insights: what all that talking adds up to' },
+      { t: 2.6, text: 'Speaking speed: 150 words a minute, 3.8× faster than typing' },
+      { t: 5.6, text: 'Words spoken, and the corrections Dictate made' },
+      { t: 7.6, text: 'A 23-day streak on the activity calendar' },
+      { t: 9.8, text: 'Where the words went: messages, email, documents, code, AI prompts' },
+    ],
+  },
+  {
+    id: 'style',
+    title: 'Style and words',
+    ...clip('4-style'),
+    captions: [
+      { t: 0, text: 'Style: how text reads in each kind of app' },
+      { t: 6.5, text: 'Dictionary: names and jargon, spelled right' },
+    ],
+  },
+];
+
+// Stills cut from the footage above; each one jumps to its moment
+const states = [
+  { id: 'ready', label: 'Hotkey ready', at: ['dictate', 2.3], from: 1, to: 3.7 },
+  { id: 'recording', label: 'Waveform, live words', at: ['dictate', 4.6], from: 3.7, to: 8.3 },
+  { id: 'landed', label: 'Text typed and pasted', at: ['dictate', 9.6], from: 8.3, to: 99 },
+];
 
 export default function DictateDemo() {
-  const [text, setText] = useState('');
-  const [active, setActive] = useState(false);
-  const timer = useRef(null);
-  const count = useRef(0);
-  const holding = useRef(false);
-  const downAt = useRef(0);
-
-  const stop = useCallback(() => {
-    clearInterval(timer.current);
-    timer.current = null;
-    holding.current = false;
-    setActive(false);
-  }, []);
-
-  const start = useCallback(() => {
-    if (timer.current) return;
-    count.current = 0;
-    setText('');
-    setActive(true);
-    timer.current = setInterval(() => {
-      count.current = Math.min(count.current + CHARS_PER_TICK, SENTENCE.length);
-      setText(SENTENCE.slice(0, count.current));
-      if (count.current >= SENTENCE.length) stop();
-    }, TICK_MS);
-  }, [stop]);
-
-  // Space handling lives only while the demo is mounted and never steals Space from fields
-  useEffect(() => {
-    const onKeyDown = event => {
-      if (event.code !== 'Space' || !isFlowTarget(event.target)) return;
-      event.preventDefault();
-      if (event.repeat || holding.current) return;
-      holding.current = true;
-      start();
-    };
-    const onKeyUp = event => {
-      if (event.code !== 'Space' || !isFlowTarget(event.target)) return;
-      event.preventDefault();
-      if (holding.current) stop();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-      clearInterval(timer.current);
-    };
-  }, [start, stop]);
-
-  const onPointerDown = () => {
-    downAt.current = performance.now();
-    holding.current = true;
-    start();
-  };
-
-  // A short press is a tap: let the whole sentence play. A long press stops on release.
-  const onPointerUp = () => {
-    if (!holding.current) return;
-    holding.current = false;
-    if (performance.now() - downAt.current > TAP_MAX_MS) stop();
-  };
-
-  // Keyboard activation (Enter on the focused bar) also plays the whole sentence
-  const onClick = event => {
-    if (event.detail === 0) start();
-  };
-
   return (
-    <div className={styles.desktop}>
-      <div className={styles.window}>
-        <div className={styles.titlebar}>
-          <span className={styles.lights} aria-hidden>
-            <i className={styles.close} />
-            <i className={styles.min} />
-            <i className={styles.zoom} />
-          </span>
-          <span className={styles.title}>New Message</span>
-        </div>
-        <div className={styles.fields}>
-          <label className={styles.field}>
-            <span>To:</span>
-            <input aria-label="To" defaultValue="team@example.com" />
-          </label>
-          <label className={styles.field}>
-            <span>Subject:</span>
-            <input aria-label="Subject" defaultValue="Sticky cart update" />
-          </label>
-        </div>
-        <div className={styles.body} data-testid="compose-body" aria-live="polite">
-          {text}
-          {active && <span className={styles.caret} aria-hidden />}
-        </div>
-        <button
-          type="button"
-          aria-label="Dictation pill"
-          data-dictation-pill
-          className={styles.bar}
-          data-active={active}
-          onPointerDown={onPointerDown}
-          onPointerUp={onPointerUp}
-          onPointerLeave={onPointerUp}
-          onPointerCancel={onPointerUp}
-          onClick={onClick}
-          onKeyDown={event => {
-            if (event.code === 'Space') event.preventDefault();
-          }}
-        >
-          {active ? (
-            <span className={styles.wave} aria-hidden>
-              {BARS.map(i => (
-                <i key={i} style={{ '--i': i }} />
-              ))}
+    <RealPlayer
+      label="Dictate"
+      accent="oklch(80% 0.12 175)"
+      glow="oklch(32% 0.07 180)"
+      chapters={chapters}
+      source="Real footage of Dictate's interface (version 1.3), running with invented sample history and stats. Recorded from the app's own renderer; the speech input was scripted, so no microphone or real dictation was used."
+      aside={({ seek, chapterId, time }) => (
+        <div className={styles.panel}>
+          <button
+            type="button"
+            className={styles.stats}
+            onClick={() => seek('insights', 2.6)}
+            aria-current={chapterId === 'insights' ? 'true' : undefined}
+          >
+            <span className={styles.kicker}>The stats screen</span>
+            <img src="/media/roy-flow-still-stats.jpg" alt="Dictate Insights: 150 words per minute, 5,231 words spoken, a 23-day streak" width="1280" height="800" loading="lazy" />
+            <span className={styles.figures}>
+              <span><b>150</b> wpm</span>
+              <span><b>3.8×</b> typing</span>
+              <span><b>23</b> day streak</span>
             </span>
-          ) : (
-            <span className={styles.hint}>Hold Space, or tap, to dictate</span>
-          )}
-        </button>
-      </div>
-      <p className={styles.note}>
-        Runs on-device in the real app (Parakeet on the Neural Engine)
-      </p>
-    </div>
+          </button>
+          <p className={styles.kicker}>The pill, step by step</p>
+          <ol className={styles.states}>
+            {states.map(state => {
+              const active = chapterId === 'dictate' && time >= state.from && time < state.to;
+              return (
+                <li key={state.id}>
+                  <button
+                    type="button"
+                    className={styles.state}
+                    aria-current={active ? 'step' : undefined}
+                    onClick={() => seek(...state.at)}
+                  >
+                    <img src={`/media/roy-flow-still-${state.id}.jpg`} alt="" width="1200" height="330" loading="lazy" />
+                    <span>{state.label}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      )}
+    />
   );
 }

@@ -24,9 +24,9 @@ describe('content', () => {
     expect(projects.find(p => p.id === 'casa').device).toBe('laptop-phone');
   });
 
-  it('marks only Casa and MAIS as real (non-simulated) demos', () => {
+  it('marks Casa, MAIS, Dictate and Sweep as real (non-simulated) demos', () => {
     const real = projects.filter(p => !p.simulated).map(p => p.id);
-    expect(real).toEqual(['casa', 'mais']);
+    expect(real).toEqual(['casa', 'mais', 'roy-flow', 'sweep']);
   });
 
   it('keeps unconfirmed facts and phone numbers out', () => {
