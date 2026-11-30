@@ -1223,7 +1223,9 @@ const Device = ({
     const warmVideoShader = () => {
       const node = screenNode.current;
       if (disposed || !node || stillFailed.current) return;
-      const material = node.material.clone();
+      // A clone drops onBeforeCompile: re-apply the screen's sharpening, or this would
+      // warm a different shader from the one the swap draws with
+      const material = sharpenScreenMaterial(node.material.clone());
       material.map = screen.texture;
       const scene = modelGroup.current?.parent;
       if (!scene) return;
