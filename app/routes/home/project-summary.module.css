@@ -289,7 +289,7 @@
   transition-property: opacity;
   transition-timing-function: var(--bezierFastoutSlowin);
   transition-duration: var(--durationM);
-  transition-delay: 1.3s;
+  transition-delay: 200ms;
 
   @media (--mediaUseMotion) {
     transition-property: transform, opacity;
@@ -302,12 +302,14 @@
   }
 }
 
+/* The details arrive with the device (its showDelay is 300-700 ms): with delays of up to
+   1.3 s they were still grey while the laptop was already up */
 .title {
   margin-bottom: var(--spaceL);
   transition-property: opacity;
   transition-timing-function: var(--bezierFastoutSlowin);
-  transition-duration: var(--durationXL);
-  transition-delay: var(--durationM);
+  transition-duration: var(--durationL);
+  transition-delay: 100ms;
   opacity: 0;
 
   @media (--mediaUseMotion) {
@@ -325,8 +327,8 @@
   margin-bottom: var(--spaceXL);
   transition-property: opacity;
   transition-timing-function: var(--bezierFastoutSlowin);
-  transition-duration: var(--durationXL);
-  transition-delay: var(--durationL);
+  transition-duration: var(--durationL);
+  transition-delay: 200ms;
   opacity: 0;
 
   @media (--mediaUseMotion) {
@@ -349,8 +351,8 @@
   list-style: none;
   transition-property: opacity;
   transition-timing-function: var(--bezierFastoutSlowin);
-  transition-duration: var(--durationXL);
-  transition-delay: var(--durationL);
+  transition-duration: var(--durationL);
+  transition-delay: 260ms;
   opacity: 0;
 
   @media (--mediaUseMotion) {
@@ -379,8 +381,8 @@
   gap: var(--spaceM);
   transition-property: opacity;
   transition-timing-function: var(--bezierFastoutSlowin);
-  transition-duration: var(--durationXL);
-  transition-delay: var(--durationXL);
+  transition-duration: var(--durationL);
+  transition-delay: 320ms;
   transform: translate3d(0, var(--spaceL), 0);
   opacity: 0;
 
