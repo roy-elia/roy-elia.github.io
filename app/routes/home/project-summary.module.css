@@ -422,33 +422,32 @@
   }
 }
 
-/* "Click to try the live demo": a quiet pill under a device that opens a demo. It fades
-   in once the device has arrived and lights up while the device is hovered or focused. */
+/* "Click to try the live demo": a line of type under a device that opens a demo, led by
+   the same notched accent rule as the section index. No chip, no glass: it reads as part
+   of the page, not a badge on top of it. It sits below the lowest point the device's
+   front edge reaches when the device tilts toward the pointer, so the tilt never covers it. */
 .hint {
-  --hintColor: var(--textBody);
+  --hintColor: var(--textLight);
+  --hintRuleWidth: 24px;
 
   position: absolute;
   z-index: 2;
   left: 50%;
-  bottom: 26%;
+  bottom: 15%;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 14px 6px 12px;
-  border: 1px solid color-mix(in lab, var(--text) 16%, transparent);
-  border-radius: 999px;
-  background: color-mix(in lab, var(--background) 72%, transparent);
-  backdrop-filter: blur(8px);
+  gap: 12px;
   color: var(--hintColor);
   font-size: var(--fontSizeBodyXS);
   font-weight: var(--fontWeightMedium);
-  line-height: 1.2;
+  letter-spacing: 0.02em;
+  line-height: 1;
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
   translate: -50% 8px;
-  transition-property: opacity, translate, color, border-color, background-color;
-  transition-duration: 600ms, 600ms, 240ms, 240ms, 240ms;
+  transition-property: opacity, translate, color;
+  transition-duration: 600ms, 600ms, 300ms;
   transition-timing-function: var(--bezierFastoutSlowin);
   transition-delay: 0ms;
 
@@ -456,61 +455,43 @@
     opacity: 1;
     translate: -50% 0;
     /* After the device has opened or sprung up */
-    transition-delay: 1400ms, 1400ms, 0ms, 0ms, 0ms;
+    transition-delay: 1400ms, 1400ms, 0ms;
   }
 
-  /* Under the laptop, between it and the phone in the pair, under the front phone */
+  /* Under the laptop, under the pair, under the front phone */
   &[data-device='laptop'],
   &[data-device='laptop-phone'] {
-    bottom: 26%;
+    bottom: 15%;
   }
 
   &[data-device='phone'] {
-    bottom: 4%;
+    bottom: 2%;
   }
 
   @media (--mediaReduceMotion) {
     translate: -50% 0;
   }
-
-  @media (--mediaMobile) {
-    font-size: var(--fontSizeBodyXS);
-    padding: 5px 12px 5px 10px;
-  }
 }
 
-.hintDot {
-  position: relative;
-  width: 7px;
-  height: 7px;
+/* The index divider in miniature: a hairline with an angled end, in the accent */
+.hintRule {
+  width: var(--hintRuleWidth);
+  height: 2px;
   flex: none;
-  border-radius: 50%;
-  background: var(--accent);
-
-  /* A slow "live" pulse; still under reduced motion */
-  @media (--mediaUseMotion) {
-    &::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      border-radius: 50%;
-      background: var(--accent);
-      animation: hintPulse 2400ms var(--bezierFastoutSlowin) infinite;
-    }
-  }
+  background: var(--primary);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 2px) 100%, 0 100%);
+  transition: width 400ms var(--bezierFastoutSlowin);
 }
 
-@keyframes hintPulse {
-  0% {
-    opacity: 0.6;
-    transform: scale(1);
-  }
-
-  70%,
-  100% {
-    opacity: 0;
-    transform: scale(2.6);
-  }
+.hintArrow {
+  flex: none;
+  margin: -4px 0 -4px -8px;
+  color: var(--primary);
+  opacity: 0;
+  translate: -6px 0;
+  transition-property: opacity, translate;
+  transition-duration: 300ms;
+  transition-timing-function: var(--bezierFastoutSlowin);
 }
 
 /* Pointer wording by default, tap wording on touch screens */
@@ -526,16 +507,26 @@
   .hintTouch {
     display: inline;
   }
+
+  /* No hover on touch: the arrow is always there to say "this opens" */
+  .hintArrow {
+    opacity: 1;
+    translate: 0 0;
+  }
 }
 
-/* Hover or keyboard focus: the light under the device widens and the pill takes the
-   accent. Nothing above the canvas moves: a transform on an ancestor would become the
-   containing block of the dive's fixed canvas. */
+/* Hover or keyboard focus: the light under the device widens, the rule draws out, the
+   label brightens and the arrow slides in. Nothing above the canvas moves: a transform
+   on an ancestor would become the containing block of the dive's fixed canvas. */
 .deviceButton:focus-visible .hint,
 .deviceButton:active .hint {
   --hintColor: var(--text);
+  --hintRuleWidth: 40px;
 
-  border-color: color-mix(in lab, var(--accent) 70%, transparent);
+  & .hintArrow {
+    opacity: 1;
+    translate: 0 0;
+  }
 }
 
 .deviceButton:focus-visible .floor[data-visible='true'] {
@@ -545,8 +536,12 @@
 @media (hover: hover) {
   .deviceButton:hover .hint {
     --hintColor: var(--text);
+    --hintRuleWidth: 40px;
 
-    border-color: color-mix(in lab, var(--accent) 70%, transparent);
+    & .hintArrow {
+      opacity: 1;
+      translate: 0 0;
+    }
   }
 
   .deviceButton:hover .floor[data-visible='true'] {
