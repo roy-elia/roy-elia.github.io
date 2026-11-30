@@ -1,6 +1,7 @@
 import { Button } from '~/components/button';
 import { Divider } from '~/components/divider';
 import { Heading } from '~/components/heading';
+import { Icon } from '~/components/icon';
 import { deviceModels } from '~/components/model/device-models';
 import { preloadDemo } from '~/demos';
 import { Section } from '~/components/section';
@@ -202,7 +203,7 @@ export function ProjectSummary({
   }
 
   // Says the device is a way in, once it has arrived. The device button's label already
-  // says this to assistive tech, so the pill is hidden from it.
+  // says this to assistive tech, so the hint is hidden from it.
   function renderHint(visible) {
     return (
       <span
@@ -211,9 +212,10 @@ export function ProjectSummary({
         data-visible={visible && modelLoaded}
         data-device={model.type}
       >
-        <span className={styles.hintDot} />
+        <span className={styles.hintRule} />
         <span className={styles.hintPointer}>Click to try the live demo</span>
         <span className={styles.hintTouch}>Tap to try the live demo</span>
+        <Icon className={styles.hintArrow} icon="arrow-right" />
       </span>
     );
   }

@@ -10,7 +10,7 @@ const PHONE_WIDTH = 390;
 const NARROW_SCREEN = 560;
 
 export const SAMPLE_COMMENT =
-  'Just got the new iPhone 4 and FaceTime is honestly mind blowing';
+  'Anyone else stuck at home in quarantine? Zoom calls all day';
 
 export const MODES = [
   ['live', 'Live'],
@@ -69,7 +69,7 @@ function LiveSite({ status, onStatus }) {
         <iframe
           className={styles.frame}
           src={LIVE_URL}
-          title="When was this written? (live site)"
+          title="Chronolex: when was this written? (live site)"
           width={fit.width}
           height={fit.height}
           style={{ transform: `scale(${fit.scale})` }}
