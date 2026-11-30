@@ -411,3 +411,115 @@ test('watch the real app', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Back to the demo' }).click();
   await expect(dialog.locator('video[controls]')).toHaveCount(0);
 });
+
+test('a double click on a device opens its demo and it stays open', async ({ page }) => {
+  await page.goto('/');
+  const button = await settle(page, 'iris');
+  // The second click of a double-click lands a moment later, once the dive has begun and
+  // its canvas fills the window inside the same button
+  await button.click();
+  await page.waitForTimeout(150);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  await page.waitForTimeout(500);
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  await expect(page).toHaveURL('/?demo=iris');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('a demo that fails to load shows an error inside the takeover', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error));
+  // The chunk of an old deploy is gone
+  await page.route(/\/assets\/pipeline-demo-[^/]*\.js$/, route => route.abort());
+  await page.goto('/');
+  const button = await settle(page, 'pipeline');
+  await button.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText("Couldn't load this demo. Reload the page to try again.")).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Reload' })).toBeVisible();
+  // The page around it survives
+  await expect(page.locator('#intro')).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Close demo' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL('/');
+  await expect(button).toBeVisible();
+  await expect(button).toBeFocused();
+  // Opening it again shows the same message, not a blank page
+  await button.click();
+  await expect(page.getByRole('dialog').getByText("Couldn't load this demo.", { exact: false })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('"Try it live" fetches the demo on hover', async ({ page }) => {
+  const fetched = [];
+  page.on('request', request => {
+    if (/\/assets\/mais-demo-[^/]*\.js$/.test(request.url())) fetched.push(request.url());
+  });
+  await page.goto('/');
+  const section = page.locator('section').filter({ has: device(page, 'mais') });
+  const tryLive = section.getByRole('button', { name: 'Try it live' });
+  await tryLive.scrollIntoViewIfNeeded();
+  await expect(tryLive).toBeVisible();
+  expect(fetched).toEqual([]);
+  await tryLive.hover();
+  await expect.poll(() => fetched.length).toBeGreaterThan(0);
+});
+
+test('the page behind an open demo is inert', async ({ page }) => {
+  await page.goto('/');
+  const button = await settle(page, 'pipeline');
+  await button.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  const inert = () =>
+    page.evaluate(() => ({
+      intro: !!document.querySelector('#intro')?.closest('[inert]'),
+      device: !!document.querySelector('[data-device-button="pipeline"]')?.closest('[inert]'),
+      dialog: !!document.querySelector('[role=dialog]')?.closest('[inert]'),
+    }));
+  expect(await inert()).toEqual({ intro: true, device: true, dialog: false });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => document.querySelectorAll('[inert]').length)).toBe(0);
+  await expect(button).toBeFocused();
+});
+
+// The home layout swaps the device and the text (and remounts the scene) at the tablet
+// width, and the Casa viewer stacks its frames below 768 px: cross both while open
+for (const [from, to] of [
+  [1280, 700],
+  [700, 1280],
+]) {
+  test(`resizing the width from ${from} to ${to} while open closes cleanly`, async ({ page }) => {
+    await watchPage(page);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error));
+    await page.setViewportSize({ width: from, height: 800 });
+    await page.goto('/');
+    const button = await settle(page, 'casa');
+    await button.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toHaveAttribute('data-phase', 'open');
+    await page.setViewportSize({ width: to, height: 800 });
+    await page.waitForTimeout(500);
+    expect(await dialog.boundingBox()).toEqual({ x: 0, y: 0, width: to, height: 800 });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL('/');
+    await page.waitForTimeout(300);
+    const fixed = await page.evaluate(() =>
+      [...document.querySelectorAll('canvas')].some(
+        canvas => getComputedStyle(canvas.parentElement).position === 'fixed'
+      )
+    );
+    expect(fixed).toBe(false);
+    expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).not.toBe('hidden');
+    await expect(device(page, 'casa')).toBeFocused();
+    expect(errors).toEqual([]);
+  });
+}

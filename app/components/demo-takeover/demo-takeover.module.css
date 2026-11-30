@@ -47,6 +47,17 @@
   overflow: auto;
 }
 
+.error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spaceL);
+  height: 100%;
+  padding: var(--spaceL);
+  text-align: center;
+}
+
 .realVideo {
   display: block;
   width: 100%;

@@ -5,6 +5,7 @@ import { Heading } from '~/components/heading';
 import { Icon } from '~/components/icon';
 import { Loader } from '~/components/loader';
 import { Text } from '~/components/text';
+import { DemoErrorBoundary } from './demo-error-boundary';
 import { chooseTransition } from '~/components/dive/choose-transition';
 import { createFrameMonitor } from '~/components/dive/frame-monitor';
 import { setActiveScene } from '~/components/model/render-gate';
@@ -662,6 +663,21 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
     if (phase === 'opening') closeRef.current?.focus({ preventScroll: true });
   }, [phase]);
 
+  // Once open, everything outside the demo is inert (screen readers and pointers included).
+  // Not while opening: a second click on the device mid-dive closes it.
+  useEffect(() => {
+    if (phase !== 'open') return;
+    const made = [];
+    for (let node = layerRef.current; node && node !== document.body; node = node.parentElement) {
+      for (const sibling of node.parentElement?.children ?? []) {
+        if (sibling === node || sibling.inert || sibling.tagName === 'SCRIPT') continue;
+        sibling.inert = true;
+        made.push(sibling);
+      }
+    }
+    return () => made.forEach(element => (element.inert = false));
+  }, [phase]);
+
   // Leaving the home route mid-transition: put everything back
   useEffect(() => {
     const state = run.current;
@@ -745,14 +761,16 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
             loop
             playsInline
           >
-            <source src={realClip.webm} type="video/webm" />
             <source src={realClip.mp4} type="video/mp4" />
+            <source src={realClip.webm} type="video/webm" />
           </video>
         ) : (
-          <Suspense fallback={<Loader center />}>
-            {Demo && <Demo project={shown} />}
-            <Mounted onMount={onDemoMounted} />
-          </Suspense>
+          <DemoErrorBoundary key={shown.id} onError={onDemoMounted}>
+            <Suspense fallback={<Loader center />}>
+              {Demo && <Demo project={shown} />}
+              <Mounted onMount={onDemoMounted} />
+            </Suspense>
+          </DemoErrorBoundary>
         )}
       </div>
       {(shown.simulated || shown.note) && (

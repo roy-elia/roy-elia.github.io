@@ -55,6 +55,9 @@ export function ProjectSummary({
 
   // The device and "Try it live" open the same demo; modelRef is the Model's dive handle
   function openDemo(event) {
+    // The second click of a double-click lands on the dive canvas inside the same button:
+    // it would reverse the opening at once. A separate later click still closes it.
+    if (event.detail > 1) return;
     onTryDemo?.(demoId, event.currentTarget, modelRef);
   }
 
@@ -139,6 +142,8 @@ export function ProjectSummary({
             <Button
               secondary={!!buttonLink}
               onClick={openDemo}
+              onPointerEnter={preload}
+              onFocus={preload}
             >
               Try it live
             </Button>
