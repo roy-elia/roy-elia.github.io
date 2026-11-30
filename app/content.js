@@ -22,7 +22,7 @@ export const projects = [
     stack: ['Shopify', 'Liquid', 'Python', 'MCP', 'Claude'],
     links: [{ label: 'Live store', href: 'https://casadilumo.com' }],
     simulated: false,
-    note: 'Real pages from the live store, captured automatically.',
+    note: 'The real product pages from the live store, running inside the frames. Scroll, tap and explore.',
   },
   {
     id: 'pipeline',

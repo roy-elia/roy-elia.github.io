@@ -9,7 +9,7 @@ import { useTheme } from '~/components/theme-provider';
 import { Transition } from '~/components/transition';
 import { Loader } from '~/components/loader';
 import { useWindowSize } from '~/hooks';
-import { Suspense, lazy, useRef, useState } from 'react';
+import { Suspense, lazy, useId, useRef, useState } from 'react';
 import { cssProps, media } from '~/utils/style';
 import { useHydrated } from '~/hooks/useHydrated';
 import styles from './project-summary.module.css';
@@ -45,6 +45,7 @@ export function ProjectSummary({
   const titleId = `${id}-title`;
   const isMobile = width <= media.tablet;
   const svgOpacity = theme === 'light' ? 0.7 : 1;
+  const gradientId = `category-${useId().replace(/:/g, '')}`;
   const indexText = index < 10 ? `0${index}` : index;
   const phoneSizes = `(max-width: ${media.tablet}px) 30vw, 20vw`;
   const laptopSizes = `(max-width: ${media.tablet}px) 80vw, 40vw`;
@@ -69,6 +70,7 @@ export function ProjectSummary({
     return (
       <svg
         type="project"
+        aria-hidden
         data-visible={visible && modelLoaded}
         data-light={theme === 'light'}
         style={cssProps({ opacity: svgOpacity })}
@@ -76,13 +78,21 @@ export function ProjectSummary({
         data-device={device}
         viewBox="0 0 751 136"
       >
+        <defs>
+          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" className={styles.svgStopTop} />
+            <stop offset="100%" className={styles.svgStopBottom} />
+          </linearGradient>
+        </defs>
         {category && (
           <text
-            x="0"
-            y="122"
+            x="375.5"
+            y="112"
+            textAnchor="middle"
             className={styles.svgText}
+            fill={`url(#${gradientId})`}
             style={{
-              fontSize: `${Math.min(150, Math.floor(751 / (category.length * 0.62)))}px`,
+              fontSize: `${Math.min(120, Math.floor(751 / (category.length * 0.72)))}px`,
             }}
           >
             {category}
@@ -162,14 +172,14 @@ export function ProjectSummary({
         models: [
           {
             ...deviceModels.laptop,
-            position: { x: -0.7, y: 0, z: 0 },
+            position: { x: -0.85, y: 0, z: 0 },
             texture: { ...model.textures[0], sizes: laptopSizes },
             video: laptopVideo,
           },
           {
             ...deviceModels.phone,
-            position: { x: 1.35, y: -0.45, z: 0.9 },
-            scale: 0.5,
+            position: { x: 1.6, y: -0.5, z: 0.9 },
+            scale: 0.46,
             texture: { ...model.textures[1], sizes: phoneSizes },
             video: phoneVideo,
           },

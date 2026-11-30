@@ -10,6 +10,11 @@
 @custom-media --mediaNoTouch (pointer: fine);
 
 @layer base {
+  /* Focus handed back by script after a pointer interaction: no ring (see demo-takeover) */
+  :global([data-quiet-focus]:focus-visible) {
+    outline: none;
+  }
+
   :global(:root) {
     --mobileNavOffset: calc(var(--spaceOuter) * 2 + var(--space2XL));
   }

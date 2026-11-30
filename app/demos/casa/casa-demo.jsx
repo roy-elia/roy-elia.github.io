@@ -1,6 +1,6 @@
 import { PdpViewer } from './pdp-viewer';
 
-// Real captures of five product pages from the live store, which can't be framed
+// Five product pages from the live store, running in the frames (see scripts/snapshot-casa.mjs)
 export default function CasaDemo() {
   return <PdpViewer />;
 }

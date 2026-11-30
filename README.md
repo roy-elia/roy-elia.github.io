@@ -28,4 +28,5 @@ All facts, projects and links live in `app/content.js`.
 ## Maintenance scripts
 
 - `python3 scripts/redact-resume.py` writes `public/roy-elia-resume.pdf` from the source résumé with the phone number redacted; `node scripts/check-resume.mjs` verifies it.
+- `node scripts/snapshot-casa.mjs` saves the five Casa product pages as runnable HTML in `public/casa-live/`, which the Casa demo's Live mode runs inside the device frames (the store itself refuses to be framed). Run it again after a theme change.
 - `node scripts/capture-textures.mjs` rebuilds the site and screenshots each demo into `app/assets/demo-*.jpg`, the textures on the 3D devices. Run it again after any demo changes (`CAPTURE_PORT` sets the port, `SKIP_BUILD=1` reuses the last build).

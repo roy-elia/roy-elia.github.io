@@ -10,6 +10,23 @@ const pages = [
 
 const LINK = 'Open on casadilumo.com ↗';
 
+// The live pages pull the theme from the store's CDN: keep the tests off the network
+test.beforeEach(async ({ page }) => {
+  await page.route(/^https:\/\/([a-z0-9-]+\.)*(casadilumo\.com|shopify\.com|vitals\.app|judge\.me)\//, route =>
+    route.abort()
+  );
+});
+
+// The static captures live behind the Snapshot toggle; Live is the default
+const openSnapshot = async page => {
+  await page.goto('/demo/casa');
+  await page.getByRole('button', { name: 'Snapshot' }).click();
+  await expect(page.getByRole('button', { name: 'Snapshot' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+};
+
 // Scroll position of a frame as a share of its scrollable range
 const ratio = frame =>
   frame.evaluate(el => {
@@ -40,7 +57,7 @@ test('links point at the exact URLs', async ({ page }) => {
 });
 
 test('scroll stays in sync', async ({ page }) => {
-  await page.goto('/demo/casa');
+  await openSnapshot(page);
   const laptop = page.locator('[data-frame="laptop"] [data-scroller]');
   const phone = page.locator('[data-frame="phone"] [data-scroller]');
   await expect.poll(() => ratio(laptop)).toBeGreaterThanOrEqual(0);
@@ -58,6 +75,28 @@ test('scroll stays in sync', async ({ page }) => {
   await expect
     .poll(async () => Math.abs((await ratio(laptop)) - 0.2))
     .toBeLessThanOrEqual(0.03);
+});
+
+test('live mode runs the saved store pages in both frames', async ({ page }) => {
+  await page.goto('/demo/casa');
+  await expect(page.getByRole('button', { name: 'Live' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  const frames = page.locator('[data-frame] iframe');
+  await expect(frames).toHaveCount(2);
+  await expect(page.locator('[data-frame="laptop"] iframe')).toHaveAttribute(
+    'src',
+    /\/casa-live\/phoenix-floor-lamp\.html$/
+  );
+  // Each page runs at its real width (desktop 1440, phone 390) and is scaled to fit
+  await expect(page.locator('[data-frame="laptop"] iframe')).toHaveAttribute('width', '1440');
+  await expect(page.locator('[data-frame="phone"] iframe')).toHaveAttribute('width', '390');
+  await page.getByRole('tab', { name: 'Apōllō Floor Lamp' }).click();
+  await expect(page.locator('[data-frame="phone"] iframe')).toHaveAttribute(
+    'src',
+    /\/casa-live\/apollo-floor-lamp\.html$/
+  );
 });
 
 test('watch mode plays both', async ({ page }) => {
@@ -101,7 +140,7 @@ test('missing capture', async ({ page }) => {
   await page.route(/infinity-cube-desktop-capture(-720)?\.jpg$/, route =>
     route.fulfill({ status: 404 })
   );
-  await page.goto('/demo/casa');
+  await openSnapshot(page);
   await page.getByRole('tab', { name: 'Infinity Cube' }).click();
   await expect(
     page.locator('[data-frame="laptop"]').getByText('Preview unavailable')
@@ -127,8 +166,7 @@ test('only the current and next page captures load', async ({ page }) => {
     const match = req.url().match(/\/media\/casa\/([^/?]+-capture(?:-720)?\.jpg)/);
     if (match) requested.add(match[1]);
   });
-  await page.goto('/demo/casa');
-  await expect(page.getByRole('tablist')).toBeVisible();
+  await openSnapshot(page);
   const shown = page.locator('[data-frame] img');
   await expect(shown).toHaveCount(2);
   for (const img of await shown.all()) {
@@ -174,7 +212,7 @@ test.describe('on a 3x phone', () => {
 
   test('the laptop frame decodes the 720 px capture, never the 1440 px one', async ({ page }) => {
     const requested = captureRequests(page);
-    await page.goto('/demo/casa');
+    await openSnapshot(page);
     const laptop = page.locator('[data-frame="laptop"] img');
     // currentSrc: naturalWidth of a srcset `w` candidate is scaled by its density
     await expect.poll(() => laptop.evaluate(img => img.complete && img.currentSrc)).toMatch(
@@ -195,7 +233,7 @@ test.describe('on a large 2x screen', () => {
   test.use({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2 });
 
   test('the laptop frame decodes the full 1440 px capture', async ({ page }) => {
-    await page.goto('/demo/casa');
+    await openSnapshot(page);
     const laptop = page.locator('[data-frame="laptop"] img');
     await expect.poll(() => laptop.evaluate(img => img.complete && img.currentSrc)).toMatch(
       /phoenix-floor-lamp-desktop-capture\.jpg$/

@@ -47,6 +47,31 @@ const tickMonitor = (monitor, now) => {
 
 const clamp01 = value => Math.min(1, Math.max(0, value));
 
+// How the visitor last interacted: a pointer close gives focus back without a focus ring
+let lastInput = 'keyboard';
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', () => (lastInput = 'pointer'), true);
+  window.addEventListener('keydown', () => (lastInput = 'keyboard'), true);
+}
+
+// Focus `element` after a close. Keyboard users get the usual ring; after a click or tap
+// the element is marked quiet until it loses focus or a key is pressed
+function returnFocus(element) {
+  if (lastInput !== 'pointer') {
+    element.focus({ preventScroll: true });
+    return;
+  }
+  element.dataset.quietFocus = '';
+  const clear = () => {
+    delete element.dataset.quietFocus;
+    element.removeEventListener('blur', clear);
+    window.removeEventListener('keydown', clear, true);
+  };
+  element.addEventListener('blur', clear);
+  window.addEventListener('keydown', clear, true);
+  element.focus({ preventScroll: true, focusVisible: false });
+}
+
 function measureViewport() {
   return {
     x: 0,
@@ -320,7 +345,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       if (!visibleRect(elementRect(focusTarget), getViewport())) {
         focusTarget.scrollIntoView({ block: 'center' });
       }
-      focusTarget.focus({ preventScroll: true });
+      returnFocus(focusTarget);
     }
   }, [
     clearFrames,

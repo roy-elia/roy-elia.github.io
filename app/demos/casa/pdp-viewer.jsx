@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { casaPages } from '~/media';
 import styles from './pdp-viewer.module.css';
 
@@ -68,6 +68,61 @@ function prefetchCapture(side) {
   return img;
 }
 
+// useLayoutEffect warns during the build-time render
+const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
+// The page's own HTML, saved by scripts/snapshot-casa.mjs: the store refuses to be framed
+const liveSrc = handle => `${import.meta.env.BASE_URL ?? '/'}casa-live/${handle}.html`;
+
+// The real product page, running at its own width (1440 or 390 CSS px) and scaled to fit
+// the screen, so the theme's animations, galleries and scroll effects all work. The
+// capture stays underneath until the page has painted.
+function LiveFrame({ side, handle, width, title, frameRef, onReady }) {
+  const boxRef = useRef(null);
+  const [fit, setFit] = useState(null);
+  const [loaded, setLoaded] = useState(false);
+
+  useClientLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const measure = () => {
+      const scale = box.clientWidth / width;
+      if (scale > 0) setFit({ scale, height: Math.round(box.clientHeight / scale) });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [width]);
+
+  return (
+    <div ref={boxRef} className={styles.live} data-loaded={loaded}>
+      <img
+        className={styles.livePoster}
+        src={side.captureSmall ?? side.capture}
+        alt=""
+        aria-hidden
+        draggable={false}
+      />
+      {fit && (
+        <iframe
+          ref={frameRef}
+          className={styles.liveFrame}
+          src={liveSrc(handle)}
+          title={title}
+          width={width}
+          height={fit.height}
+          style={{ transform: `scale(${fit.scale})` }}
+          onLoad={event => {
+            setLoaded(true);
+            onReady?.(event.currentTarget);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 function Recording({ clip, videoRef, onPlaying }) {
   return (
     <video
@@ -89,12 +144,14 @@ function Recording({ clip, videoRef, onPlaying }) {
 
 export function PdpViewer() {
   const [index, setIndex] = useState(0);
-  const [mode, setMode] = useState('scroll');
+  const [mode, setMode] = useState('live');
   const [failed, setFailed] = useState({});
 
   const tabRefs = useRef([]);
   const laptopRef = useRef(null);
   const phoneRef = useRef(null);
+  const laptopLive = useRef(null);
+  const phoneLive = useRef(null);
   const laptopVideo = useRef(null);
   const phoneVideo = useRef(null);
   // Scroll sync: the frame the user moved, the pending frame, and the write we expect back
@@ -137,6 +194,42 @@ export function PdpViewer() {
   }, [index, mode]);
 
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
+
+  // Live mode: keep the two running pages at the same share of their length
+  const liveSync = useRef({ busy: null, frame: 0 });
+  const attachLive = useCallback(iframe => {
+    const win = iframe?.contentWindow;
+    if (!win || win.__casaSync) return;
+    win.__casaSync = true;
+    const doc = () => win.document.scrollingElement;
+    win.addEventListener(
+      'scroll',
+      () => {
+        const state = liveSync.current;
+        // The echo of our own write
+        if (state.busy === win) {
+          state.busy = null;
+          return;
+        }
+        cancelAnimationFrame(state.frame);
+        state.frame = requestAnimationFrame(() => {
+          const other = [laptopLive.current, phoneLive.current].find(
+            el => el && el.contentWindow !== win
+          )?.contentWindow;
+          const from = doc();
+          const to = other?.document?.scrollingElement;
+          if (!from || !to) return;
+          const top = Math.round(ratioOf(from) * (to.scrollHeight - to.clientHeight));
+          if (Math.abs(to.scrollTop - top) < 2) return;
+          state.busy = other;
+          other.scrollTo({ top, behavior: 'instant' });
+        });
+      },
+      { passive: true }
+    );
+  }, []);
+
+  useEffect(() => () => cancelAnimationFrame(liveSync.current.frame), []);
 
   // Fetch the next page's captures so switching feels instant. A detached Image downloads
   // into the HTTP cache without being decoded; hidden <img> tags kept two more ~16 MP
@@ -188,6 +281,7 @@ export function PdpViewer() {
       side: page.desktop,
       width: LAPTOP_WIDTH,
       scrollRef: laptopRef,
+      liveRef: laptopLive,
       videoRef: laptopVideo,
       peerVideo: phoneVideo,
       label: `${page.name}, desktop`,
@@ -198,6 +292,7 @@ export function PdpViewer() {
       side: page.mobile,
       width: PHONE_WIDTH,
       scrollRef: phoneRef,
+      liveRef: phoneLive,
       videoRef: phoneVideo,
       peerVideo: laptopVideo,
       label: `${page.name}, mobile`,
@@ -229,7 +324,8 @@ export function PdpViewer() {
         </div>
         <div className={styles.modes} role="group" aria-label="View">
           {[
-            ['scroll', 'Scroll'],
+            ['live', 'Live'],
+            ['scroll', 'Snapshot'],
             ['watch', 'Watch'],
           ].map(([value, label]) => (
             <button
@@ -256,6 +352,7 @@ export function PdpViewer() {
             <div className={styles.bezel}>
               <div
                 className={styles.screen}
+                data-mode={mode}
                 ref={mode === 'scroll' ? item.scrollRef : undefined}
                 data-scroller={mode === 'scroll' ? '' : undefined}
                 onScroll={mode === 'scroll' ? handleScroll : undefined}
@@ -263,7 +360,17 @@ export function PdpViewer() {
                 aria-label={mode === 'scroll' ? item.label : undefined}
                 role={mode === 'scroll' ? 'region' : undefined}
               >
-                {mode === 'scroll' ? (
+                {mode === 'live' ? (
+                  <LiveFrame
+                    key={`${page.handle}-${item.kind}`}
+                    side={item.side}
+                    handle={page.handle}
+                    width={item.width}
+                    title={item.label}
+                    frameRef={item.liveRef}
+                    onReady={attachLive}
+                  />
+                ) : mode === 'scroll' ? (
                   <Capture
                     key={item.side.capture}
                     side={item.side}
