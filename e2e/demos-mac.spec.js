@@ -1,96 +1,39 @@
 import { test, expect } from '@playwright/test';
 
-const SENTENCE =
-  "Hey team, the new sticky cart is live on every product page. I'll share the numbers Friday.";
-
+// Dictate and Sweep show real footage of the apps, cut into chapters.
 test.use({ viewport: { width: 1280, height: 800 } });
 
-test('roy-flow tap plays sentence', async ({ page }) => {
-  await page.goto('/demo/roy-flow');
-  await page.getByRole('button', { name: /dictation pill/i }).click();
-  await expect(page.getByTestId('compose-body')).toContainText('sticky cart', {
-    timeout: 6000,
+for (const [id, label, chapters] of [
+  ['roy-flow', 'Dictate', ['Dictate anywhere', 'Into a note', 'Speech stats', 'Style and words']],
+  ['sweep', 'Sweep', ['Scan', 'Review every item', 'Clean', 'Disk map']],
+]) {
+  test(`${id} plays real footage with chapters`, async ({ page }) => {
+    await page.goto(`/demo/${id}`);
+    const video = page.locator('[data-real-player] video');
+    await expect(video).toHaveAttribute('poster', new RegExp(`/media/${id}-ch-1-`));
+    const list = page.getByRole('list', { name: 'Chapters' });
+    for (const title of chapters) await expect(list.getByRole('button', { name: title })).toBeVisible();
+    await list.getByRole('button', { name: chapters[2] }).click();
+    await expect(list.getByRole('button', { name: chapters[2] })).toHaveAttribute('aria-current', 'step');
+    await expect(video).toHaveAttribute('src', new RegExp(`/media/${id}-ch-3-`));
+    await expect(video).toHaveAttribute('aria-label', `${label}: ${chapters[2]}`);
   });
-});
+}
 
-test('roy-flow hold space', async ({ page }) => {
+test('roy-flow stats card jumps to the stats chapter', async ({ page }) => {
   await page.goto('/demo/roy-flow');
-  await expect(page.getByTestId('compose-body')).toBeVisible();
-  await page.keyboard.down('Space');
-  await page.waitForTimeout(600);
-  await page.keyboard.up('Space');
-  const text = (await page.getByTestId('compose-body').innerText()).trim();
-  expect(text.length).toBeGreaterThan(0);
-  expect(text.length).toBeLessThan(SENTENCE.length);
+  await page.getByRole('button', { name: /The stats screen/ }).click();
+  await expect(page.locator('[data-real-player] video')).toHaveAttribute('src', /roy-flow-ch-3-insights/);
 });
 
-test('roy-flow space in an input is not hijacked', async ({ page }) => {
-  await page.goto('/demo/roy-flow');
-  const subject = page.getByRole('textbox', { name: 'Subject' });
-  await subject.focus();
-  await page.keyboard.press('Space');
-  await page.waitForTimeout(300);
-  expect((await page.getByTestId('compose-body').innerText()).trim()).toBe('');
-});
-
-test('clipper add, search, pin', async ({ page }) => {
-  await page.goto('/demo/clipper');
-  const clips = page.getByRole('listitem');
-  await expect(clips).toHaveCount(4);
-  const input = page.getByPlaceholder('Type and press Enter to copy');
-  await input.fill('hello world');
-  await input.press('Enter');
-  await expect(clips.first()).toContainText('hello world');
-  const search = page.getByRole('searchbox');
-  await search.fill('rebase');
-  await expect(clips).toHaveCount(1);
-  await search.fill('');
-  await page.getByRole('button', { name: 'Pin hello world' }).click();
-  await expect(
-    page.getByRole('group', { name: 'Pinned' }).getByText('hello world')
-  ).toBeVisible();
-});
-
-test('clipper mcp tab shows search_clips exchange', async ({ page }) => {
-  await page.goto('/demo/clipper');
-  await page.getByRole('tab', { name: 'MCP' }).click();
-  await expect(page.getByText('search_clips')).toBeVisible();
-});
-
-test('roy-flow space on another button is not hijacked', async ({ page }) => {
-  await page.goto('/demo/roy-flow');
-  await page.evaluate(() => {
-    const b = document.createElement('button');
-    b.id = 'outside';
-    b.textContent = 'Outside';
-    document.body.appendChild(b);
-    b.focus();
-  });
-  await page.keyboard.down('Space');
-  await page.waitForTimeout(400);
-  await page.keyboard.up('Space');
-  expect((await page.getByTestId('compose-body').innerText()).trim()).toBe('');
-});
-
-test('sweep scans, cleans only picked items, and undoes', async ({ page }) => {
+test('reduced motion shows the poster without playing', async ({ browser }) => {
+  const context = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
   await page.goto('/demo/sweep');
-  await page.getByRole('button', { name: 'Scan', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('of junk found', { timeout: 6000 });
-  await page.getByRole('button', { name: 'Review in Cleanup' }).click();
-  await page.getByRole('button', { name: 'Review System Junk' }).click();
-  const clean = page.getByRole('button', { name: 'Clean', exact: true });
-  await expect(clean).toBeDisabled();
-  await page.getByRole('checkbox', { name: /App caches/ }).check();
-  await clean.click();
-  await expect(page.getByRole('status')).toContainText('moved to the Trash');
-  await expect(page.getByRole('checkbox')).toHaveCount(2);
-  await page.getByRole('button', { name: 'Undo' }).click();
-  await expect(page.getByRole('checkbox')).toHaveCount(3);
-});
-
-test('sweep disk map walks into a folder', async ({ page }) => {
-  await page.goto('/demo/sweep');
-  await page.getByRole('button', { name: 'Disk Map' }).click();
-  await page.getByRole('button', { name: /Library/ }).click();
-  await expect(page.getByText('home / Library')).toBeVisible();
+  const video = page.locator('[data-real-player] video');
+  await expect(video).toHaveAttribute('poster', /sweep-ch-1-scan/);
+  await page.waitForTimeout(800);
+  expect(await video.evaluate(v => v.paused)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+  await context.close();
 });

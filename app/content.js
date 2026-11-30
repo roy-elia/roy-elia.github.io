@@ -75,7 +75,7 @@ export const projects = [
     device: 'laptop',
     stack: ['React 19', 'Electron', 'Swift', 'Parakeet'],
     links: [{ label: 'Code', href: 'https://github.com/roy-elia/dictate' }],
-    simulated: true,
+    simulated: false,
     note: 'Inspired by Wispr Flow',
   },
   {
@@ -98,7 +98,7 @@ export const projects = [
     device: 'laptop',
     stack: ['Swift', 'SwiftUI', 'macOS', 'YARA'],
     links: [{ label: 'Code', href: 'https://github.com/roy-elia/sweep' }],
-    simulated: true,
+    simulated: false,
   },
 ];
 
