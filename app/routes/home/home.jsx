@@ -1,4 +1,5 @@
 import { DemoTakeover, TAKEOVER_SCENE } from '~/components/demo-takeover';
+import { deviceModels } from '~/components/model/device-models';
 import { setActiveScene } from '~/components/model/render-gate';
 import { Footer } from '~/components/footer';
 import { projects } from '~/content';
@@ -53,9 +54,16 @@ function getModel(project) {
   return { type: 'laptop', alt, textures: [getTexture(project.id, 1280)], video };
 }
 
-// Prefetch draco decoader wasm
+// Prefetch the draco decoder and the device models at idle: each device otherwise
+// starts downloading only once its section scrolls into view
 export const links = () => {
   return [
+    ...Object.values(deviceModels).map(({ url }) => ({
+      rel: 'prefetch',
+      href: url,
+      as: 'fetch',
+      crossOrigin: 'anonymous',
+    })),
     {
       rel: 'prefetch',
       href: '/draco/draco_wasm_wrapper.js',
