@@ -8,10 +8,10 @@ const TICK_MS = 45;
 const TAP_MAX_MS = 250;
 const BARS = Array.from({ length: 20 }, (_, i) => i);
 
-// Global Space only counts when focus is on the page body or the Flow Bar itself.
+// Global Space only counts when focus is on the page body or the dictation pill itself.
 // Any other control (buttons, links, tabs, text fields) keeps its own Space behaviour.
 const isFlowTarget = el =>
-  !el || el === document.body || el === document.documentElement || !!el.closest?.('[data-flow-bar]');
+  !el || el === document.body || el === document.documentElement || !!el.closest?.('[data-dictation-pill]');
 
 export default function DictateDemo() {
   const [text, setText] = useState('');
@@ -108,8 +108,8 @@ export default function DictateDemo() {
         </div>
         <button
           type="button"
-          aria-label="Flow Bar"
-          data-flow-bar
+          aria-label="Dictation pill"
+          data-dictation-pill
           className={styles.bar}
           data-active={active}
           onPointerDown={onPointerDown}
