@@ -2,20 +2,6 @@ import { test, expect } from '@playwright/test';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-const LIVE = 'https://mais-frontend-psi.vercel.app';
-const MODEL = '**/maisproject.onrender.com/predict';
-const LIVE_ROUTE = '**/mais-frontend-psi.vercel.app/**';
-
-// A stand-in for the live site: any request to it answers, so the probe and the frame succeed.
-const serveLiveSite = page =>
-  page.route(LIVE_ROUTE, r =>
-    r.fulfill({
-      status: 200,
-      contentType: r.request().resourceType() === 'document' ? 'text/html' : 'image/png',
-      body: r.request().resourceType() === 'document' ? '<h1>live</h1>' : '',
-    })
-  );
-
 test.describe('iris', () => {
   test('iris shows the poster at once and chapters switch the video', async ({ page }) => {
     await page.goto('/demo/iris');
@@ -50,41 +36,71 @@ test.describe('iris', () => {
   });
 });
 
+// The demo opens on the live site; the form is under "Quick try"
+async function openQuickTry(page) {
+  await page.route('https://mais-frontend-psi.vercel.app/**', r => r.abort());
+  await page.goto('/demo/mais');
+  // The demo is lazy-loaded; retry the click until it has hydrated.
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Quick try' }).click();
+    await expect(page.getByRole('button', { name: 'Guess the year' })).toBeVisible({
+      timeout: 500,
+    });
+  }).toPass();
+}
+
 test.describe('mais', () => {
-  test('mais shows the live site in a frame', async ({ page }) => {
-    await serveLiveSite(page);
+  test('mais opens on the live site in the laptop screen', async ({ page }) => {
     await page.goto('/demo/mais');
-    const frame = page.locator('iframe');
-    await expect(frame).toHaveAttribute('src', LIVE);
-    await expect(frame).toHaveAttribute('title', /live site/);
-    await expect(page.getByText('Loading the live site…')).toHaveCount(0);
-    await expect(page.getByRole('link', { name: /Open in new tab/ })).toHaveAttribute('href', LIVE);
-    await expect(page.getByText('The live site didn\'t load')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Live' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    const frame = page.locator('iframe[src^="https://mais-frontend-psi.vercel.app"]');
+    await expect(frame).toHaveAttribute('width', '1280');
+    await expect(page.getByRole('link', { name: /Open in new tab/ })).toHaveAttribute(
+      'href',
+      'https://mais-frontend-psi.vercel.app'
+    );
   });
 
-  test('mais falls back when the live site is blocked', async ({ page }) => {
-    await page.route(LIVE_ROUTE, r => r.abort());
-    await page.route(MODEL, r => r.fulfill({ status: 503, body: '{}' }));
+  test('mais offers the quick try when the live site is slow', async ({ page }) => {
+    await page.clock.install();
+    await page.route('https://mais-frontend-psi.vercel.app/**', () => {}); // never answers
     await page.goto('/demo/mais');
-    await expect(page.getByText("The live site didn't load")).toBeVisible();
+    await expect(page.locator('iframe')).toHaveCount(1);
+    await page.clock.fastForward(8500);
+    await page.getByRole('button', { name: 'Use the quick try' }).click();
+    await expect(page.getByRole('button', { name: 'Quick try' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await expect(page.getByRole('button', { name: 'Guess the year' })).toBeVisible();
     await expect(page.locator('iframe')).toHaveCount(0);
+  });
+
+  test('mais fallback', async ({ page }) => {
+    await page.route('**/maisproject.onrender.com/predict', r =>
+      r.fulfill({ status: 503, body: '{}' })
+    );
+    await openQuickTry(page);
     await page.getByRole('button', { name: 'Guess the year' }).click();
     await expect(page.getByText('saved example')).toBeVisible();
     await expect(page.getByText('2010', { exact: true })).toBeVisible();
   });
 
-  test('mais fallback keeps focus in the demo while it waits', async ({ page }) => {
-    await page.route(LIVE_ROUTE, r => r.abort());
-    await page.route(MODEL, r => r.fulfill({ status: 503, body: '{}' }));
-    await page.goto('/demo/mais');
+  test('mais keeps focus in the demo while it waits', async ({ page }) => {
+    await page.route('**/maisproject.onrender.com/predict', r =>
+      r.fulfill({ status: 503, body: '{}' })
+    );
+    await openQuickTry(page);
     await page.getByRole('button', { name: 'Guess the year' }).focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('status').filter({ hasText: /Waking the model|^$/ }).last()).toBeFocused();
+    await expect(page.getByRole('status')).toBeFocused();
   });
 
-  test('mais fallback live answer', async ({ page }) => {
-    await page.route(LIVE_ROUTE, r => r.abort());
-    await page.route(MODEL, r =>
+  test('mais live answer', async ({ page }) => {
+    await page.route('**/maisproject.onrender.com/predict', r =>
       r.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -92,42 +108,20 @@ test.describe('mais', () => {
         body: JSON.stringify({ predicted_year: 2013 }),
       })
     );
-    await page.goto('/demo/mais');
+    await openQuickTry(page);
     await page.getByRole('button', { name: 'Guess the year' }).click();
     await expect(page.getByText('2013', { exact: true })).toBeVisible();
     await expect(page.getByText('saved example')).toHaveCount(0);
   });
 
-  test('mais fallback still waking after 8s shows the saved example', async ({ page }) => {
-    await page.route(LIVE_ROUTE, r => r.abort());
+  test('mais still waking after 8s shows the saved example', async ({ page }) => {
     await page.clock.install();
-    await page.route(MODEL, () => {}); // never answers
-    await page.goto('/demo/mais');
+    await page.route('**/maisproject.onrender.com/predict', () => {}); // never answers
+    await openQuickTry(page);
     await page.getByRole('button', { name: 'Guess the year' }).click();
     await expect(page.getByText('Waking the model…')).toBeVisible();
     await page.clock.fastForward(8500);
     await expect(page.getByText('saved example')).toBeVisible();
     await expect(page.getByText('2010', { exact: true })).toBeVisible();
-  });
-
-  test('mais slow live site falls back after 8s, and Try again returns to the frame', async ({ page }) => {
-    await page.clock.install();
-    let slow = true;
-    await page.route(LIVE_ROUTE, r => {
-      if (slow) return; // never answers
-      return r.fulfill({
-        status: 200,
-        contentType: r.request().resourceType() === 'document' ? 'text/html' : 'image/png',
-        body: r.request().resourceType() === 'document' ? '<h1>live</h1>' : '',
-      });
-    });
-    await page.goto('/demo/mais');
-    await expect(page.getByText('Loading the live site…')).toBeVisible();
-    await page.clock.fastForward(8500);
-    await expect(page.getByText("The live site didn't load")).toBeVisible();
-    slow = false;
-    await page.getByRole('button', { name: 'Try the live site again' }).click();
-    await expect(page.locator('iframe')).toHaveAttribute('src', LIVE);
-    await expect(page.getByText("The live site didn't load")).toHaveCount(0);
   });
 });

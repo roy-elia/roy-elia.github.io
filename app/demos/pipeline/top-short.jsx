@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { TOP_SHORT } from './pipeline-data';
+import { TOP_PIPELINE_SHORT, TOP_SHORT } from './pipeline-data';
 import styles from './pipeline-demo.module.css';
 
 // Click-to-load facade: only a ~13 KB thumbnail loads until the visitor presses play.
 export function TopShort({ landed }) {
   const [playing, setPlaying] = useState(false);
   if (!TOP_SHORT.id) return null;
-  const { id, title, views, asOf, published, channel, channelUrl } = TOP_SHORT;
+  const { id, title, views, asOf, channel, channelUrl } = TOP_SHORT;
+  const made = TOP_PIPELINE_SHORT;
   const watchUrl = `https://www.youtube.com/shorts/${id}`;
 
   return (
@@ -49,14 +50,22 @@ export function TopShort({ landed }) {
           {views.toLocaleString('en-US')} views · as of {asOf}
         </p>
         <p className={styles.shortStats}>
-          Published by this pipeline on {published} to{' '}
+          on{' '}
           <a href={channelUrl} target="_blank" rel="noreferrer">
             {channel}
           </a>
+          , the channel this pipeline runs
         </p>
         <a className={styles.watch} href={watchUrl} target="_blank" rel="noreferrer">
           Watch on YouTube ↗
         </a>
+        <p className={styles.shortStats}>
+          Top Short the pipeline made:{' '}
+          <a href={`https://www.youtube.com/shorts/${made.id}`} target="_blank" rel="noreferrer">
+            {made.title}
+          </a>{' '}
+          · {made.views.toLocaleString('en-US')} views, published {made.published}
+        </p>
       </div>
     </section>
   );

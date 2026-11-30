@@ -575,7 +575,12 @@ for (const [from, to] of [
   test(`resizing the width from ${from} to ${to} while open closes cleanly`, async ({ page }) => {
     await watchPage(page);
     const errors = [];
-    page.on('pageerror', error => errors.push(error));
+    // The live Casa pages run the store's own theme, which throws on some resizes
+    // (predictive-search.js): only the portfolio's errors count here
+    const fromStore = error => /https:\/\/([a-z0-9-]+\.)*(casadilumo\.com|shopify\.com)\//.test(error.stack ?? '');
+    page.on('pageerror', error => {
+      if (!fromStore(error)) errors.push(error);
+    });
     await page.setViewportSize({ width: from, height: 800 });
     await page.goto('/');
     const button = await settle(page, 'casa');
