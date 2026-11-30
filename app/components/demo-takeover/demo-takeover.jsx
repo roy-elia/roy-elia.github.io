@@ -15,10 +15,8 @@ import { demos, preloadDemo } from '~/demos';
 import { useFocusTrap } from '~/hooks/useFocusTrap';
 import { real } from '~/media';
 
-const FOOTAGE_DEMOS = new Set(['iris', 'clipper', 'sweep', 'roy-flow']);
-// The pipeline's real clip is a capture of the bot's actual approval card in Roy's Telegram
-const REAL_CLIP_IDS = { pipeline: 'pipeline-telegram' };
-const REAL_CLIP_LABELS = { pipeline: 'Watch the real Telegram review' };
+// The pipeline's phone plays its real Telegram recording
+const FOOTAGE_DEMOS = new Set(['iris', 'clipper', 'sweep', 'roy-flow', 'pipeline']);
 import {
   CLOSE_MS,
   DIVE_EASE,
@@ -116,6 +114,30 @@ function measureViewport() {
   };
 }
 
+// The rect a frame (laid out at `rect`, its screen at `screen`) takes when its screen
+// is drawn at `target`
+function screenToFrame(rect, screen, target) {
+  const sx = target.width / screen.width;
+  const sy = target.height / screen.height;
+  return {
+    x: target.x - (screen.x - rect.x) * sx,
+    y: target.y - (screen.y - rect.y) * sy,
+    width: rect.width * sx,
+    height: rect.height * sy,
+  };
+}
+
+// Where a dive should land: the demo's laptop and phone screens. The camera puts the 3D
+// laptop's screen on the first, and the 3D phone moves onto the second as it goes
+function measureLanding(layer) {
+  if (!layer) return null;
+  const rects = frameKinds.map(kind =>
+    elementRect(layer.querySelector(`[data-frame="${kind}"] [data-frame-screen]`))
+  );
+  if (rects.some(rect => !rect || rect.width <= 0 || rect.height <= 0)) return null;
+  return { landing: rects[0], followers: rects.slice(1) };
+}
+
 function elementRect(element) {
   if (!element?.isConnected) return null;
   const { x, y, width, height } = element.getBoundingClientRect();
@@ -145,8 +167,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   const shown = projects.find(item => item.id === shownId) ?? null;
   const Demo = shown ? demos[shown.id] : null;
   // These demos already play the real footage, so they need no "Watch the real app" toggle
-  const realClip = shown && !FOOTAGE_DEMOS.has(shown.id) ? real[REAL_CLIP_IDS[shown.id] ?? shown.id] : null;
-  const realLabel = REAL_CLIP_LABELS[shown?.id] ?? 'Watch the real app';
+  const realClip = shown && !FOOTAGE_DEMOS.has(shown.id) ? real[shown.id] : null;
+  const realLabel = 'Watch the real app';
 
   const setPhaseBoth = useCallback(next => {
     run.current.phase = next;
@@ -192,7 +214,9 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
     state.frames = nodes.map(node => {
       node.style.transform = '';
       node.style.transformOrigin = '0 0';
-      return { node, rect: elementRect(node) };
+      const rect = elementRect(node);
+      const screen = elementRect(node.querySelector('[data-frame-screen]')) ?? rect;
+      return { node, rect, screen };
     });
     return state.frames;
   }, []);
@@ -257,6 +281,19 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       style.transform = '';
       style.clipPath = h <= 0 ? 'inset(50%)' : '';
       style.opacity = String(h);
+      // A dive that lands on the demo's own frames: each frame starts on its 3D screen,
+      // where the camera has just put it, and settles into place as the demo fades in
+      if (state.landing && h > 0) {
+        const frames = getFrames();
+        if (frames) {
+          const s = h * h * (3 - 2 * h);
+          frames.forEach(({ node, rect, screen }, index) => {
+            const target = state.handle.getScreenRect(index);
+            if (!target) return;
+            node.style.transform = rectTransform(lerpRect(screenToFrame(rect, screen, target), rect, s), rect);
+          });
+        }
+      }
     },
     [drawFrames, getFrames, getViewport]
   );
@@ -490,11 +527,12 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       syncHandle();
       if (reason === 'drop') document.documentElement.dataset.diveFallback = 'fade';
       setRunPath('fade');
+      clearFrames();
       progress.set(0);
       draw(0);
       tween(1, finishOpen, Math.min(FADE_MS, DIVE_MS * (1 - value)));
     },
-    [draw, finishOpen, progress, setRunPath, syncHandle, tween]
+    [clearFrames, draw, finishOpen, progress, setRunPath, syncHandle, tween]
   );
 
   // Test probe only (window.__takeoverProbe): seek the transition by hand
@@ -534,6 +572,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         resized: false,
         closeRequested: false,
         frozenDive: false,
+        landing: null,
         viewport: measureViewport(),
         dropToFade,
       });
@@ -580,8 +619,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         ),
       ]);
 
-      ready.then(() => {
-        requestAnimationFrame(frameStart => {
+      let waits = 0;
+      const begin = frameStart => {
           const live = run.current;
           if (live.seq !== seq || live.phase !== 'opening') return;
           if (live.path === 'dive') {
@@ -591,7 +630,18 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
               tween(1, finishOpen);
               return;
             }
-            live.handle.beginDive();
+            // A laptop + phone demo lands the dive on its own frames, which mount (at rest,
+            // nothing live) with the opening: give them a few frames to render
+            let target = null;
+            if (live.twoScreens) {
+              target = measureLanding(layerRef.current);
+              if (!target && waits++ < 4) {
+                requestAnimationFrame(begin);
+                return;
+              }
+            }
+            live.landing = target?.landing ?? null;
+            live.handle.beginDive(target ?? {});
             live.diving = true;
             // The monitor's clock starts at this frame, before beginDive: its resize to
             // the window and first full-window draw make the dive's costliest frame
@@ -604,8 +654,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
             return;
           }
           tween(1, finishOpen);
-        });
-      });
+      };
+      ready.then(() => requestAnimationFrame(begin));
 
       // Esc already pressed since the click that opened this: close it again
       const { lastActivationAt: clickAt, lastEscapeAt: escAt } = state;
@@ -826,6 +876,9 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   if (!shown) return null;
 
   const titleId = 'demo-takeover-title';
+  // A laptop + phone demo mounts its frames (still, nothing live) with the opening, so
+  // the dive can land on them; it goes live once the move ends
+  const framesEarly = shown.device === 'laptop-phone' && phase !== 'closed';
   const posterSrc = posterFor(shown);
   const poster = posterSrc ? (
     <img className={styles.poster} src={posterSrc} alt="" decoding="async" />
@@ -880,7 +933,11 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         ) : (
           <DemoErrorBoundary key={shown.id}>
             <Suspense fallback={poster}>
-              {contentShown && Demo ? <Demo project={shown} /> : poster}
+              {Demo && (contentShown || framesEarly) ? (
+                <Demo project={shown} active={contentShown} />
+              ) : (
+                poster
+              )}
             </Suspense>
           </DemoErrorBoundary>
         )}

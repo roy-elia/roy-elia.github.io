@@ -33,7 +33,7 @@
 }
 
 .content {
-  --textColumnWidth: 36%;
+  --textColumnWidth: 34%;
 
   width: 100%;
   max-width: var(--maxWidthL);
@@ -41,14 +41,17 @@
   justify-content: center;
   display: grid;
   grid-template-columns: var(--textColumnWidth) 1fr;
-  grid-column-gap: var(--space2XL);
+  /* Room between the text and the devices, which bleed past their column */
+  grid-column-gap: var(--space4XL);
 
   .summary[data-alternate='true'] & {
     grid-template-columns: 1fr var(--textColumnWidth);
   }
 
   @media (--mediaLaptop) {
-    --textColumnWidth: 40%;
+    --textColumnWidth: 38%;
+
+    grid-column-gap: var(--space3XL);
   }
 
   @media (--mediaTablet) {
@@ -182,6 +185,19 @@
     top: 6%;
     left: 14%;
 
+    /* Left of the text on alternate rows: the phone must stay clear of the title */
+    .summary[data-alternate='true'] & {
+      left: -10%;
+
+      @media (--mediaTablet) {
+        left: 0;
+      }
+
+      @media (--mediaMobile) {
+        left: 6%;
+      }
+    }
+
     @media (--mediaTablet) {
       --width: 140%;
 
@@ -207,67 +223,59 @@
   }
 }
 
-/* The project's category, set large under the devices: solid letters that fade out
-   towards the floor, sized so every word spans the same width */
-.svgText {
-  font-family: var(--fontStack);
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  stroke: none;
-}
-
-/* Bright at the top, fading into a hint of the accent: legible, but still behind the devices */
-.svgStopTop {
-  stop-color: var(--textTitle);
-  stop-opacity: 0.6;
-}
-
-.svgStopBottom {
-  stop-color: var(--accent);
-  stop-opacity: 0.1;
-}
-
-.svg {
+/* A soft pool of light under the devices, in the accent: it grounds them on the page
+   and fades in with them */
+.floor {
   position: absolute;
-  z-index: 0;
+  z-index: -1;
   left: 50%;
-  bottom: 4%;
-  width: min(100%, 720px);
-  overflow: visible;
+  top: 60%;
+  width: 78%;
+  aspect-ratio: 5 / 1;
   pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in lab, var(--accent) 20%, transparent),
+    color-mix(in lab, var(--accent) 6%, transparent) 55%,
+    transparent
+  );
+  filter: blur(16px);
   opacity: 0;
-  translate: -50% 48px;
-  transition-property: opacity, translate;
+  translate: -50% 0;
+  scale: 0.6 1;
+  transition-property: opacity, scale;
   transition-duration: 1400ms;
   transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   transition-delay: 600ms;
 
   &[data-visible='true'] {
-    opacity: var(--opacity);
-    translate: -50% 0;
+    opacity: 1;
+    scale: 1 1;
+  }
+
+  &[data-light='true'] {
+    background: radial-gradient(
+      closest-side,
+      color-mix(in lab, var(--text) 12%, transparent),
+      color-mix(in lab, var(--accent) 8%, transparent) 55%,
+      transparent
+    );
   }
 
   @media (prefers-reduced-motion: reduce) {
-    translate: -50% 0;
+    scale: 1 1;
   }
 
-  /* Two phones stand taller than a laptop: the word sits below their feet */
+  /* Two phones stand taller than a laptop */
   &[data-device='phone'] {
-    bottom: -2%;
+    top: 78%;
+    width: 92%;
     transition-delay: 900ms;
-  }
-
-  @media (--mediaTablet) {
-    bottom: 0;
-    width: 90%;
-
-    &[data-device='phone'] {
-      bottom: 3%;
-    }
   }
 }
 
-/* The devices sit in front of the word */
+/* The devices sit in front of the light */
 .model {
   z-index: 1;
 }

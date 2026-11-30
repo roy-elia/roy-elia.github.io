@@ -28,7 +28,7 @@ describe('media manifest', () => {
   });
 
   it('loops only use known keys', () => {
-    const allowed = ['casa-laptop', 'casa-phone', 'pipeline', 'mais', 'iris', 'roy-flow', 'clipper', 'sweep'];
+    const allowed = ['casa-laptop', 'casa-phone', 'pipeline-phone', 'mais', 'iris', 'roy-flow', 'clipper', 'sweep'];
     for (const key of Object.keys(loops)) expect(allowed).toContain(key);
     expect(Object.keys(loops).sort()).toEqual([...allowed].sort());
     for (const key of Object.keys(real)) expect(['iris', 'clipper', 'roy-flow', 'sweep', 'pipeline-telegram']).toContain(key);

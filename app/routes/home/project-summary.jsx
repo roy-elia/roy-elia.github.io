@@ -9,8 +9,8 @@ import { useTheme } from '~/components/theme-provider';
 import { Transition } from '~/components/transition';
 import { Loader } from '~/components/loader';
 import { useWindowSize } from '~/hooks';
-import { Suspense, lazy, useId, useRef, useState } from 'react';
-import { cssProps, media } from '~/utils/style';
+import { Suspense, lazy, useRef, useState } from 'react';
+import { media } from '~/utils/style';
 import { useHydrated } from '~/hooks/useHydrated';
 import styles from './project-summary.module.css';
 
@@ -26,7 +26,6 @@ export function ProjectSummary({
   title,
   description,
   stack,
-  category,
   badge,
   model,
   buttonText,
@@ -44,8 +43,6 @@ export function ProjectSummary({
   const isHydrated = useHydrated();
   const titleId = `${id}-title`;
   const isMobile = width <= media.tablet;
-  const svgOpacity = theme === 'light' ? 0.7 : 1;
-  const gradientId = `category-${useId().replace(/:/g, '')}`;
   const indexText = index < 10 ? `0${index}` : index;
   const phoneSizes = `(max-width: ${media.tablet}px) 30vw, 20vw`;
   const laptopSizes = `(max-width: ${media.tablet}px) 80vw, 40vw`;
@@ -66,39 +63,17 @@ export function ProjectSummary({
     preloadDemo(demoId);
   }
 
-  function renderKatakana(device, visible) {
+  // A soft pool of light under the devices: they stand on something without a word
+  // competing with them
+  function renderFloor(device, visible) {
     return (
-      <svg
-        type="project"
+      <div
         aria-hidden
+        className={styles.floor}
         data-visible={visible && modelLoaded}
         data-light={theme === 'light'}
-        style={cssProps({ opacity: svgOpacity })}
-        className={styles.svg}
         data-device={device}
-        viewBox="0 0 751 136"
-      >
-        <defs>
-          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" className={styles.svgStopTop} />
-            <stop offset="100%" className={styles.svgStopBottom} />
-          </linearGradient>
-        </defs>
-        {category && (
-          <text
-            x="375.5"
-            y="112"
-            textAnchor="middle"
-            className={styles.svgText}
-            fill={`url(#${gradientId})`}
-            style={{
-              fontSize: `${Math.min(120, Math.floor(751 / (category.length * 0.72)))}px`,
-            }}
-          >
-            {category}
-          </text>
-        )}
-      </svg>
+      />
     );
   }
 
@@ -167,7 +142,7 @@ export function ProjectSummary({
     if (model.type === 'laptop-phone') {
       const [laptopVideo, phoneVideo] = model.videos ?? [];
       return {
-        cameraPosition: { x: 0, y: 0, z: 9 },
+        cameraPosition: { x: 0, y: 0, z: 9.8 },
         showDelay: 700,
         models: [
           {
@@ -208,7 +183,7 @@ export function ProjectSummary({
     }
 
     return {
-      cameraPosition: { x: 0, y: 0, z: 8 },
+      cameraPosition: { x: 0, y: 0, z: 8.6 },
       showDelay: 700,
       models: [
         {
@@ -224,8 +199,8 @@ export function ProjectSummary({
     const { cameraPosition, showDelay, models } = getSceneProps();
     return (
       <>
-        {renderKatakana(model.type, visible)}
         <div className={styles.model} data-device={model.type}>
+          {renderFloor(model.type, visible)}
           {!modelLoaded && (
             <Loader center className={styles.loader} data-visible={visible} />
           )}

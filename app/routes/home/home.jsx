@@ -200,7 +200,6 @@ export const Home = () => {
             title={project.title}
             description={project.description}
             stack={project.stack}
-            category={project.category}
             badge={project.badge}
             buttonText={link?.label}
             buttonLink={link?.href}

@@ -224,7 +224,9 @@ function Recording({ clip, videoRef, failed, onError, onPlaying, onTimeUpdate })
   );
 }
 
-export function PdpViewer() {
+// active: false while the demo is still opening: the frames show each page's still first
+// screen and no live page starts until the move has ended
+export function PdpViewer({ active = true }) {
   const [index, setIndex] = useState(0);
   const [mode, setMode] = useState('live');
   const [failed, setFailed] = useState({});
@@ -313,10 +315,10 @@ export function PdpViewer() {
   // not queue behind the phone's
   const [phoneStart, setPhoneStart] = useState(null);
   useEffect(() => {
-    if (mode !== 'live') return;
+    if (mode !== 'live' || !active) return;
     const timer = setTimeout(() => setPhoneStart(page.handle), PHONE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [mode, page.handle]);
+  }, [active, mode, page.handle]);
 
   // Live mode: keep the two running pages at the same share of their length
   const liveSync = useRef({ busy: null, frame: 0 });
@@ -495,6 +497,7 @@ export function PdpViewer() {
             <div className={styles.bezel}>
               <div
                 className={styles.screen}
+                data-frame-screen
                 data-mode={mode}
                 ref={mode === 'scroll' ? item.scrollRef : undefined}
                 data-scroller={mode === 'scroll' ? '' : undefined}
@@ -512,7 +515,7 @@ export function PdpViewer() {
                     title={item.label}
                     frameRef={item.liveRef}
                     onReady={attachLive}
-                    start={item.kind === 'laptop' || phoneStart === page.handle}
+                    start={active && (item.kind === 'laptop' || phoneStart === page.handle)}
                   />
                 ) : mode === 'scroll' ? (
                   <Capture

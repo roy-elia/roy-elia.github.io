@@ -1,0 +1,267 @@
+/* The channel's Shorts page inside the laptop's screen: a dark page that scrolls in the
+   screen, laid out against the screen's own width */
+.page {
+  container-type: inline-size;
+  min-height: 100%;
+  padding: 4cqi 4.5cqi 5cqi;
+  color: #f1f1f1;
+  background: #0f0f0f;
+  font-family: var(--fontStack);
+  font-size: clamp(10px, 1.6cqi, 15px);
+  line-height: 1.35;
+}
+
+.channel {
+  display: flex;
+  align-items: center;
+  gap: 2.4cqi;
+  padding-bottom: 3cqi;
+  border-bottom: 1px solid rgb(255 255 255 / 0.1);
+}
+
+.avatar {
+  flex-shrink: 0;
+  width: 9cqi;
+  height: 9cqi;
+  border-radius: 50%;
+}
+
+.channelText {
+  flex: 1;
+  min-width: 0;
+}
+
+.channelName {
+  margin: 0 0 0.5cqi;
+  font-size: 2.8cqi;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.channelMeta {
+  margin: 0;
+  color: #aaa;
+}
+
+.subscribe,
+.watch {
+  flex-shrink: 0;
+  padding: 0.9cqi 2cqi;
+  border-radius: 999px;
+  color: #0f0f0f;
+  background: #f1f1f1;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+
+  &:hover {
+    background: #d9d9d9;
+  }
+}
+
+.watch {
+  align-self: flex-start;
+  margin-top: 1.4cqi;
+  color: #f1f1f1;
+  background: rgb(255 255 255 / 0.1);
+
+  &:hover {
+    background: rgb(255 255 255 / 0.18);
+  }
+}
+
+/* The player: a Short stands 9:16, next to its title */
+.featured {
+  display: flex;
+  gap: 3cqi;
+  padding: 3cqi 0;
+}
+
+.player {
+  position: relative;
+  flex-shrink: 0;
+  width: 24cqi;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: 1.4cqi;
+  background: #000;
+}
+
+.frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.facade {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: #000;
+  cursor: pointer;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    /* The 4:3 thumbnail carries the 9:16 Short between black bars: crop to the Short */
+    scale: 1.34;
+  }
+}
+
+.bigPlay {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 7cqi;
+  height: 7cqi;
+  padding-left: 0.4cqi;
+  border-radius: 50%;
+  color: #fff;
+  background: rgb(0 0 0 / 0.6);
+  font-size: 2.6cqi;
+  translate: -50% -50%;
+  transition: background 150ms ease;
+
+  .facade:hover & {
+    background: var(--accent);
+    color: #000;
+  }
+}
+
+.featuredText {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.8cqi;
+  min-width: 0;
+}
+
+.badge {
+  align-self: flex-start;
+  margin: 0;
+  padding: 0.4cqi 1.2cqi;
+  border-radius: 999px;
+  color: #000;
+  background: var(--accent);
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.featuredTitle {
+  margin: 0;
+  font-size: 2.4cqi;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.featuredMeta {
+  margin: 0;
+  color: #aaa;
+}
+
+.inlineLink {
+  padding: 0;
+  border: 0;
+  color: #f1f1f1;
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.tabs {
+  display: flex;
+  gap: 1cqi;
+  margin-bottom: 2.4cqi;
+}
+
+.tab {
+  padding: 0.7cqi 1.8cqi;
+  border: 0;
+  border-radius: 0.8cqi;
+  color: #f1f1f1;
+  background: rgb(255 255 255 / 0.1);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+
+  &[aria-pressed='true'] {
+    color: #0f0f0f;
+    background: #f1f1f1;
+  }
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2.4cqi 1.4cqi;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6cqi;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 1cqi;
+  }
+}
+
+.cardThumb {
+  position: relative;
+  display: block;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: 1cqi;
+  background: #222;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    scale: 1.34;
+    transition: scale 200ms ease;
+  }
+
+  .card:hover & img {
+    scale: 1.4;
+  }
+
+  .card[data-current='true'] & {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+}
+
+.cardTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: 500;
+}
+
+.cardViews {
+  color: #aaa;
+  font-size: 0.9em;
+}
