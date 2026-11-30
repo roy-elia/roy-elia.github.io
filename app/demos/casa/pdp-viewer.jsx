@@ -148,6 +148,15 @@ function firstScreenDrawn(doc) {
   });
 }
 
+// CSS zoom on the <iframe> scales the page inside it as the browser draws it: the page
+// keeps its 1440 / 390 px viewport, sees a matching devicePixelRatio (so it picks images
+// for the pixels it fills) and paints at the final size. A transform: scale() made the
+// compositor redraw the whole page at a fractional scale as it scrolled: about one frame
+// in four ran late at 1440 x 900, against about one in ten with zoom. A browser whose
+// zoom does not reach into the frame (the page's width comes out wrong) gets the transform.
+const zoomSupported = () =>
+  typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('zoom', '0.5');
+
 // The real product page, running at its own width (1440 or 390 CSS px) and scaled to fit
 // the screen, so the theme's animations, galleries and scroll effects all work. A sharp
 // still of its first screen stays on top until the page has drawn that screen itself.
@@ -155,6 +164,7 @@ function LiveFrame({ side, handle, width, title, frameRef, onReady, start = true
   const boxRef = useRef(null);
   const [fit, setFit] = useState(null);
   const [loaded, setLoaded] = useState(false);
+  const [useZoom, setUseZoom] = useState(zoomSupported);
   const iframeRef = useRef(null);
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
@@ -181,6 +191,9 @@ function LiveFrame({ side, handle, width, title, frameRef, onReady, start = true
         return;
       }
       if (!doc || doc.readyState === 'loading' || doc.URL === 'about:blank') return;
+      if (!parsedAt && useZoom && Math.abs((doc.defaultView?.innerWidth ?? width) - width) > 2) {
+        setUseZoom(false);
+      }
       if (!parsedAt) {
         parsedAt = performance.now();
         attached = doc.defaultView;
@@ -204,7 +217,7 @@ function LiveFrame({ side, handle, width, title, frameRef, onReady, start = true
         }
       }
     };
-  }, [hasFrame, loaded]);
+  }, [hasFrame, loaded, useZoom, width]);
 
   useClientLayoutEffect(() => {
     const box = boxRef.current;
@@ -245,7 +258,7 @@ function LiveFrame({ side, handle, width, title, frameRef, onReady, start = true
           tabIndex={loaded ? undefined : -1}
           width={width}
           height={fit.height}
-          style={{ transform: `scale(${fit.scale})` }}
+          style={useZoom ? { zoom: fit.scale } : { transform: `scale(${fit.scale})` }}
         />
       )}
     </div>
