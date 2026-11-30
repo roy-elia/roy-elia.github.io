@@ -88,8 +88,18 @@ export function unionScreens(frames) {
 }
 
 // The camera pose looking straight at the screen along its normal, at the distance
-// where the screen covers the whole viewport, overshooting by `fill`.
-export function fitCameraToScreen({ corners, fov, aspect, fill = 1.04, normal, up, center }) {
+// where the screen covers the whole viewport, overshooting by `fill`. With `contain`,
+// the screen instead fits inside the view, touching it on its tighter axis.
+export function fitCameraToScreen({
+  corners,
+  fov,
+  aspect,
+  fill = 1.04,
+  normal,
+  up,
+  center,
+  contain = false,
+}) {
   const [bottomLeft, bottomRight, , topLeft] = corners;
   const across = new Vector3().subVectors(bottomRight, bottomLeft);
   const upward = new Vector3().subVectors(topLeft, bottomLeft);
@@ -111,8 +121,12 @@ export function fitCameraToScreen({ corners, fov, aspect, fill = 1.04, normal, u
   // fall back to one unit if neither axis works, so the pose stays finite.
   const span = 2 * Math.tan(MathUtils.degToRad(fov) / 2) * fill;
   const usable = value => (Number.isFinite(value) && value > 0 ? value : Infinity);
-  let distance = Math.min(usable(height / span), usable(width / (span * aspect)));
-  if (!Number.isFinite(distance)) distance = 1;
+  const byHeight = usable(height / span);
+  const byWidth = usable(width / (span * aspect));
+  let distance = contain
+    ? Math.max(Number.isFinite(byHeight) ? byHeight : 0, Number.isFinite(byWidth) ? byWidth : 0)
+    : Math.min(byHeight, byWidth);
+  if (!Number.isFinite(distance) || distance <= 0) distance = 1;
 
   return {
     position: target.clone().addScaledVector(facing, distance),

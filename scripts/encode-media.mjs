@@ -85,7 +85,6 @@ const seg = (src, start, length = CLIP) => {
 };
 
 const loopIds = {
-  pipeline: PHONE,
   mais: LAPTOP,
   iris: LAPTOP,
   'roy-flow': LAPTOP,

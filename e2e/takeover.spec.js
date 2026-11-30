@@ -489,16 +489,61 @@ test('demos that already play real footage have no "watch the real app" toggle',
   await expect(dialog.getByRole('button', { name: 'Watch the real app' })).toHaveCount(0);
 });
 
-test('the pipeline demo plays the real Telegram review clip', async ({ page }) => {
+test('the pipeline demo: the real Telegram clip on the phone, the channel on the laptop', async ({
+  page,
+}) => {
   await page.goto('/');
   await device(page, 'pipeline').scrollIntoViewIfNeeded();
   await device(page, 'pipeline').click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Watch the real Telegram review' }).click();
-  await expect(dialog.locator('video source[src="/media/pipeline-telegram-real.mp4"]')).toHaveCount(1);
-  await dialog.getByRole('button', { name: 'Back to the demo' }).click();
-  await expect(dialog.locator('video source[src="/media/pipeline-telegram-real.mp4"]')).toHaveCount(0);
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  const phone = dialog.locator('[data-frame="phone"]');
+  await expect(phone.locator('video source[src="/media/pipeline-telegram-real.mp4"]')).toHaveCount(1);
+  // No separate toggle: the phone already plays it
+  await expect(dialog.getByRole('button', { name: /Watch the real/ })).toHaveCount(0);
+  const laptop = dialog.locator('[data-frame="laptop"]');
+  await expect(laptop.getByText('Most viewed on the channel')).toBeVisible();
+  // Only a thumbnail until play is pressed; then the most viewed Short loads
+  await expect(laptop.locator('iframe')).toHaveCount(0);
+  await laptop.getByRole('button', { name: /^Play "Top 10 Federer Shots/ }).click();
+  await expect(laptop.locator('iframe')).toHaveAttribute('src', /embed\/E2w-7TV9j4E/);
+  // The Latest tab lists the newest Shorts; a card plays its Short in the same player
+  await laptop.getByRole('button', { name: 'Latest' }).click();
+  await laptop.locator('li button').first().click();
+  await expect(laptop.locator('iframe')).not.toHaveAttribute('src', /E2w-7TV9j4E/);
+});
+
+test('a laptop + phone dive lands its screens on the demo frames', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__takeoverProbe = { hold: true };
+    window.__diveProbe = true;
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const button = await settle(page, 'casa');
+  await button.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-path', 'dive');
+  await page.waitForFunction(() => document.querySelector('[role=dialog]')?.__takeover);
+  const rects = await page.evaluate(() => {
+    const dialogNode = document.querySelector('[role=dialog]');
+    dialogNode.__takeover.seek(1);
+    const handle = document.querySelector('[data-device-button="casa"] [data-loaded="true"]')
+      ?.__diveHandle;
+    const edges = r => ({ left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height });
+    const frame = dialogNode.querySelector('[data-frame="laptop"] [data-frame-screen]');
+    return {
+      frame: edges(frame.getBoundingClientRect()),
+      screen: handle ? edges(handle.getScreenRect(0)) : null,
+    };
+  });
+  expect(rects.screen).not.toBeNull();
+  // The camera ends with the 3D laptop's screen on the demo's laptop screen
+  for (const side of ['left', 'top', 'right', 'bottom']) {
+    expect(Math.abs(rects.screen[side] - rects.frame[side])).toBeLessThan(4);
+  }
+  await dialog.evaluate(node => node.__takeover.finish());
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
 });
 
 test('a double click on a device opens its demo and it stays open', async ({ page }) => {

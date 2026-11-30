@@ -13,7 +13,12 @@ const clip = key => ({
 export const loops = {
   'casa-laptop': clip('casa-laptop'),
   'casa-phone': clip('casa-phone'),
-  pipeline: clip('pipeline'),
+  // The phone plays the real Telegram review recording; the laptop shows a still
+  'pipeline-phone': {
+    webm: '/media/pipeline-telegram-real.webm',
+    mp4: '/media/pipeline-telegram-real.mp4',
+    poster: '/media/pipeline-telegram-real.jpg',
+  },
   mais: clip('mais'),
   iris: clip('iris'),
   'roy-flow': clip('roy-flow'),
