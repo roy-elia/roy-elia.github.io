@@ -18,6 +18,27 @@
     get() { return frameSrc.get.call(this); },
     set(value) { if (!String(value).startsWith('https://shop.app/')) frameSrc.set.call(this, value); },
   });
+  // Until Shopify's consent API is in (it may never load in a copy), apps that ask it
+  // get "no consent" instead of a TypeError; once it assigns its own object, that wins
+  window.Shopify = window.Shopify || {};
+  const denied = () => false;
+  const noConsent = {
+    marketingAllowed: denied,
+    analyticsProcessingAllowed: denied,
+    preferencesProcessingAllowed: denied,
+    saleOfDataAllowed: denied,
+    userCanBeTracked: denied,
+    shouldShowBanner: denied,
+    currentVisitorConsent: () => ({}),
+    setTrackingConsent: (_consent, callback) => callback?.(),
+  };
+  let privacy = null;
+  Object.defineProperty(window.Shopify, 'customerPrivacy', {
+    configurable: true,
+    enumerable: true,
+    get() { return privacy ?? noConsent; },
+    set(value) { privacy = value; },
+  });
   document.addEventListener('click', event => {
     const link = event.target.closest?.('a[href]');
     if (!link) return;
@@ -70,6 +91,12 @@
     }
     // The search's empty state is a section the page asks its own URL for; a static copy
     // answers with the whole page, which has none, and the theme throws
+    // Search results (and "recently viewed" under the empty state) come from the store's
+    // /search, which a copy cannot reach: answer with no results, the theme shows none
+    if (path === '/search' && url.searchParams.get('section_id') === 'predictive-search') {
+      return Promise.resolve(new Response('<div id="predictive-search-results"></div>',
+        { headers: { 'Content-Type': 'text/html' } }));
+    }
     if (url.searchParams.get('section_id') === 'predictive-search-empty') {
       return Promise.resolve(new Response(
         '<div class="predictive-search-empty-section"></div>',
