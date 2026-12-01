@@ -2,21 +2,56 @@
    The frame and the mode toggle match the Casa viewer (casa/pdp-viewer.module.css). */
 
 .viewer {
-  container-type: inline-size;
+  /* No container-type here: it would contain the full-screen device's position: fixed
+     (the takeover body is the window's width, so sizes use vw) */
   flex: 1;
   min-height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: safe center;
-  gap: var(--spaceL);
-  padding: var(--spaceL) var(--spaceL) var(--spaceXL);
+  gap: var(--spaceM);
+  padding: var(--spaceM) var(--spaceL) var(--spaceL);
   color: var(--textBody);
   background: radial-gradient(
     ellipse at 50% 45%,
     color-mix(in lab, var(--primary) 9%, transparent),
     transparent 65%
   );
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--spaceS);
+}
+
+.fullButton,
+.fullExit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: 1px solid color-mix(in lab, var(--text) 16%, transparent);
+  border-radius: 999px;
+  font: inherit;
+  font-size: var(--fontSizeBodyXS);
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--textTitle);
+  background: transparent;
+  cursor: pointer;
+
+  &:hover {
+    border-color: color-mix(in lab, var(--text) 36%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
 }
 
 .modes {
@@ -59,12 +94,14 @@
    laptop with thin even bezels, a 16:10 screen, and the menu-bar strip with the camera
    notch above it. --h is the screen height; every length is a share of it. */
 .device {
-  /* As large as the modal allows: the height left after the header, mode toggle and the
-     caption under the laptop. A bigger screen is the main thing that keeps the site's text legible. */
+  /* As large as the modal allows: the height left after the header, the toolbar and the
+     caption under the laptop (~300 px), over the laptop's height per screen height (1.13).
+     A bigger screen is the main thing that keeps the site's text legible; Full screen
+     goes further. */
   --h: min(
-    max(52vh, calc((100dvh - 380px) / 1.1)),
-    calc((100cqi - 2 * var(--spaceL)) / 1.75),
-    720px
+    max(54vh, calc((100dvh - 300px) / 1.13)),
+    calc((100vw - 2 * var(--spaceL)) / 1.72),
+    900px
   );
   --strip-h: calc(var(--h) * 0.0343);
   --glass: #050506;
@@ -131,6 +168,72 @@
   background: #f6f4f4;
 }
 
+/* Full screen: the screen alone fills the window under a slim bar; no bezel, no base */
+.device[data-full='true'] {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  width: 100%;
+  height: 100%;
+  align-items: stretch;
+  background: var(--background);
+
+  .bezel {
+    flex: 1;
+    min-height: 0;
+    padding: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: #f6f4f4;
+
+    &::before,
+    &::after {
+      display: none;
+    }
+
+    & > :not(.screen) {
+      display: none;
+    }
+  }
+
+  .screen {
+    width: 100%;
+    height: 100%;
+    border-top: 0;
+    border-radius: 0;
+  }
+
+  .base {
+    display: none;
+  }
+}
+
+.fullBar {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceM);
+  padding: 8px var(--spaceM);
+  border-bottom: 1px solid color-mix(in lab, var(--text) 12%, transparent);
+  color: var(--textBody);
+  background: var(--background);
+}
+
+.fullTitle {
+  flex-shrink: 0;
+  font-size: var(--fontSizeBodyS);
+  font-weight: 500;
+  color: var(--textTitle);
+}
+
+.fullBar .sample {
+  min-width: 0;
+  margin-inline: auto;
+}
+
+.fullExit {
+  flex-shrink: 0;
+}
+
 /* The base, seen edge on: a thin slab a little wider than the lid, with the thumb scoop */
 .base {
   position: relative;
@@ -180,6 +283,8 @@
 }
 
 .loading {
+  /* Only after a moment: the still alone is what the zoom lands on */
+  animation: appear 200ms ease 1200ms both;
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -235,9 +340,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--spaceS);
+  gap: var(--spaceXS);
   width: 100%;
-  max-width: 680px;
+  max-width: 760px;
   text-align: center;
 }
 
@@ -328,6 +433,12 @@
   background: var(--primary);
 }
 
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -342,13 +453,24 @@
 
 /* Narrow screens: a taller screen so the site's phone layout has room */
 @media (max-width: 767px) {
+  .fullBar {
+    gap: var(--spaceS);
+    padding: 8px var(--spaceS);
+  }
+
+  .fullBar .fullTitle,
+  .sample[data-compact='true'] .sampleText,
+  .fullExitLabel {
+    display: none;
+  }
+
   .viewer {
     padding: var(--spaceM) var(--spaceM) var(--spaceXL);
     gap: var(--spaceM);
   }
 
   .device {
-    --w: calc(100cqi - 2 * var(--spaceM));
+    --w: calc(100vw - 2 * var(--spaceM));
     --h: calc(var(--w) / 1.85);
   }
 

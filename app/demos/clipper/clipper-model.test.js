@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BOARD_PALETTE,
   boardName,
+  currentStep,
   detailFor,
   docLines,
   headerColors,
@@ -10,6 +11,7 @@ import {
   initialState,
   reducer,
   relative,
+  sampleToCopy,
   visibleItems,
 } from './clipper-model';
 
@@ -57,9 +59,40 @@ describe('clipper model', () => {
     s = run(s, { type: 'stack-next' });
     expect(s.hud).toMatchObject({ left: 1 });
     s = run(s, { type: 'stack-next' });
-    const { fields } = docLines(s.pasted);
+    const { fields } = docLines(s);
     expect(fields.map(f => f.item?.text)).toEqual([text.text, link.text, color.text]);
     expect(s.stack).toEqual([]);
+  });
+
+  it('pastes where the caret is, and ⌘V pastes the newest clip', () => {
+    let s = run(initialState(at), { type: 'copy', key: 'link' }, { type: 'cursor', index: 1 }, { type: 'paste-latest' });
+    expect(docLines(s).fields.map(f => f.item?.sampleKey ?? null)).toEqual([null, 'link', null]);
+    // The caret moves on to the next empty field, wrapping round to Title
+    expect(s.cursor).toBe(2);
+    s = run(s, { type: 'copy', key: 'text' });
+    s = run(s, { type: 'paste', id: s.items[0].id, field: 0 });
+    expect(docLines(s).fields[0].item.sampleKey).toBe('text');
+    expect(s.cursor).toBe(2);
+  });
+
+  it('walks the guided steps in order', () => {
+    let s = initialState(at);
+    expect(currentStep(s).key).toBe('copy');
+    expect(sampleToCopy(s)).toBe('text');
+    s = run(s, { type: 'copy', key: 'text' });
+    expect(currentStep(s).key).toBe('open');
+    s = run(s, { type: 'paste', id: s.items[0].id });
+    expect(currentStep(s, { opened: true }).key).toBe('more');
+    expect(sampleToCopy(s, { opened: true })).toBe('link');
+  });
+
+  it('answers in plain words and never reveals the secret', () => {
+    let s = run(initialState(at), { type: 'copy', key: 'secret' }, { type: 'mcp', key: 'secret' });
+    expect(s.mcp[0].result.count).toBe(0);
+    expect(s.mcp[0].answer).toMatch(/can’t see it/);
+    s = run(s, { type: 'mcp', key: 'latest' });
+    expect(s.mcp[1].answer).toMatch(/secret, so Clipper left it out/);
+    expect(JSON.stringify(s.mcp)).not.toContain('sk-demo');
   });
 
   it('keeps header text at 4.5:1', () => {
@@ -68,5 +101,29 @@ describe('clipper model', () => {
       expect(['#FFFFFF', '#121212']).toContain(headerInk(fill));
     }
     expect(headerInk(headerFill('#FF5F57'))).toBe('#121212');
+  });
+});
+
+describe('shelf controls and typing', () => {
+  it('Clear History keeps pinned clips and drops the rest from the stack too', () => {
+    let s = initialState(0);
+    s = reducer(s, { type: 'add-board', name: 'Launch' });
+    const [first, second] = s.items;
+    s = reducer(s, { type: 'pin', id: first.id, board: 'Launch' });
+    s = reducer(s, { type: 'stack-add', id: first.id });
+    s = reducer(s, { type: 'stack-add', id: second.id });
+    s = reducer(s, { type: 'clear-history' });
+    expect(s.items.map(i => i.id)).toEqual([first.id]);
+    expect(s.stack).toEqual([first.id]);
+    expect(s.toast.text).toBe('Cleared 1 clip');
+  });
+
+  it('types on the caret line and backspaces', () => {
+    let s = initialState(0);
+    s = reducer(s, { type: 'cursor', index: 1 });
+    s = reducer(s, { type: 'type', text: 'h' });
+    s = reducer(s, { type: 'type', text: 'i' });
+    s = reducer(s, { type: 'type', back: true });
+    expect(s.typed).toEqual({ 1: 'h' });
   });
 });

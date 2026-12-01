@@ -1,11 +1,11 @@
 // Encodes the Iris and Clipper screen recordings (media-src/footage/<id>.mov: live takes of the real apps on a
 // clean desktop, trimmed; Iris's cropped to the top-left 2560×1600) for the demo player. The player streams them as short parts, so each file stays under
-// 1.5 MB at a sharp bitrate and only the part on screen downloads. Parts break at every chapter start, and long
+// 3 MB at a sharp bitrate and only the part on screen downloads. Parts break at every chapter start, and long
 // chapters break again so no part runs over MAX_PART seconds.
 // Writes public/media/footage/<id>-<n>.webm (VP9) and .mp4 (H.264), and app/demos/iris/footage-parts.json.
 // H.264 comes from libx264 when the ffmpeg has it, else from macOS VideoToolbox. Set FFMPEG_DIR to pick a build.
 import { execFile, execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -14,8 +14,10 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const srcDir = `${root}media-src/footage/`;
 const outDir = `${root}public/media/footage/`;
 const partsFile = `${root}app/demos/iris/footage-parts.json`;
-const LIMIT = 1_572_864;
-const WIDTH = 1920;
+// 3 MB: at 1.5 MB the VP9 parts came out near 100 kbps and the small UI text smeared
+const LIMIT = 3_145_728;
+// Per clip: Clipper plays at the recording's own 2880 px (Retina laptops show it near 1:1); Iris stays 1920
+const WIDTHS = { clipper: 2880, iris: 1920 };
 const FPS = 30;
 const MAX_PART = 10.5;
 
@@ -55,33 +57,40 @@ async function fit(file, attempt) {
   throw new Error(`${file} stays over ${LIMIT} bytes`);
 }
 
-async function encodePart(mov, part, base) {
+async function encodePart(mov, part, base, width) {
   const input = ['-ss', String(part.start), '-t', String(part.duration), '-i', mov,
-    '-vf', `scale=${WIDTH}:-2:flags=lanczos,fps=${FPS}`, '-an'];
+    '-vf', `scale=${width}:-2:flags=lanczos,fps=${FPS}`, '-an'];
   // Aim at 92% of the limit; step down if a part still lands over it.
   const budget = (LIMIT * 8 * 0.92) / part.duration;
   await fit(`${base}.mp4`, step =>
     run(ffmpeg, ffArgs([...input,
       ...(x264
-        ? ['-c:v', 'libx264', '-preset', 'slow', '-tune', 'animation', '-crf', String(22 + step * 2), '-maxrate', `${Math.round(budget)}`, '-bufsize', `${Math.round(budget * 2)}`]
+        ? ['-c:v', 'libx264', '-preset', 'slow', '-tune', 'animation', '-crf', String(18 + step * 2), '-maxrate', `${Math.round(budget)}`, '-bufsize', `${Math.round(budget * 2)}`]
         : ['-c:v', 'h264_videotoolbox', '-b:v', `${Math.round(Math.min(budget, 2_400_000) * 0.85 ** step)}`]),
       '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${base}.mp4`]))
   );
   await fit(`${base}.webm`, step =>
-    run(ffmpeg, ffArgs([...input, '-c:v', 'libvpx-vp9', '-crf', String(36 + step * 3), '-b:v', '0',
+    run(ffmpeg, ffArgs([...input, '-c:v', 'libvpx-vp9', '-crf', String(28 + step * 3), '-b:v', '0',
       '-deadline', 'good', '-cpu-used', '4', '-row-mt', '1', '-tile-columns', '2', `${base}.webm`]))
   );
 }
 
 mkdirSync(outDir, { recursive: true });
 const manifest = {};
+// ONLY=clipper re-encodes just that walkthrough; the others keep their parts
+const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
+const previous = existsSync(partsFile) ? JSON.parse(readFileSync(partsFile, 'utf8')) : {};
 for (const [id, { starts, end }] of Object.entries(walkthroughs)) {
+  if (only && !only.includes(id)) {
+    if (previous[id]) manifest[id] = previous[id];
+    continue;
+  }
   const mov = `${srcDir}${id}.mov`;
   if (!existsSync(mov)) throw new Error(`missing ${mov}`);
   const parts = splitParts(starts, end);
   const queue = parts.map((part, i) => async () => {
     const base = `${outDir}${id}-${i + 1}`;
-    await encodePart(mov, part, base);
+    await encodePart(mov, part, base, WIDTHS[id]);
     console.log(`${id} ${i + 1}: ${part.start}s +${part.duration}s  mp4 ${(size(`${base}.mp4`) / 1e3).toFixed(0)} KB  webm ${(size(`${base}.webm`) / 1e3).toFixed(0)} KB`);
   });
   // A few parts at a time: VP9 is slow, and one encode leaves most cores idle

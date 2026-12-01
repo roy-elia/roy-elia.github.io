@@ -50,3 +50,51 @@ test('the hotkey opens the panel and Esc closes it without closing the demo', as
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('clipper-desktop')).toHaveCount(0, { timeout: 15000 });
 });
+
+test('click a line of Paste here.txt and ⌘V pastes there; Claude never reads the secret', async ({ page }) => {
+  const desktop = await openClipper(page);
+  const notes = page.getByTestId('clipper-notes');
+
+  await desktop.getByRole('button', { name: 'Copy the link' }).click();
+  await notes.locator('[data-field="1"]').click();
+  await page.keyboard.press('ControlOrMeta+KeyV');
+  await expect(notes.locator('[data-field="1"]')).toContainText('developer.apple.com');
+  await expect(notes.locator('[data-field="0"]')).toContainText('paste the first line here');
+
+  await desktop.getByRole('button', { name: 'Copy the API key' }).click();
+  await page.getByRole('button', { name: 'What’s my API key?' }).click();
+  await expect(page.getByText(/can’t see it/)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Ask Claude about your clips' })).not.toContainText('sk-demo');
+});
+
+test('the shelf trash and ⋯ menu work, and Paste here.txt takes typing', async ({ page }) => {
+  const desktop = await openClipper(page);
+  const notes = page.getByTestId('clipper-notes');
+  const panel = page.getByTestId('clipper-panel');
+
+  // Typing goes on the caret's line
+  await notes.locator('[data-field="1"]').click();
+  await page.keyboard.type('hi');
+  await expect(notes.locator('[data-field="1"]')).toContainText('hi');
+
+  await desktop.getByRole('button', { name: 'Copy the text' }).click();
+  await page.keyboard.press('ControlOrMeta+Shift+KeyV');
+  await expect(panel).toBeVisible();
+
+  // ⋯ opens the shelf's own menu
+  await panel.getByRole('button', { name: 'More options' }).click();
+  const menu = desktop.getByRole('menu', { name: 'Clipper options' });
+  await expect(menu).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'Clear History…' }).click();
+
+  // Clear asks first, then empties the unpinned history
+  const alert = desktop.getByRole('alertdialog', { name: 'Clear history?' });
+  await expect(alert).toBeVisible();
+  await alert.getByRole('button', { name: 'Clear' }).click();
+  await expect(panel.getByText('0 clips')).toBeVisible();
+
+  // The trash opens the same alert; Cancel keeps everything
+  await panel.getByRole('button', { name: 'Clear history' }).click();
+  await alert.getByRole('button', { name: 'Cancel' }).click();
+  await expect(alert).toHaveCount(0);
+});

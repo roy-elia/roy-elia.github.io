@@ -5,9 +5,11 @@
   --chapters: 264px;
   --gap: clamp(20px, 3cqi, 40px);
   /* Screen height of the laptop: --h for the frame, and the width the controls line up with */
+  /* 262 px: the header, the view switch, the controls and the caption line; the links sit
+     beside the laptop under the chapters, so they take no height */
   --fh: max(
     280px,
-    min(calc((100vh - 310px) / 1.12), calc((100cqi - var(--chapters) - var(--gap) - 48px) / 1.85), 600px)
+    min(calc((100vh - 262px) / 1.1), calc((100cqi - var(--chapters) - var(--gap) - 32px) / 1.85), 760px)
   );
   display: flex;
   flex-direction: column;
@@ -42,6 +44,102 @@
   height: 100%;
   object-fit: cover;
   cursor: pointer;
+  /* The zoom that follows the action (FootagePlayer's focus): one smooth camera move */
+  transform-origin: 0 0;
+  transition: transform 900ms cubic-bezier(0.65, 0, 0.35, 1);
+  will-change: transform;
+}
+
+/* Full screen: the recording on black, whole, at the size of the display (no menu-bar strip) */
+.screen[class][data-full] {
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+  background: #000;
+
+  & .video {
+    object-fit: contain;
+  }
+}
+
+/* The way out of full screen besides Esc: top right, quiet until the pointer moves there */
+.exitFull {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 2;
+  padding: 8px 14px;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 14px;
+  color: #fff;
+  background: rgb(30 30 34 / 0.7);
+  opacity: 0.55;
+  cursor: pointer;
+  transition: opacity var(--durationS) ease;
+
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+  }
+}
+
+/* Chapters, then the links: beside the laptop */
+.side {
+  flex: 0 0 var(--chapters);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceL);
+}
+
+/* Zoom and full screen, after the time */
+.toolButton {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px 0 10px;
+  border: 1px solid color-mix(in lab, var(--text) 16%, transparent);
+  border-radius: 16px;
+  font: inherit;
+  font-size: var(--fontSizeBodyXS);
+  color: var(--textBody);
+  background: color-mix(in lab, var(--text) 4%, transparent);
+  cursor: pointer;
+  transition:
+    color var(--durationS) ease,
+    border-color var(--durationS) ease,
+    background var(--durationS) ease;
+
+  & svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  &[data-icon-only] {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  &[aria-pressed='true'] {
+    color: var(--textTitle);
+    background: color-mix(in lab, var(--text) 10%, transparent);
+  }
+
+  &:hover {
+    color: var(--textTitle);
+    border-color: color-mix(in lab, var(--text) 32%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
 }
 
 .bigPlay {
@@ -155,12 +253,16 @@
   color: var(--textLight);
 }
 
-/* The synced caption, in the place and size the other demos give their caption line */
+/* The synced caption: under the chapters beside the laptop, and under the controls when the
+   chapters go under the laptop */
 .subtitle[class] {
   width: 100%;
-  min-height: calc(2 * 1.4em);
-  line-height: 1.4;
-  text-align: center;
+  min-height: calc(3 * 1.45em);
+  margin: 0;
+  padding: 0 10px;
+  font-size: var(--fontSizeBodyM);
+  line-height: 1.45;
+  text-align: left;
 }
 
 .subtitleText {
@@ -177,14 +279,20 @@
   }
 }
 
-/* The links and the note share one line under the caption */
+/* Under the chapters: the links on one line, the note under them */
+.footer[class] {
+  justify-content: flex-start;
+  padding: 0 10px;
+  text-align: left;
+}
+
 .note[class] {
-  flex-basis: auto;
+  flex-basis: 100%;
 }
 
 /* Chapters: a plain numbered list. The one playing is lit and shows its line. */
 .chapters {
-  flex: 0 0 var(--chapters);
+  flex: none;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -275,11 +383,35 @@
   }
 }
 
+/* A short window beside the laptop: Clipper's seven chapters set the column's height, so
+   they sit closer together and the column stays as tall as the laptop */
+@media (min-width: 1081px) and (max-height: 760px) {
+  .chapter {
+    padding-block: 5px;
+  }
+}
+
 /* Narrower: the chapters go under the laptop, as one row */
 @media (max-width: 1080px) {
   /* Laptop, controls and caption together; the chapters under them, then the links */
-  .main {
+  .main,
+  .side {
     display: contents;
+  }
+
+  .footer[class] {
+    justify-content: center;
+    text-align: center;
+  }
+
+  .subtitle[class] {
+    min-height: calc(2 * 1.45em);
+    padding: 0;
+    text-align: center;
+  }
+
+  .note[class] {
+    flex-basis: auto;
   }
 
   .transport {
@@ -340,6 +472,78 @@
   }
 }
 
+/* layout="wide": the laptop takes the full width, with the chapters in a row under it, at every
+   size. Used where the footage is small UI text (Clipper's shelf) and needs every pixel. */
+.player[data-layout='wide'] {
+  --fh: max(280px, min(calc((100vh - 250px) / 1.12), calc((100cqi - 48px) / 1.85), 780px));
+
+  .main,
+  .side {
+    display: contents;
+  }
+
+  .subtitle[class] {
+    min-height: calc(2 * 1.45em);
+    padding: 0;
+    text-align: center;
+  }
+
+  .footer[class] {
+    justify-content: center;
+    text-align: center;
+  }
+
+  .note[class] {
+    flex-basis: auto;
+  }
+
+  .transport {
+    order: 1;
+    width: min(100%, calc(var(--fh) * 1.85));
+  }
+
+  .subtitle[class] {
+    order: 2;
+  }
+
+  .chapters {
+    order: 3;
+    flex: none;
+    flex-direction: row;
+    gap: var(--spaceS);
+    width: 100%;
+    max-width: calc(var(--fh) * 1.85);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    padding: 2px;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .chapters li {
+    flex: 0 0 min(220px, 60%);
+    scroll-snap-align: start;
+  }
+
+  .chapter {
+    height: 100%;
+    align-content: start;
+    background: color-mix(in lab, var(--text) 3%, transparent);
+  }
+
+  .chapterBody {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+
+  .footer {
+    order: 4;
+  }
+}
+
 /* Phones: the shared laptop rule sizes the frame to the width; the rest follows it */
 @media (max-width: 767px) {
   .chapters,
@@ -354,6 +558,7 @@
     animation: none;
   }
 
+  .video,
   .chapter,
   .chapterBody,
   .bigPlay,

@@ -137,18 +137,39 @@
     }
 
     @media (--mediaTablet) {
-      --width: 140%;
+      /* Smaller and a little right: the laptop's corner stays clear of the side nav */
+      --width: 125%;
 
       top: 10%;
-      left: 0;
+      left: 2%;
     }
 
-    /* Preview sits left of the text on alternate rows: bleed off the left edge, not into the text */
+    /* Preview sits left of the text on alternate rows. The mouse tilt swings the laptop
+       toward the side nav on one side and the text on the other, so the scene is smaller
+       and centred between them to stay clear of both at full tilt */
     .summary[data-alternate='true'] & {
-      left: -14%;
+      --width: 140%;
+
+      left: -5%;
 
       @media (--mediaTablet) {
-        left: 0;
+        --width: 125%;
+
+        left: 2%;
+      }
+    }
+
+    /* Right of the text: the mouse tilt swings the laptop's near corner toward the text,
+       so the scene is a little smaller and starts further right to stay clear of the tags */
+    .summary:not([data-alternate='true']) & {
+      --width: 170%;
+
+      left: 20%;
+
+      @media (--mediaTablet) {
+        --width: 125%;
+
+        left: 2%;
       }
     }
   }
@@ -185,26 +206,32 @@
     top: 6%;
     left: 14%;
 
-    /* Left of the text on alternate rows: the phone must stay clear of the title */
+    /* Left of the text on alternate rows: the laptop must stay clear of the side nav and
+       the phone clear of the title, at full mouse tilt either way */
     .summary[data-alternate='true'] & {
-      left: -10%;
+      --width: 145%;
+
+      left: 11%;
 
       @media (--mediaTablet) {
-        left: 9%;
+        --width: 125%;
+
+        left: 8%;
       }
 
       @media (--mediaMobile) {
+        --width: 120%;
+
         left: 6%;
       }
     }
 
-    /* The laptop sits left of the scene's centre: shift and shrink the scene so it clears
-       the navbar column on the left instead of running under it */
     @media (--mediaTablet) {
-      --width: 124%;
+      /* Smaller and further right: the laptop's corner stays clear of the side nav */
+      --width: 125%;
 
       top: 10%;
-      left: 9%;
+      left: 8%;
     }
 
     /* Two devices side by side: scale the scene down so the laptop clears the left edge */
@@ -212,6 +239,26 @@
       --width: 120%;
 
       left: 6%;
+    }
+
+    /* Right of the text: at full mouse tilt the laptop's near corner reached into the
+       tags. Smaller and further right, it stays clear and the phone stays on screen */
+    .summary:not([data-alternate='true']) & {
+      --width: 160%;
+
+      left: 24%;
+
+      @media (--mediaTablet) {
+        --width: 125%;
+
+        left: 8%;
+      }
+
+      @media (--mediaMobile) {
+        --width: 120%;
+
+        left: 6%;
+      }
     }
   }
 }

@@ -2,12 +2,15 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import {
   APPS,
   DOC_TITLE,
+  FIELD_WANTS,
   MCP_PROMPTS,
   MCP_TOOLS,
   MCP_URL,
   PANEL_HOTKEY,
   SAMPLES,
   STACK_HOTKEY,
+  STEPS,
+  currentStep,
   detailFor,
   docLines,
   headerColors,
@@ -16,6 +19,7 @@ import {
   nextBoardColor,
   reducer,
   relative,
+  sampleToCopy,
   visibleItems,
 } from './clipper-model';
 import { ClipperGlyph, Icon } from './icons';
@@ -137,13 +141,14 @@ function cardLabel(item) {
   }`;
 }
 
-function ClipCard({ item, now, boardColors, index, selected, dragging, menuOpen, onFocusIndex, onMenu, onPaste, onDelete, onDragStart }) {
+function ClipCard({ item, now, boardColors, index, selected, dragging, menuOpen, attention, onFocusIndex, onMenu, onPaste, onDelete, onDragStart }) {
   return (
     <li className={styles.cardCell} data-dragging={dragging || undefined}>
       <div
         className={styles.card}
         data-selected={selected || undefined}
         data-menu={menuOpen || undefined}
+        data-attention={attention || undefined}
         onContextMenu={event => {
           event.preventDefault();
           onMenu(item.id, { x: event.clientX, y: event.clientY });
@@ -192,11 +197,9 @@ function ClipCard({ item, now, boardColors, index, selected, dragging, menuOpen,
 }
 
 // A right-click menu in the macOS style: the real card menu, trimmed to what the recreation can do
+const SHELF_MENU = '__shelf';
+
 function ClipMenu({ item, boards, boardColors, position, onAction, onClose }) {
-  const ref = useRef();
-  useEffect(() => {
-    ref.current?.querySelector('[role=menuitem]')?.focus({ preventScroll: true });
-  }, []);
   const entries = [
     { key: 'paste', label: 'Paste to TextEdit', hint: '↩' },
     { key: 'paste', label: 'Paste as Plain Text', hint: '⌥↩', id: 'plain' },
@@ -211,6 +214,27 @@ function ClipMenu({ item, boards, boardColors, position, onAction, onClose }) {
     'sep',
     { key: 'delete', label: 'Delete' },
   ];
+  return <MenuList entries={entries} label="Clip actions" position={position} onAction={onAction} onClose={onClose} />;
+}
+
+// The shelf's own ⋯ menu, top right: what the real app's menu offers that the recreation can run
+function ShelfMenu({ hasStack, position, onAction, onClose }) {
+  const entries = [
+    { key: 'new-board', label: 'New Pinboard…' },
+    { key: 'stack-window', label: hasStack ? 'Show Paste Stack' : 'Open Paste Stack', hint: '⇧⌘C' },
+    'sep',
+    { key: 'clear-history', label: 'Clear History…' },
+    'sep',
+    { key: 'reset', label: 'Start the Demo Over' },
+  ];
+  return <MenuList entries={entries} label="Clipper options" position={position} onAction={onAction} onClose={onClose} />;
+}
+
+function MenuList({ entries, label, position, onAction, onClose }) {
+  const ref = useRef();
+  useEffect(() => {
+    ref.current?.querySelector('[role=menuitem]')?.focus({ preventScroll: true });
+  }, []);
   const onKeyDown = event => {
     const items = [...ref.current.querySelectorAll('[role=menuitem]')];
     const at = items.indexOf(document.activeElement);
@@ -231,7 +255,7 @@ function ClipMenu({ item, boards, boardColors, position, onAction, onClose }) {
       className={styles.menu}
       role="menu"
       tabIndex={-1}
-      aria-label="Clip actions"
+      aria-label={label}
       onKeyDown={onKeyDown}
       style={{ left: position.left, bottom: position.bottom }}
     >
@@ -308,55 +332,23 @@ function McpPanel({ state, dispatch, reduced }) {
   const pendingPrompt = MCP_PROMPTS.find(p => p.key === pending);
 
   return (
-    <section className={styles.mcp} aria-label="Claude using Clipper's MCP server">
+    <section className={styles.mcp} aria-label="Ask Claude about your clips">
       <header className={styles.mcpHeader}>
-        <h3 className={styles.mcpTitle}>Claude, through Clipper’s MCP server</h3>
-        <p className={styles.mcpMeta}>
-          <span className={styles.liveDot} aria-hidden="true" />
-          <code>POST {MCP_URL}</code>
+        <h3 className={styles.mcpTitle}>Ask Claude about your clips</h3>
+        <p className={styles.mcpLead}>
+          Clipper runs a local MCP server, so Claude can search your clipboard history and save clips. Secrets stay
+          hidden.
         </p>
-        <details className={styles.tools}>
-          <summary>{MCP_TOOLS.length} tools</summary>
-          <ul>
-            {MCP_TOOLS.map(tool => (
-              <li key={tool}>
-                <code>{tool}</code>
-              </li>
-            ))}
-          </ul>
-        </details>
+        <p className={styles.mcpFlow} aria-label="Claude calls Clipper's MCP server, which reads the clips on this screen">
+          <span>Claude</span>
+          <span aria-hidden="true">→</span>
+          <code title={`POST ${MCP_URL}`}>MCP · 127.0.0.1</code>
+          <span aria-hidden="true">→</span>
+          <span>Clipper</span>
+        </p>
       </header>
 
-      <div className={styles.mcpLog} ref={logRef} aria-live="polite">
-        {state.mcp.length === 0 && !pending && (
-          <p className={styles.mcpEmpty}>Pick a question. Claude calls a Clipper tool, and the answer comes from the clips on this screen.</p>
-        )}
-        {state.mcp.map(entry => (
-          <div key={entry.id} className={styles.exchange}>
-            <p className={styles.ask}>{entry.prompt.ask}</p>
-            <div className={styles.call}>
-              <p className={styles.callHead}>
-                <span className={styles.callTag}>tools/call</span> <code>{entry.prompt.tool}</code>
-              </p>
-              <Json value={entry.prompt.args} />
-            </div>
-            <div className={styles.result} data-error={entry.isError || undefined}>
-              <p className={styles.callHead}>Result</p>
-              <Json value={entry.result} />
-            </div>
-          </div>
-        ))}
-        {pendingPrompt && (
-          <div className={styles.exchange}>
-            <p className={styles.ask}>{pendingPrompt.ask}</p>
-            <p className={styles.calling}>
-              Calling <code>{pendingPrompt.tool}</code>…
-            </p>
-          </div>
-        )}
-      </div>
-
-      <div className={styles.prompts}>
+      <div className={styles.prompts} role="group" aria-label="Questions">
         {MCP_PROMPTS.map(prompt => (
           <button
             key={prompt.key}
@@ -369,35 +361,141 @@ function McpPanel({ state, dispatch, reduced }) {
           </button>
         ))}
       </div>
-      <p className={styles.mcpNote}>
-        Claude’s side is scripted. Each result is built from this screen’s clips the way Clipper’s handler builds
-        it, secrets withheld. Shown formatted.
-      </p>
+
+      <div className={styles.mcpLog} ref={logRef} aria-live="polite">
+        {state.mcp.length === 0 && !pending && (
+          <p className={styles.mcpEmpty}>
+            Pick a question above. The answer comes from the clips on this screen, so copy a few lines first and try
+            “What’s my API key?” after copying the key.
+          </p>
+        )}
+        {state.mcp.map(entry => (
+          <div key={entry.id} className={styles.exchange}>
+            <p className={styles.ask}>{entry.prompt.ask}</p>
+            <div className={styles.reply}>
+              <p className={styles.replyWho}>Claude</p>
+              <p className={styles.replyText}>{entry.answer}</p>
+              <details className={styles.callDetails}>
+                <summary>
+                  Used <code>{entry.prompt.tool}</code>
+                </summary>
+                <div className={styles.call}>
+                  <p className={styles.callHead}>
+                    <span className={styles.callTag}>tools/call</span> <code>{entry.prompt.tool}</code>
+                  </p>
+                  <Json value={entry.prompt.args} />
+                </div>
+                <div className={styles.result} data-error={entry.isError || undefined}>
+                  <p className={styles.callHead}>Result</p>
+                  <Json value={entry.result} />
+                </div>
+              </details>
+            </div>
+          </div>
+        ))}
+        {pendingPrompt && (
+          <div className={styles.exchange}>
+            <p className={styles.ask}>{pendingPrompt.ask}</p>
+            <p className={styles.calling}>
+              Claude is calling <code>{pendingPrompt.tool}</code>…
+            </p>
+          </div>
+        )}
+      </div>
+
+      <details className={styles.tools}>
+        <summary>All {MCP_TOOLS.length} tools Clipper offers</summary>
+        <ul>
+          {MCP_TOOLS.map(tool => (
+            <li key={tool}>
+              <code>{tool}</code>
+            </li>
+          ))}
+        </ul>
+      </details>
+      <p className={styles.mcpNote}>Claude’s side is scripted; each result is built from these clips the way Clipper’s handler builds it.</p>
     </section>
   );
 }
 
-function hintFor(state, seen) {
-  if (!state.copied.length && !seen.opened) return `Copy a line, then press ${PANEL_HOTKEY} or click the clip icon in the menu bar.`;
-  if (!seen.opened) return `Now open the shelf: press ${PANEL_HOTKEY}, or click the clip icon in the menu bar.`;
-  if (state.stackWindow) return `Paste Next pastes the stack into Paste here.txt in order (or press ${STACK_HOTKEY}).`;
-  if (state.stack.length && !state.panel) return `${state.stack.length} in the Paste Stack: press ${STACK_HOTKEY} to paste the next one.`;
-  if (!state.pasted.length) {
-    return state.panel ? 'Type to search, then click a card or press Return to paste it.' : `Open the shelf again (${PANEL_HOTKEY}) and click a card to paste it.`;
+// The sentence under the laptop: what to do next, for the step the visitor is on
+function instruction(state, seen) {
+  const { key } = currentStep(state, seen);
+  const shelf = state.panel;
+  const openFirst = `open the shelf (${PANEL_HOTKEY}, or the clip icon at the top right)`;
+  if (state.stackWindow) return `Click Paste Next: the stack pastes into Paste here.txt in order (or press ${STACK_HOTKEY}).`;
+  switch (key) {
+    case 'copy':
+      return 'Click Copy next to “Ship the sticky cart today”. On a real Mac this is just ⌘C: Clipper keeps everything you copy.';
+    case 'open':
+      // If Clipper itself runs on the visitor's Mac, it takes ⇧⌘V before the browser sees it: ⌃⇧V always reaches the demo
+      return `Now open Clipper’s shelf: press ${PANEL_HOTKEY} (or ⌃⇧V), or click the clip icon in the menu bar (top right).`;
+    case 'paste': {
+      // Clear History can take the clip away again: copy it back first
+      if (!state.items.some(i => i.sampleKey === FIELD_WANTS[0].key)) {
+        return 'Copy “Ship the sticky cart today” again (Clear History removed it), then paste it after Title:.';
+      }
+      if (state.slots[0]) return 'Title: has a different clip. Click “Title:” in Paste here.txt, then paste the first line again.';
+      return shelf
+        ? 'Click the “Ship the sticky cart today” card (or drag it onto Title:). It pastes after Title:.'
+        : 'Click “Title:” in Paste here.txt and press ⌘V, or ' + openFirst + ' and click the card.';
+    }
+    case 'more': {
+      const missing = FIELD_WANTS.slice(1).find((want, i) => state.slots[i + 1]?.sampleKey !== want.key);
+      const name = missing.key === 'link' ? 'link' : 'colour';
+      if (!state.copied.includes(missing.key) || !state.items.some(i => i.sampleKey === missing.key)) return `Copy the ${name} on the left, then paste it after ${missing.label}:.`;
+      return shelf
+        ? `Click the ${name === 'link' ? 'Link' : 'Color'} card, or drag it onto ${missing.label}: in Paste here.txt.`
+        : `Click “${missing.label}:” in Paste here.txt and press ⌘V (or ${openFirst} and click its card).`;
+    }
+    case 'secret':
+      if (!state.copied.includes('secret')) return 'Copy the last line, the API key. Clipper spots secrets as you copy them.';
+      return `Now ${openFirst}: the key is a locked Secret card, masked ••••, and Claude can’t read it.`;
+    case 'board':
+      return shelf
+        ? 'Click + next to Clipboard, type a name like “Launch” and press Return. Then drag a card onto the new tab, or right-click it › Pin to Launch.'
+        : `Pinboards keep the clips you reuse: ${openFirst} and click +.`;
+    case 'stack':
+      if (!state.stack.length) {
+        return shelf
+          ? 'Right-click a card › Add to Paste Stack. Queue two or three, in the order you want them.'
+          : `${openFirst[0].toUpperCase()}${openFirst.slice(1)}, then right-click a card › Add to Paste Stack.`;
+      }
+      return shelf
+        ? `${state.stack.length} queued. Close the shelf, then press ${STACK_HOTKEY}: each press pastes the next one.`
+        : `${state.stack.length} queued: press ${STACK_HOTKEY} to paste the next one into Paste here.txt.`;
+    case 'claude':
+      return 'Last one: ask Claude a question on the right. It reads these clips through Clipper’s MCP server, never the secret.';
+    default:
+      return 'That’s the tour. Keep playing, or switch to “Watch the real app” to see the real thing.';
   }
-  if (!state.boards.length) {
-    return state.panel ? 'Click + to make a pinboard, then drag a card onto its tab.' : `Open the shelf (${PANEL_HOTKEY}) and click + to make a pinboard.`;
-  }
-  if (!seen.stacked) {
-    return state.panel ? 'Right-click a card, then Add to Paste Stack. Queue two or three, in order.' : `Open the shelf (${PANEL_HOTKEY}) and right-click a card to add it to the Paste Stack.`;
-  }
-  if (state.stack.length) return `${state.stack.length} in the Paste Stack: close the shelf, then press ${STACK_HOTKEY}.`;
-  return "Ask Claude on the right: it reads these clips through Clipper's MCP server.";
+}
+
+function Steps({ state, seen }) {
+  const { index, done } = currentStep(state, seen);
+  return (
+    <ol className={styles.steps} aria-label="Steps">
+      {STEPS.map((step, i) => (
+        <li
+          key={step.key}
+          className={styles.step}
+          data-done={done[step.key] || undefined}
+          aria-current={i === index ? 'step' : undefined}
+        >
+          <span className={styles.stepNum} aria-hidden="true">
+            {done[step.key] ? '✓' : i + 1}
+          </span>
+          <span className={styles.stepLabel}>{step.label}</span>
+          {done[step.key] && <span className={styles.visuallyHidden}>, done</span>}
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 const DRAG_THRESHOLD = 5;
 
-export function ClipperDesktop({ active = true }) {
+export function ClipperDesktop({ active = true, footer = null }) {
   const [state, dispatch] = useReducer(reducer, undefined, () => initialState());
   const [now, setNow] = useState(() => Date.now());
   const [focusIndex, setFocusIndex] = useState(0);
@@ -405,7 +503,11 @@ export function ClipperDesktop({ active = true }) {
   const [adding, setAdding] = useState(false);
   const [newBoard, setNewBoard] = useState('');
   const [drag, setDrag] = useState(null); // { id, x, y, dx, dy, w, target }
-  const [seen, setSeen] = useState({ opened: false, stacked: false });
+  const [seen, setSeen] = useState({ opened: false, stacked: false, secret: false, stackPasted: false });
+  const [docFocused, setDocFocused] = useState(false);
+  // The shelf's trash (Clear History) asks first, as the real app does; pinned clips stay
+  const [confirmClear, setConfirmClear] = useState(false);
+  const notesRef = useRef();
   const reduced = useReducedMotion();
   const root = useRef();
   const desktopRef = useRef();
@@ -445,7 +547,10 @@ export function ClipperDesktop({ active = true }) {
   useEffect(() => {
     if (state.panel) setSeen(s => (s.opened ? s : { ...s, opened: true }));
     if (state.stack.length) setSeen(s => (s.stacked ? s : { ...s, stacked: true }));
-  }, [state.panel, state.stack.length]);
+    // The secret step is done once the shelf has shown the masked key
+    if (state.panel && state.items.some(i => i.secret)) setSeen(s => (s.secret ? s : { ...s, secret: true }));
+    if (state.hud) setSeen(s => (s.stackPasted ? s : { ...s, stackPasted: true }));
+  }, [state.panel, state.stack.length, state.items, state.hud]);
 
   // Opening the shelf puts the cursor in its search field; closing it hands focus back to the menu bar icon
   useEffect(() => {
@@ -482,7 +587,10 @@ export function ClipperDesktop({ active = true }) {
     setMenu(current => {
       if (current && refocus) {
         requestAnimationFrame(() =>
-          root.current?.querySelector(`[data-card-id="${current.id}"]`)?.focus({ preventScroll: true })
+          (
+            root.current?.querySelector(`[data-card-id="${current.id}"]`) ??
+            root.current?.querySelector(`[data-more-for="${current.id}"]`)
+          )?.focus({ preventScroll: true })
         );
       }
       return null;
@@ -501,16 +609,23 @@ export function ClipperDesktop({ active = true }) {
     if (!active) return undefined;
     const onKeyDown = event => {
       const cmd = event.metaKey || event.ctrlKey;
+      // event.code can be empty (synthetic or remapped keys), so the letter itself counts too
+      const is = letter => event.code === `Key${letter}` || event.key?.toLowerCase() === letter.toLowerCase();
       const shift = cmd && event.shiftKey && !event.altKey;
-      if (shift && event.code === 'KeyV') {
+      if (shift && is('V')) {
         event.preventDefault();
         dispatch({ type: 'panel' });
-      } else if ((shift && event.code === 'KeyC') || (cmd && event.altKey && !event.shiftKey && event.code === 'KeyV')) {
+      } else if (cmd && !event.shiftKey && !event.altKey && is('V') && docFocused) {
+        // ⌘V with the caret in Paste here.txt pastes the newest clip, like any Mac app
+        event.preventDefault();
+        dispatch({ type: 'paste-latest' });
+      } else if ((shift && is('C')) || (cmd && event.altKey && !event.shiftKey && is('V'))) {
         event.preventDefault();
         dispatch({ type: 'stack-next' });
       } else if (event.key === 'Escape') {
         if (drag) setDrag(null);
         else if (menuFor) closeMenu();
+        else if (confirmClear) setConfirmClear(false);
         else if (adding) cancelNewBoard();
         else if (state.panel) dispatch({ type: 'panel', open: false });
         else if (state.stackWindow) {
@@ -522,7 +637,7 @@ export function ClipperDesktop({ active = true }) {
     };
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [active, drag, menuFor, adding, state.panel, state.stackWindow, closeMenu, cancelNewBoard]);
+  }, [active, drag, menuFor, confirmClear, adding, docFocused, state.panel, state.stackWindow, closeMenu, cancelNewBoard]);
 
   // A click outside the open menu closes it
   useEffect(() => {
@@ -539,6 +654,13 @@ export function ClipperDesktop({ active = true }) {
   // Dragging a card: past a few pixels it lifts, follows the pointer, and a pinboard tab under it lights up
   useEffect(() => {
     const boardAt = (x, y) => document.elementFromPoint(x, y)?.closest?.('[data-board-tab]')?.dataset.boardTab ?? null;
+    // Over Paste here.txt: the field under the pointer (0-2), or 'doc' for the rest of the page
+    const dropAt = (x, y) => {
+      const el = document.elementFromPoint(x, y);
+      const field = el?.closest?.('[data-field]');
+      if (field) return Number(field.dataset.field);
+      return el?.closest?.('[data-paste-target]') ? 'doc' : null;
+    };
     const onMove = event => {
       const start = dragStart.current;
       if (!start || event.pointerId !== start.pointerId) return;
@@ -552,6 +674,7 @@ export function ClipperDesktop({ active = true }) {
         y: event.clientY - desk.top - start.dy,
         w: start.w,
         target: boardAt(event.clientX, event.clientY),
+        drop: dropAt(event.clientX, event.clientY),
       });
     };
     const onUp = event => {
@@ -564,7 +687,9 @@ export function ClipperDesktop({ active = true }) {
         suppressClick.current = false;
       }, 0);
       const board = boardAt(event.clientX, event.clientY);
+      const drop = dropAt(event.clientX, event.clientY);
       if (board && board !== '__clipboard') dispatch({ type: 'pin', id: start.id, board });
+      else if (drop !== null) dispatch({ type: 'paste', id: start.id, field: drop === 'doc' ? undefined : drop });
       setDrag(null);
     };
     const onCancel = () => {
@@ -656,6 +781,14 @@ export function ClipperDesktop({ active = true }) {
     else closeMenu();
   };
 
+  const onShelfAction = key => {
+    setMenu(null);
+    if (key === 'new-board') setAdding(true);
+    else if (key === 'stack-window') dispatch({ type: 'stack-window', open: true });
+    else if (key === 'clear-history') setConfirmClear(true);
+    else if (key === 'reset') reset();
+  };
+
   const submitBoard = () => {
     dispatch({ type: 'add-board', name: newBoard });
     cancelNewBoard();
@@ -663,17 +796,24 @@ export function ClipperDesktop({ active = true }) {
 
   const reset = () => {
     setMenu(null);
+    setConfirmClear(false);
     setAdding(false);
     setNewBoard('');
     setDrag(null);
     setFocusIndex(0);
-    setSeen({ opened: false, stacked: false });
+    setSeen({ opened: false, stacked: false, secret: false, stackPasted: false });
     dispatch({ type: 'reset' });
   };
 
   const clock = new Date(now).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(/,/g, '');
   const stackItems = state.stack.map(id => state.items.find(i => i.id === id)).filter(Boolean);
-  const doc = docLines(state.pasted);
+  const doc = docLines(state);
+  const wantCopy = sampleToCopy(state, seen);
+  const step = currentStep(state, seen).key;
+  const focusDoc = index => {
+    if (index !== undefined) dispatch({ type: 'cursor', index });
+    notesRef.current?.focus({ preventScroll: true });
+  };
   const lastCopied = state.copied.length ? state.items.find(i => i.sampleKey)?.sampleKey : null;
   const dragItem = drag && state.items.find(i => i.id === drag.id);
   const menuItem = menuFor && items.find(i => i.id === menuFor);
@@ -681,10 +821,10 @@ export function ClipperDesktop({ active = true }) {
   return (
     <div className={styles.wrap} ref={root} data-reduced={reduced || undefined}>
       <div className={styles.main}>
-        <figure className={styles.figure}>
+        <figure className={styles.figure} data-frame="laptop">
           {/* The laptop is the other demos' (casa/pdp-viewer.module.css): bezel, camera and base */}
           <div className={styles.bezel}>
-          <div className={styles.screen}>
+          <div className={styles.screen} data-frame-screen>
             <div className={styles.desktop} ref={desktopRef} data-testid="clipper-desktop" data-dragging={drag ? '' : undefined}>
               {/* Menu bar */}
               <div className={styles.menubar}>
@@ -710,6 +850,11 @@ export function ClipperDesktop({ active = true }) {
                   >
                     <ClipperGlyph />
                   </button>
+                  {!state.panel && (step === 'open' || (step === 'secret' && state.copied.includes('secret'))) && (
+                    <span className={styles.iconTip} aria-hidden="true">
+                      {PANEL_HOTKEY} or click
+                    </span>
+                  )}
                   <span className={styles.clock} aria-hidden="true">
                     {clock}
                   </span>
@@ -740,6 +885,7 @@ export function ClipperDesktop({ active = true }) {
                             type="button"
                             className={styles.copyButton}
                             data-copied={copied || undefined}
+                            data-attention={wantCopy === sample.key || undefined}
                             aria-label={`Copy the ${sample.label}`}
                             onClick={() => dispatch({ type: 'copy', key: sample.key })}
                           >
@@ -766,23 +912,96 @@ export function ClipperDesktop({ active = true }) {
                       {state.pasted.length > 0 && <span className={styles.edited}> — Edited</span>}
                     </span>
                   </div>
-                  <div className={styles.notesBody} data-testid="clipper-notes" aria-live="polite">
+                  {/* A text view: click a line to put the caret there, ⌘V pastes the newest clip; cards drop onto it too */}
+                  <div
+                    ref={notesRef}
+                    className={styles.notesBody}
+                    data-testid="clipper-notes"
+                    data-paste-target=""
+                    data-focused={docFocused || undefined}
+                    data-drop={drag?.drop === 'doc' || undefined}
+                    role="textbox"
+                    aria-multiline="true"
+                    aria-label="Paste here.txt. Click a line, then type, or press Command V to paste."
+                    tabIndex={0}
+                    onFocus={() => setDocFocused(true)}
+                    onBlur={() => setDocFocused(false)}
+                    onMouseDown={event => {
+                      if (event.target.closest('[data-field]')) return;
+                      event.preventDefault();
+                      focusDoc();
+                    }}
+                    onKeyDown={event => {
+                      const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
+                      if (event.key === 'ArrowDown' || (plain && event.key === 'Enter')) {
+                        dispatch({ type: 'cursor', index: state.cursor + 1 });
+                      } else if (event.key === 'ArrowUp') dispatch({ type: 'cursor', index: state.cursor - 1 });
+                      else if (plain && event.key === 'Backspace') dispatch({ type: 'type', back: true });
+                      // Any printable character is typed on the caret's line, like TextEdit
+                      else if (plain && event.key.length === 1) dispatch({ type: 'type', text: event.key });
+                      else return;
+                      event.preventDefault();
+                    }}
+                  >
                     <p className={styles.docLine}>{DOC_TITLE}</p>
                     <p className={styles.docLine}>&nbsp;</p>
-                    {doc.fields.map((field, i) => (
-                      <p key={field.label} className={styles.docLine}>
-                        {field.label}: <DocValue item={field.item} />
-                        {i === Math.min(state.pasted.length, doc.fields.length) - 1 && !doc.extra.length && (
+                    {doc.fields.map((field, i) => {
+                      const want = FIELD_WANTS[i];
+                      const wrong = field.item && field.item.sampleKey !== want.key;
+                      return (
+                        // A line of the text view: the click only moves the caret (the view itself takes the keys)
+                        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+                        <p
+                          key={field.label}
+                          className={styles.docLine}
+                          data-field={i}
+                          data-active={state.cursor === i || undefined}
+                          data-drop={drag?.drop === i || undefined}
+                          data-wrong={wrong || undefined}
+                          onMouseDown={event => {
+                            event.preventDefault();
+                            focusDoc(i);
+                          }}
+                        >
+                          {field.label}: <DocValue item={field.item} />
+                          {state.typed[i] && <span className={styles.typed}>{state.typed[i]}</span>}
+                          {state.cursor === i && <span className={styles.caret} aria-hidden="true" />}
+                          {!field.item && !state.typed[i] && (
+                            <span className={styles.placeholder} aria-hidden="true">
+                              {want.hint}
+                              {state.cursor === i && docFocused && <kbd className={styles.placeKbd}>⌘V</kbd>}
+                            </span>
+                          )}
+                        </p>
+                      );
+                    })}
+                    {doc.extra.map((item, i) => (
+                      <p key={item.pasteId} className={styles.docLine}>
+                        <DocValue item={item} />
+                        {i === doc.extra.length - 1 && state.typed[doc.fields.length] && (
+                          <span className={styles.typed}>{state.typed[doc.fields.length]}</span>
+                        )}
+                        {i === doc.extra.length - 1 && state.cursor >= doc.fields.length && (
                           <span className={styles.caret} aria-hidden="true" />
                         )}
                       </p>
                     ))}
-                    {doc.extra.map((item, i) => (
-                      <p key={item.pasteId} className={styles.docLine}>
-                        <DocValue item={item} />
-                        {i === doc.extra.length - 1 && <span className={styles.caret} aria-hidden="true" />}
+                    {!doc.extra.length && (state.cursor >= doc.fields.length || state.typed[doc.fields.length]) && (
+                      // The line past the fields: click under them to put the caret here
+                      // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+                      <p
+                        className={styles.docLine}
+                        onMouseDown={event => {
+                          event.preventDefault();
+                          focusDoc(doc.fields.length);
+                        }}
+                      >
+                        {state.typed[doc.fields.length] && (
+                          <span className={styles.typed}>{state.typed[doc.fields.length]}</span>
+                        )}
+                        {state.cursor >= doc.fields.length && <span className={styles.caret} aria-hidden="true" />}
                       </p>
-                    ))}
+                    )}
                   </div>
                 </section>
               </div>
@@ -899,12 +1118,34 @@ export function ClipperDesktop({ active = true }) {
                         </button>
                       )}
                       <span className={styles.count}>{items.length === 1 ? '1 clip' : `${items.length} clips`}</span>
-                      <span className={`${styles.iconButton} ${styles.idle} ${styles.wideOnly}`} aria-hidden="true" title="Clear history">
+                      <button
+                        type="button"
+                        className={styles.iconButton}
+                        aria-label="Clear history"
+                        title="Clear history (pinned clips stay)"
+                        onClick={() => {
+                          setMenu(null);
+                          setConfirmClear(true);
+                        }}
+                      >
                         <Icon name="trash" />
-                      </span>
-                      <span className={`${styles.iconButton} ${styles.idle} ${styles.wideOnly}`} aria-hidden="true" title="More">
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.iconButton}
+                        aria-label="More options"
+                        title="More options"
+                        aria-haspopup="menu"
+                        aria-expanded={menuFor === SHELF_MENU}
+                        data-more-for={SHELF_MENU}
+                        onClick={event => {
+                          if (menuFor === SHELF_MENU) return setMenu(null);
+                          const r = event.currentTarget.getBoundingClientRect();
+                          openMenu(SHELF_MENU, { x: r.right - 236, y: r.top });
+                        }}
+                      >
                         <Icon name="more" />
-                      </span>
+                      </button>
                     </div>
                   </div>
 
@@ -921,6 +1162,11 @@ export function ClipperDesktop({ active = true }) {
                           boardColors={state.boardColors}
                           selected={index === safeIndex}
                           dragging={drag?.id === item.id}
+                          attention={
+                            (step === 'secret' && item.secret) ||
+                            (step === 'paste' && item.sampleKey === 'text') ||
+                            (step === 'more' && (item.sampleKey === 'link' || item.sampleKey === 'color') && !state.slots.some(s => s?.id === item.id))
+                          }
                           menuOpen={menuFor === item.id}
                           onFocusIndex={setFocusIndex}
                           onMenu={(id, point) => openMenu(id, point, index)}
@@ -948,6 +1194,44 @@ export function ClipperDesktop({ active = true }) {
                       </p>
                     </div>
                   )}
+                </div>
+              )}
+
+              {menuFor === SHELF_MENU && (
+                <ShelfMenu
+                  hasStack={state.stack.length > 0}
+                  position={menu}
+                  onAction={onShelfAction}
+                  onClose={closeMenu}
+                />
+              )}
+
+              {confirmClear && (
+                <div className={styles.confirm} role="alertdialog" aria-label="Clear history?" aria-describedby="clipper-clear-note">
+                  <p className={styles.confirmTitle}>Clear history?</p>
+                  <p id="clipper-clear-note" className={styles.confirmNote}>
+                    {items.some(i => i.pinboard)
+                      ? 'Every clip not on a pinboard is removed. Pinned clips stay.'
+                      : 'Every clip is removed. Pin a clip to a pinboard first to keep it.'}
+                  </p>
+                  <div className={styles.confirmButtons}>
+                    <button type="button" className={styles.confirmCancel} onClick={() => setConfirmClear(false)}>
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.confirmClear}
+                      // eslint-disable-next-line jsx-a11y/no-autofocus
+                      autoFocus
+                      onClick={() => {
+                        setConfirmClear(false);
+                        setFocusIndex(0);
+                        dispatch({ type: 'clear-history' });
+                      }}
+                    >
+                      Clear
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -1055,8 +1339,12 @@ export function ClipperDesktop({ active = true }) {
           </div>
           <div className={styles.base} aria-hidden="true" />
           <figcaption className={styles.caption}>
+            <Steps state={state} seen={seen} />
             <span className={styles.hint} aria-live="polite">
-              {hintFor(state, seen)}
+              <b className={styles.hintStep}>
+                {currentStep(state, seen).index === -1 ? 'Done' : `Step ${currentStep(state, seen).index + 1} of ${STEPS.length}`}
+              </b>
+              {instruction(state, seen)}
             </span>
             <span className={styles.captionActions}>
               <button type="button" className={styles.reset} aria-pressed={state.panel} onClick={() => dispatch({ type: 'panel' })}>
@@ -1070,6 +1358,7 @@ export function ClipperDesktop({ active = true }) {
           <p className={styles.visuallyHidden} aria-live="polite">
             {state.toast?.text ?? ''}
           </p>
+          {footer}
         </figure>
 
         <McpPanel state={state} dispatch={dispatch} reduced={reduced} />

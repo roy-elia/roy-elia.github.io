@@ -30,6 +30,20 @@ export const captions = [
   { start: 66.0, end: 75.0, text: '⌥⌘V pastes the link into Link, then the colour into Colour.' },
 ];
 
+// Where the player zooms, from these times on (x, y and width as shares of the frame): the
+// TextEdit window being copied from, the shelf, then the window being pasted into
+export const focus = [
+  { start: 0, x: 0, y: 0.06, w: 0.56 },
+  { start: 6.5, x: 0, y: 0, w: 1 },
+  { start: 11.5, x: 0, y: 0.06, w: 0.56 },
+  { start: 22, x: 0, y: 0, w: 0.72 },
+  { start: 25.5, x: 0, y: 0.08, w: 0.92 },
+  { start: 40, x: 0, y: 0.2, w: 0.8 },
+  // From 57 s: until then the shelf still shows the Launch board's cards on the far left
+  { start: 57, x: 0.15, y: 0.15, w: 0.85 },
+  { start: 66, x: 0.38, y: 0.04, w: 0.62 },
+];
+
 function ModeSwitch({ real, onChange }) {
   return (
     <div className={frames.modes} role="group" aria-label="View">
@@ -62,22 +76,27 @@ export default function ClipperDemo({ project, active = true }) {
           clip={clipperClip}
           chapters={chapters}
           captions={captions}
+          focus={focus}
           links={links}
+          layout="wide"
         />
       ) : (
         <>
           <div className={styles.stage}>
-            <ClipperDesktop active={active} />
-          </div>
-          <div className={frames.caption}>
-            {links.map(link => (
-              <a key={link.href} className={frames.link} href={link.href} target="_blank" rel="noreferrer">
-                {link.label} ↗
-              </a>
-            ))}
-            <p className={frames.note}>
-              An interactive recreation in HTML and CSS, modelled on the real Swift app.
-            </p>
+            {/* The links and note sit under the laptop, not under the laptop and Claude panel together */}
+            <ClipperDesktop
+              active={active}
+              footer={
+                <div className={`${frames.caption} ${styles.footer}`}>
+                  {links.map(link => (
+                    <a key={link.href} className={frames.link} href={link.href} target="_blank" rel="noreferrer">
+                      {link.label} ↗
+                    </a>
+                  ))}
+                  <p className={frames.note}>An interactive recreation in HTML and CSS, modelled on the real Swift app.</p>
+                </div>
+              }
+            />
           </div>
         </>
       )}

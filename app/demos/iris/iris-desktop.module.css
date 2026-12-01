@@ -639,8 +639,22 @@ span > .badge {
   -webkit-user-select: text;
   animation: open 260ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
 
-  & .lights {
-    padding: 0 calc(6 * var(--u));
+  /* Inside the window's top-left corner, as on a Mac panel; the body leaves the row free */
+  & > .lights {
+    position: absolute;
+    z-index: 2;
+    top: calc(16 * var(--u));
+    left: calc(18 * var(--u));
+    padding: 0;
+  }
+
+  & > .metaBody {
+    padding-top: calc(42 * var(--u));
+  }
+
+  /* The Terminal's title shares the lights' row, centred */
+  & > .metaBody[data-dark] {
+    padding-top: calc(14 * var(--u));
   }
 
   & .lights button {
@@ -847,6 +861,33 @@ span > .badge {
   justify-content: flex-end;
 }
 
+/* On a phone the body scrolls under the lights: they sit on a small pill of the window's
+   own colour, so text never runs through them */
+.desktop[data-compact] .metaWindow > .lights {
+  top: calc(10 * var(--u));
+  left: calc(12 * var(--u));
+  padding: calc(5 * var(--u)) calc(6 * var(--u));
+  border-radius: 999px;
+  background: rgb(248 248 252);
+}
+
+.desktop[data-compact] .metaWindow:has(> .metaBody[data-dark]) > .lights {
+  background: rgb(28 28 32);
+}
+
+/* On a phone the window's body scrolls: Cancel and Save stay pinned at its bottom */
+.desktop[data-compact] .metaFooter {
+  position: sticky;
+  bottom: calc(-16 * var(--u));
+  margin: 0 calc(-18 * var(--u)) calc(-16 * var(--u));
+  padding: calc(8 * var(--u)) calc(18 * var(--u)) calc(16 * var(--u));
+  background: rgb(248 248 252);
+}
+
+.desktop[data-compact] .metaBody[data-dark] .metaFooter {
+  background: rgb(28 28 32);
+}
+
 .glassButton,
 .plainButton,
 .primaryButton {
@@ -1001,5 +1042,663 @@ span > .badge {
     outline: 2px solid var(--brandInk);
     outline-offset: 2px;
     border-radius: 3px;
+  }
+}
+
+/* Inline rename in Finder */
+.renameInput {
+  width: calc(100% + 8 * var(--u));
+  min-width: calc(72 * var(--u));
+  padding: calc(1 * var(--u)) calc(4 * var(--u));
+  border: 0;
+  border-radius: calc(4 * var(--u));
+  outline: 2px solid var(--select);
+  color: var(--ink);
+  font: inherit;
+  font-size: max(9px, calc(12.5 * var(--u)));
+  text-align: center;
+  background: #fff;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Tool windows: the Metadata window's frame in other sizes */
+.metaWindow[data-size='small'] {
+  width: calc(340 * var(--u));
+}
+
+.metaWindow[data-size='terminal'] {
+  width: calc(460 * var(--u));
+}
+
+.desktop[data-compact] .metaWindow[data-size] {
+  width: calc(100% - 12 * var(--u));
+}
+
+.metaBody[data-dark] {
+  gap: calc(8 * var(--u));
+  color: #e9e9ee;
+  background: rgb(28 28 32 / 0.95);
+
+  & .metaTitle {
+    margin-top: calc(-4 * var(--u));
+    color: rgb(255 255 255 / 0.6);
+    font-size: max(9px, calc(12 * var(--u)));
+    font-weight: 600;
+    text-align: center;
+  }
+}
+
+/* A file's picture, cropped to its landscape preview */
+.thumb {
+  position: relative;
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: calc(6 * var(--u));
+  aspect-ratio: 3 / 2;
+  background: #e8e8ee;
+
+  /* The icon's picture is 60 by 40 of its 64-point square, centred */
+  & > svg {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 106.67%;
+    height: auto;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+  }
+}
+
+.thumb[data-plain] {
+  background: none;
+
+  & > svg {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: none;
+  }
+}
+
+.preview {
+  width: min(100%, calc(260 * var(--u)));
+  margin-inline: auto;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12),
+    0 calc(4 * var(--u)) calc(12 * var(--u)) rgb(40 30 90 / 0.15);
+}
+
+.desktop[data-compact] .preview {
+  width: min(100%, calc(190 * var(--u)));
+}
+
+.preview[data-click] {
+  cursor: crosshair;
+
+  &:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+}
+
+.mark {
+  position: absolute;
+  width: 16%;
+  aspect-ratio: 1;
+  border: max(2px, calc(2.5 * var(--u))) solid var(--c);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  animation: pop 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.redactBox {
+  position: absolute;
+  width: 24%;
+  height: 15%;
+  border-radius: 2px;
+  background: #0b0b0d;
+  transform: translate(-50%, -50%);
+  animation: fade 160ms ease both;
+}
+
+.cropRect {
+  position: absolute;
+  border: 1.5px solid #fff;
+  box-shadow: 0 0 0 999px rgb(0 0 0 / 0.45);
+  background-image: linear-gradient(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.5)),
+    linear-gradient(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.5)),
+    linear-gradient(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.5)),
+    linear-gradient(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.5));
+  background-size: 1px 100%, 1px 100%, 100% 1px, 100% 1px;
+  background-position: 33.3% 0, 66.6% 0, 0 33.3%, 0 66.6%;
+  background-repeat: no-repeat;
+  transition: all 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.desktop[data-reduced] :is(.mark, .redactBox, .cropRect) {
+  animation: none;
+  transition: none;
+}
+
+.toolBar {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+
+  & .hint {
+    flex: 1;
+  }
+}
+
+.hint {
+  margin: 0;
+  color: var(--ink2);
+  font-size: 0.92em;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(6 * var(--u));
+}
+
+.chip {
+  min-height: calc(24 * var(--u));
+  padding: calc(3 * var(--u)) calc(11 * var(--u));
+  border: 0;
+  border-radius: 999px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.92em;
+  background: rgb(0 0 0 / 0.05);
+  cursor: pointer;
+
+  &[aria-pressed='true'] {
+    color: #fff;
+    background: var(--brand);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+}
+
+.swatch {
+  width: calc(20 * var(--u));
+  height: calc(20 * var(--u));
+  min-width: 14px;
+  min-height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--c);
+  cursor: pointer;
+
+  &[aria-pressed='true'] {
+    box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--c);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 4px;
+  }
+}
+
+.toolRow {
+  display: grid;
+  grid-template-columns: calc(72 * var(--u)) 1fr calc(38 * var(--u));
+  align-items: center;
+  gap: calc(8 * var(--u));
+
+  /* A macOS slider: a thin track and a white knob */
+  & input {
+    width: 100%;
+    height: calc(4 * var(--u));
+    min-height: 3px;
+    margin: 0;
+    border-radius: 999px;
+    background: rgb(0 0 0 / 0.12);
+    appearance: none;
+    cursor: pointer;
+
+    &::-webkit-slider-thumb {
+      width: calc(16 * var(--u));
+      height: calc(16 * var(--u));
+      min-width: 12px;
+      min-height: 12px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.2), 0 1px 3px rgb(0 0 0 / 0.3);
+      appearance: none;
+    }
+
+    &::-moz-range-thumb {
+      width: calc(16 * var(--u));
+      height: calc(16 * var(--u));
+      border: 0;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.2), 0 1px 3px rgb(0 0 0 / 0.3);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--brand);
+      outline-offset: 4px;
+    }
+  }
+
+  & output {
+    color: var(--ink2);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+}
+
+.textResult {
+  margin: 0;
+  padding: calc(10 * var(--u)) calc(12 * var(--u));
+  border-radius: calc(10 * var(--u));
+  line-height: 1.45;
+  white-space: pre-wrap;
+  background: rgb(0 0 0 / 0.04);
+}
+
+.qr {
+  display: block;
+  width: calc(120 * var(--u));
+  height: calc(120 * var(--u));
+  margin-inline: auto;
+  border-radius: calc(6 * var(--u));
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12);
+  shape-rendering: crispEdges;
+}
+
+.qrCaption {
+  margin: calc(-4 * var(--u)) 0 0;
+  color: var(--ink2);
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.85em;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* A clip's timeline: a strip of frames, the kept part outlined in yellow */
+.timeline {
+  position: relative;
+  display: flex;
+  height: calc(40 * var(--u));
+  overflow: hidden;
+  border-radius: calc(7 * var(--u));
+}
+
+.timelineFrame {
+  flex: 1;
+  height: 100%;
+  border-radius: 0;
+  aspect-ratio: auto;
+}
+
+.timelineSel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border: calc(3 * var(--u)) solid #febc2e;
+  border-radius: calc(7 * var(--u));
+  box-shadow: 0 0 0 999px rgb(255 255 255 / 0.6);
+}
+
+.timelineCut {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: calc(3 * var(--u));
+  min-width: 2px;
+  background: #fff;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.3);
+  transform: translateX(-50%);
+}
+
+.filmstrip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: calc(6 * var(--u));
+
+  & figure {
+    margin: 0;
+    text-align: center;
+  }
+
+  & figcaption {
+    margin-top: calc(2 * var(--u));
+    color: var(--ink2);
+    font-size: 0.8em;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.frameThumb {
+  width: calc(62 * var(--u));
+}
+
+.cues {
+  display: grid;
+  gap: calc(6 * var(--u));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  & li {
+    display: grid;
+    gap: calc(2 * var(--u));
+    padding: calc(6 * var(--u)) calc(10 * var(--u));
+    border-radius: calc(8 * var(--u));
+    background: rgb(0 0 0 / 0.04);
+  }
+
+  & span {
+    color: var(--ink2);
+    font-size: 0.85em;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* PDF pages */
+.pages {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: calc(8 * var(--u));
+}
+
+.pageGroup {
+  display: flex;
+  align-items: center;
+  gap: calc(4 * var(--u));
+}
+
+.page {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: calc(54 * var(--u));
+  height: calc(70 * var(--u));
+  padding: calc(4 * var(--u));
+  border: 0;
+  border-radius: calc(3 * var(--u));
+  color: var(--ink2);
+  font: inherit;
+  font-size: 0.85em;
+  background: #fff
+    repeating-linear-gradient(
+      #fff 0 calc(6 * var(--u)),
+      #e3e3e8 calc(6 * var(--u)) calc(8 * var(--u))
+    )
+    calc(8 * var(--u)) calc(10 * var(--u)) / calc(100% - 16 * var(--u))
+    calc(40 * var(--u)) no-repeat;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.15),
+    0 calc(2 * var(--u)) calc(6 * var(--u)) rgb(40 30 90 / 0.12);
+  transition: transform 160ms ease;
+}
+
+button.page {
+  cursor: pointer;
+
+  &[aria-pressed='true'] {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+    transform: translateY(calc(-3 * var(--u)));
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+}
+
+.cut {
+  display: grid;
+  place-items: center;
+  width: calc(20 * var(--u));
+  height: calc(70 * var(--u));
+  padding: 0;
+  border: 0;
+  border-radius: calc(4 * var(--u));
+  color: rgb(29 29 31 / 0.3);
+  background: none;
+  cursor: pointer;
+
+  & svg {
+    width: calc(14 * var(--u));
+    height: calc(14 * var(--u));
+  }
+
+  &[aria-pressed='true'] {
+    color: var(--brand);
+    background: linear-gradient(currentColor, currentColor) center / 1.5px 100% no-repeat;
+
+    & svg {
+      background: rgb(248 248 252);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--brand);
+  }
+}
+
+/* AirDrop and Share: round targets in a row */
+.devices {
+  display: flex;
+  justify-content: center;
+  gap: calc(14 * var(--u));
+}
+
+.device {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(4 * var(--u));
+  min-width: calc(62 * var(--u));
+  padding: calc(4 * var(--u));
+  border: 0;
+  border-radius: calc(10 * var(--u));
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.92em;
+  background: none;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  &:not(:disabled):hover {
+    background: rgb(0 0 0 / 0.05);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--brand);
+  }
+
+  & small {
+    min-height: 1.2em;
+    color: var(--ink2);
+    font-size: 0.85em;
+  }
+}
+
+.deviceIcon,
+.appIcon {
+  display: grid;
+  place-items: center;
+  width: calc(48 * var(--u));
+  height: calc(48 * var(--u));
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(160deg, #8e8ea0, #5d5d70);
+
+  & svg {
+    width: 52%;
+    height: 52%;
+  }
+}
+
+.deviceIcon[data-state] {
+  background: linear-gradient(160deg, #3aa0ff, #0a6cdf);
+}
+
+.deviceIcon[data-state='sending'] {
+  animation: pulse 900ms ease-in-out infinite alternate;
+}
+
+.desktop[data-reduced] .deviceIcon {
+  animation: none;
+}
+
+@keyframes pulse {
+  to {
+    box-shadow: 0 0 0 calc(6 * var(--u)) rgb(10 132 255 / 0.2);
+  }
+}
+
+.appIcon {
+  border-radius: calc(12 * var(--u));
+  background: var(--c);
+}
+
+.placeList {
+  display: grid;
+  gap: calc(2 * var(--u));
+}
+
+.placeRow {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  padding: calc(7 * var(--u)) calc(10 * var(--u));
+  border: 0;
+  border-radius: calc(8 * var(--u));
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  background: none;
+  cursor: pointer;
+
+  &:hover {
+    background: rgb(0 0 0 / 0.05);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--brand);
+  }
+}
+
+/* Terminal */
+.terminal {
+  min-height: calc(150 * var(--u));
+  max-height: calc(260 * var(--u));
+  overflow: auto;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: max(9px, calc(12 * var(--u)));
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+  scrollbar-width: thin;
+}
+
+.prompt {
+  display: flex;
+  gap: 0.6em;
+
+  & input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    outline: none;
+    color: inherit;
+    font: inherit;
+    background: none;
+    caret-color: #e9e9ee;
+  }
+}
+
+/* Float: a small always-on-top picture panel that can be dragged around the desktop */
+.float {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: calc(5 * var(--u));
+  width: calc(128 * var(--u));
+  padding: calc(6 * var(--u));
+  border-radius: calc(14 * var(--u));
+  background: rgb(250 249 255 / 0.78);
+  backdrop-filter: blur(18px) saturate(1.6);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.8), 0 0 0 0.5px rgb(0 0 0 / 0.1),
+    0 calc(10 * var(--u)) calc(28 * var(--u)) rgb(40 30 90 / 0.25);
+  cursor: grab;
+  touch-action: none;
+  animation: open 260ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.desktop[data-compact] .float {
+  width: calc(96 * var(--u));
+}
+
+.desktop[data-reduced] .float {
+  animation: fade 160ms ease both;
+}
+
+.floatThumb {
+  width: 100%;
+}
+
+.floatName {
+  overflow: hidden;
+  font-size: max(9px, calc(11 * var(--u)));
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+.floatClose {
+  position: absolute;
+  z-index: 1;
+  top: calc(-6 * var(--u));
+  left: calc(-6 * var(--u));
+  display: grid;
+  place-items: center;
+  width: calc(20 * var(--u));
+  height: calc(20 * var(--u));
+  min-width: 16px;
+  min-height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  font: inherit;
+  font-size: max(10px, calc(14 * var(--u)));
+  line-height: 1;
+  background: rgb(60 60 67 / 0.85);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
   }
 }

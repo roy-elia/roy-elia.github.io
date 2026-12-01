@@ -16,6 +16,7 @@
 
 .hint {
   position: absolute;
+  transition: opacity var(--durationS) ease;
   z-index: 4;
   bottom: 6%;
   /* Centred by layout, not translateX(-50%): the pill is its own layer (backdrop-filter),
@@ -94,4 +95,9 @@
     color: var(--textTitle);
     text-align: center;
   }
+}
+
+/* A tool or Metadata window is open: the hint steps aside so it never covers its buttons */
+.screen:has([role='dialog']) .hint {
+  opacity: 0;
 }
