@@ -148,14 +148,15 @@ const PDF_CONVERT = [
 ];
 
 // Tools that write a file have an output (named like the app's Processor: "name suffix.ext");
-// Metadata opens the Metadata window; the rest open one of the app's editor windows
+// Metadata opens the Metadata window; the rest name the demo's stand-in for the app's
+// editor window, sheet or action in `opens`
 const metadata = tool('Metadata', 'tag', { window: 'metadata' });
 const IMAGE_TOOLS = [
   tool('Compress', 'compress', { suffix: ' compressed', op: 'Compress' }),
   metadata,
-  tool('Annotate', 'pencil', { single: true }),
-  tool('Redact', 'eyeSlash', { single: true }),
-  tool('Crop', 'crop'),
+  tool('Annotate', 'pencil', { single: true, opens: 'annotate' }),
+  tool('Redact', 'eyeSlash', { single: true, opens: 'redact' }),
+  tool('Crop', 'crop', { opens: 'crop' }),
   tool('Add BG', 'personCrop', { suffix: ' no-bg', ext: 'png', op: 'Remove background' }),
   tool('Frame', 'frame', { suffix: ' framed', ext: 'png', op: 'Frame image' }),
   tool('Collage', 'grid', {
@@ -166,18 +167,18 @@ const IMAGE_TOOLS = [
     op: 'Collage',
     merges: 'Collage.png',
   }),
-  tool('QR Code', 'qr'),
+  tool('QR Code', 'qr', { opens: 'qr' }),
   tool('Resize', 'resize', { suffix: ' resized', op: 'Resize' }),
   tool('Grayscale', 'halfCircle', { suffix: ' grayscale', op: 'Grayscale' }),
-  tool('Adjust', 'sliders', { single: true }),
-  tool('Alt Text', 'altText'),
-  tool('Rename', 'cursor'),
+  tool('Adjust', 'sliders', { single: true, opens: 'adjust' }),
+  tool('Alt Text', 'altText', { opens: 'alt-text' }),
+  tool('Rename', 'cursor', { opens: 'rename' }),
 ];
 
 const VIDEO_TOOLS = [
   tool('Compress', 'compress', { suffix: ' compressed', op: 'Compress' }),
-  tool('Trim', 'scissors', { single: true }),
-  tool('Split', 'split', { single: true }),
+  tool('Trim', 'scissors', { single: true, opens: 'trim' }),
+  tool('Split', 'split', { single: true, opens: 'split-video' }),
   tool('Join', 'stack', {
     atLeast: 2,
     needs: 'Two or more videos',
@@ -185,19 +186,19 @@ const VIDEO_TOOLS = [
     op: 'Join',
     merges: 'Joined.mp4',
   }),
-  tool('Speed', 'speed', { single: true }),
-  tool('Frames', 'photo'),
-  tool('Crop', 'crop'),
-  tool('Redact', 'eyeSlash', { single: true }),
-  tool('Subtitles', 'captions'),
+  tool('Speed', 'speed', { single: true, opens: 'speed' }),
+  tool('Frames', 'photo', { opens: 'frames' }),
+  tool('Crop', 'crop', { opens: 'crop' }),
+  tool('Redact', 'eyeSlash', { single: true, opens: 'redact' }),
+  tool('Subtitles', 'captions', { opens: 'subtitles' }),
   metadata,
   tool('Transcribe', 'captions', { ext: 'txt', op: 'Transcribe' }),
-  tool('Summarize', 'sparkle'),
+  tool('Summarize', 'sparkle', { opens: 'summarize' }),
 ];
 
 const PDF_TOOLS = [
-  tool('Organize', 'grid', { single: true }),
-  tool('Split', 'split'),
+  tool('Organize', 'grid', { single: true, opens: 'organize' }),
+  tool('Split', 'split', { opens: 'split-pdf' }),
   tool('Compress', 'compress', { suffix: ' compressed', op: 'Compress' }),
   tool('Merge', 'stack', {
     atLeast: 2,
@@ -207,19 +208,19 @@ const PDF_TOOLS = [
     merges: 'Merged.pdf',
   }),
   metadata,
-  tool('Summarize', 'sparkle'),
-  tool('Rename', 'cursor'),
+  tool('Summarize', 'sparkle', { opens: 'summarize' }),
+  tool('Rename', 'cursor', { opens: 'rename' }),
 ];
 
 const ACTIONS = [
-  tool('AirDrop', 'airdrop'),
-  tool('Share', 'share'),
-  tool('Float', 'paperclip'),
-  tool('Copy', 'copy'),
-  tool('Move', 'folder'),
-  tool('Copy Path', 'path'),
+  tool('AirDrop', 'airdrop', { opens: 'airdrop' }),
+  tool('Share', 'share', { opens: 'share' }),
+  tool('Float', 'paperclip', { opens: 'float' }),
+  tool('Copy', 'copy', { opens: 'copy' }),
+  tool('Move', 'folder', { opens: 'move' }),
+  tool('Copy Path', 'path', { opens: 'copy-path' }),
   tool('Zip', 'zip', { ext: 'zip', op: 'Zip', merges: 'Archive.zip' }),
-  tool('Terminal', 'terminal'),
+  tool('Terminal', 'terminal', { opens: 'terminal' }),
   tool('QR Code', 'qr', { disabled: 'Text and links only' }),
 ];
 
@@ -324,6 +325,16 @@ export const metadataCopyName = (name, taken = []) => {
   const [base, ext] = splitName(name);
   return unique(`${base} metadata.${ext}`, taken);
 };
+
+// Finder's name for a pasted duplicate: "name copy.ext", then "name copy 2.ext" ...
+export function copyName(name, taken = []) {
+  const [base, ext] = splitName(name);
+  const used = new Set(taken);
+  for (let n = 1; ; n++) {
+    const candidate = `${base} copy${n > 1 ? ` ${n}` : ''}${ext ? `.${ext}` : ''}`;
+    if (!used.has(candidate)) return candidate;
+  }
+}
 
 // What the progress capsule and toast call the operation
 export function operationName(item) {

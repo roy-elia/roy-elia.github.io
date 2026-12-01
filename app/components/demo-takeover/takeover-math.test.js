@@ -14,13 +14,13 @@ import {
 const full = { x: 0, y: 0, width: 1000, height: 800 };
 
 describe('takeover math', () => {
-  it('hands over in the last 150 ms of the 900 ms dive', () => {
-    expect(DIVE_MS).toBe(900);
-    expect(HANDOVER_START).toBeCloseTo(750 / 900);
+  it('hands over in the last 150 ms of the 720 ms dive', () => {
+    expect(DIVE_MS).toBe(720);
+    expect(HANDOVER_START).toBeCloseTo(570 / 720);
     expect(handoverProgress(0.5)).toBe(0);
     expect(handoverProgress(HANDOVER_START)).toBe(0);
     expect(handoverProgress(1)).toBe(1);
-    expect(handoverProgress((750 + 75) / 900)).toBeCloseTo(0.5);
+    expect(handoverProgress((570 + 75) / 720)).toBeCloseTo(0.5);
   });
 
   it('lerps rects', () => {

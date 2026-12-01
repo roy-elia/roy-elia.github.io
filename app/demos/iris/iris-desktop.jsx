@@ -5,6 +5,7 @@ import {
   DESIGN,
   INNER,
   KINDS,
+  copyName,
   fileKind,
   formatSize,
   itemsFor,
@@ -88,6 +89,9 @@ const byName = (a, b) =>
   a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
 const initialFiles = () => SAMPLES.map(file => ({ ...file, kind: fileKind(file.name) }));
 const keyKind = key => KINDS.find(kind => kind.key === key)?.id;
+const browser = typeof navigator === 'undefined' ? null : navigator;
+// The visitor's real clipboard, when the browser allows it
+const writeClipboard = text => browser?.clipboard?.writeText(text).catch(() => {});
 
 // What the Metadata window shows for a sample: editable fields for images, then every
 // field the file carries. Illustrative values for the demo's own sample files.
@@ -161,6 +165,13 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
   const [job, setJob] = useState(null); // { op, name, running }
   const [toast, setToast] = useState(null); // { text, outIds, info, id }
   const [meta, setMeta] = useState(null); // { fileId, values, removeLocation, removeAll, showAll }
+  const [panel, setPanel] = useState(null); // { type, ids }: a tool window, sheet or Terminal
+  const [renaming, setRenaming] = useState(null); // { id, value }
+  const [floats, setFloats] = useState([]); // { key, fileId, x, y }
+  const clip = useRef(null); // ids Copy put on the demo's pasteboard
+  const renameRef = useRef(null);
+  // When the last Control-click opened Actions; -Infinity until one has, so clicks just after load count
+  const contextAt = useRef(-Infinity);
   const [menuOpen, setMenuOpen] = useState(false);
   const [dropHover, setDropHover] = useState(false);
   const clock = useClock();
@@ -188,6 +199,8 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
   const s = diameter / DESIGN;
   const sorted = [...files].sort(byName);
   const fileById = id => files.find(file => file.id === id);
+  // A window or sheet over Finder: the Finder goes inactive and drags wait
+  const modal = Boolean(meta || panel);
 
   const wheelFiles = wheel ? wheel.ids.map(fileById).filter(Boolean) : [];
   const allItems = wheelFiles.length
@@ -270,11 +283,12 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
     setToast({ ...next, id });
     later(
       () => setToast(current => (current?.id === id ? null : current)),
-      next.outIds ? UNDO_TOAST_MS : TOAST_MS
+      next.outIds || next.undo ? UNDO_TOAST_MS : TOAST_MS
     );
   };
 
-  // Writes `names` beside their sources after a short job, then offers Show and Undo
+  // Writes `names` beside their sources after a short job, then offers Show and Undo. An
+  // entry may be { name, source, ratio } to say which file it came from and how big it is.
   const write = (op, sources, names) => {
     setToast(null);
     setJob({
@@ -289,14 +303,21 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
     );
     later(() => {
       const total = sources.reduce((sum, file) => sum + file.size, 0);
-      const added = names.map((name, i) => {
-        const source = sources[Math.min(i, sources.length - 1)];
+      const added = names.map((entry, i) => {
+        const { name, ...given } = typeof entry === 'string' ? { name: entry } : entry;
+        const source = given.source ?? sources[Math.min(i, sources.length - 1)];
         const [, ext] = splitName(name);
         const suffix = Object.keys(SUFFIX_RATIO).find(key =>
           splitName(name)[0].endsWith(key)
         );
-        const ratio = SUFFIX_RATIO[suffix] ?? RATIO[ext.toLowerCase()] ?? 1;
-        const from = names.length === 1 && sources.length > 1 ? total : source.size;
+        // An output in its source's own format keeps about its size
+        const same = ext.toLowerCase() === splitName(source.name)[1].toLowerCase();
+        const ratio =
+          given.ratio ??
+          SUFFIX_RATIO[suffix] ??
+          (same ? 1 : RATIO[ext.toLowerCase()] ?? 1);
+        const from =
+          names.length === 1 && sources.length > 1 && !given.source ? total : source.size;
         return {
           id: `out-${nextId.current++}`,
           name,
@@ -331,6 +352,10 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
     const sources = ids.map(fileById).filter(Boolean);
     if (!sources.length) return;
     closeWheel();
+    if (item.opens) {
+      open(item.opens, sources);
+      return;
+    }
     if (item.window === 'metadata') {
       const file = sources[0];
       const sample = sampleMetadata(file.name);
@@ -356,14 +381,150 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
       sources.map(file => file.name),
       files.map(file => file.name)
     );
-    if (!names.length) {
+    if (names.length) write(operationName(item), sources, names);
+  };
+
+  const refocus = id =>
+    requestAnimationFrame(() =>
+      screenRef.current?.querySelector(`[data-file="${id}"]`)?.focus()
+    );
+  const label = list => (list.length > 1 ? `${list.length} files` : list[0].name);
+
+  // Copy puts the files on the demo's own pasteboard: ⌘V (or Ctrl+V) pastes duplicates
+  const copyFiles = sources => {
+    clip.current = sources.map(file => file.id);
+    const mod = /Mac|iP/.test(browser?.platform ?? 'Mac') ? '⌘V' : 'Ctrl+V';
+    showToast({
+      text: `Copied ${label(sources)} — ${mod} pastes ${
+        sources.length > 1 ? 'them' : 'it'
+      } here`,
+    });
+    refocus(sources[0].id);
+  };
+  const paste = () => {
+    const sources = (clip.current ?? []).map(fileById).filter(Boolean);
+    if (!sources.length) return false;
+    const taken = files.map(file => file.name);
+    const names = [];
+    for (const file of sources) names.push(copyName(file.name, [...taken, ...names]));
+    write('Paste', sources, names);
+    return true;
+  };
+
+  const moveFiles = (dest, sources) => {
+    const gone = new Set(sources.map(file => file.id));
+    setFiles(current => current.filter(file => !gone.has(file.id)));
+    setSelected(current => current.filter(id => !gone.has(id)));
+    setFloats(current => current.filter(float => !gone.has(float.fileId)));
+    showToast({
+      text: `Moved ${label(sources)} to ${dest}`,
+      undo: () => setFiles(current => [...current, ...sources]),
+    });
+  };
+
+  const share = (target, sources) => {
+    if (target === 'Copy') return copyFiles(sources);
+    const text = {
+      Messages: `${label(sources)} is ready to send in Messages`,
+      Mail: `New Mail message with ${label(sources)} attached`,
+      Notes: `Added ${label(sources)} to a new note`,
+    }[target];
+    showToast({ text });
+  };
+
+  // Opens the window, sheet or action a petal names in `opens`
+  function open(type, sources) {
+    const ids = sources.map(file => file.id);
+    if (type === 'copy') return copyFiles(sources);
+    if (type === 'copy-path') {
+      const paths = sources.map(file => `/Users/you/Demo/${file.name}`);
+      writeClipboard(paths.join('\n'));
       showToast({
-        text: `${item.title} opens its own window in the real app`,
-        info: true,
+        text: paths.length > 1 ? `Copied ${paths.length} paths` : `Copied ${paths[0]}`,
       });
       return;
     }
-    write(operationName(item), sources, names);
+    if (type === 'rename') {
+      const file = sources[0];
+      setSelected([file.id]);
+      renameRef.current = { id: file.id, value: file.name };
+      setRenaming(renameRef.current);
+      return;
+    }
+    if (type === 'float') {
+      setFloats(current => {
+        const kept = current.filter(float => !ids.includes(float.fileId));
+        const added = sources.slice(0, 3).map((file, i) => ({
+          key: nextId.current++,
+          fileId: file.id,
+          x: size.w - (compact ? 112 : 150) * u - (kept.length + i) * 16 * u,
+          y: (compact ? 40 : 64) * u + (kept.length + i) * 16 * u,
+        }));
+        return [...kept, ...added].slice(-4);
+      });
+      return;
+    }
+    setPanel({ type, ids });
+  }
+
+  const closePanel = () => {
+    const id = panel?.ids[0];
+    setPanel(null);
+    refocus(id);
+  };
+
+  // Inline rename in Finder: Enter keeps it, Esc puts it back; the extension stays
+  const commitRename = cancel => {
+    const current = renameRef.current;
+    renameRef.current = null;
+    setRenaming(null);
+    if (!current) return;
+    refocus(current.id);
+    const file = fileById(current.id);
+    let next = current.value.trim().replace(/[/:]/g, '-');
+    if (cancel || !file || !next || next === file.name) return;
+    const [, ext] = splitName(file.name);
+    if (ext && splitName(next)[1].toLowerCase() !== ext.toLowerCase())
+      next = `${next}.${ext}`;
+    [next] = outputNames(
+      { kind: 'tool', suffix: '' },
+      [next],
+      files.filter(other => other.id !== file.id).map(other => other.name)
+    );
+    const rename = name => list =>
+      list.map(other =>
+        other.id === file.id ? { ...other, name, kind: fileKind(name) } : other
+      );
+    setFiles(rename(next));
+    showToast({ text: `Renamed to ${next}`, undo: () => setFiles(rename(file.name)) });
+  };
+
+  // Floating panels can be dragged anywhere on the screen
+  const onFloatPointerDown = (event, float) => {
+    if (event.button !== 0 || event.target.closest('button')) return;
+    event.stopPropagation();
+    const start = toScreen(event);
+    const origin = { x: float.x, y: float.y };
+    const el = event.currentTarget;
+    el.setPointerCapture?.(event.pointerId);
+    const move = e => {
+      const p = toScreen(e);
+      setFloats(current =>
+        current.map(f =>
+          f.key === float.key
+            ? { ...f, x: origin.x + p.x - start.x, y: origin.y + p.y - start.y }
+            : f
+        )
+      );
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
   };
 
   live.current = {
@@ -469,11 +630,13 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
       if (event.key === pending && id) switchTo(id);
       pending = null;
     };
-    window.addEventListener('keydown', down);
-    window.addEventListener('keyup', up);
+    // Capture: the drag's Esc must be handled (and prevented) before the demo sheet's own
+    // Esc-to-close listener on the document sees it
+    window.addEventListener('keydown', down, true);
+    window.addEventListener('keyup', up, true);
     return () => {
-      window.removeEventListener('keydown', down);
-      window.removeEventListener('keyup', up);
+      window.removeEventListener('keydown', down, true);
+      window.removeEventListener('keyup', up, true);
     };
   }, [wheelOpen, dragging, onWheelKind]);
 
@@ -493,7 +656,7 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
 
   // Dragging files
   const onFilePointerDown = (event, file) => {
-    if (event.button !== 0 || job || meta) return;
+    if (event.button !== 0 || job || modal) return;
     keyboard.current = false;
     suppressClick.current = false;
     const point = toScreen(event);
@@ -572,7 +735,9 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
       suppressClick.current = false;
       return;
     }
-    if (job || meta) return;
+    if (job || modal) return;
+    // A Control-click on a Mac also clicks: the context menu already opened Actions
+    if (performance.now() - contextAt.current < 500) return;
     // ⌘ or ⇧ click adds to the selection or takes away from it, as in Finder
     if (event.metaKey || event.shiftKey || event.ctrlKey) {
       setSelected(current =>
@@ -589,19 +754,47 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
         ? sorted.filter(f => selected.includes(f.id)).map(f => f.id)
         : [file.id];
     setSelected(ids);
+    openWheel(ids, windowCenter(), 'click');
+  };
+
+  const windowCenter = () => {
     const content = contentRef.current?.getBoundingClientRect();
-    const at = content
+    return content
       ? toScreen({
           clientX: content.left + content.width / 2,
           clientY: content.top + content.height / 2,
         })
       : { x: size.w / 2, y: size.h / 2 };
-    openWheel(ids, at, 'click');
+  };
+
+  // Control-click (or a right-click) on a file opens the Actions wheel, as a Mac user
+  // expects a context menu there; the browser's own menu never shows over the screen
+  const onFileContextMenu = (event, file) => {
+    event.preventDefault();
+    event.stopPropagation();
+    contextAt.current = performance.now();
+    if (job || modal || drag.current?.active) return;
+    drag.current = null;
+    keyboard.current = false;
+    const ids =
+      selected.includes(file.id) && selected.length > 1
+        ? sorted.filter(f => selected.includes(f.id)).map(f => f.id)
+        : [file.id];
+    setSelected(ids);
+    kindRef.current = 'actions';
+    onWheelKind('actions');
+    openWheel(ids, windowCenter(), 'click');
   };
 
   // Rubber-band selection in the window's empty space
   const onContentPointerDown = event => {
-    if (event.button !== 0 || event.target.closest('[data-file]') || wheel || job || meta)
+    if (
+      event.button !== 0 ||
+      event.target.closest('[data-file]') ||
+      wheel ||
+      job ||
+      modal
+    )
       return;
     const point = toScreen(event);
     const keep = event.metaKey || event.shiftKey ? selected : [];
@@ -684,11 +877,24 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
       (event.metaKey || event.ctrlKey) &&
       event.key.toLowerCase() === 'a' &&
       !wheel &&
-      !meta &&
+      !modal &&
       !event.target.closest('input')
     ) {
       event.preventDefault();
       setSelected(sorted.map(file => file.id));
+      return;
+    }
+    // ⌘V pastes what Copy put on the demo's pasteboard
+    if (
+      (event.metaKey || event.ctrlKey) &&
+      event.key.toLowerCase() === 'v' &&
+      !wheel &&
+      !modal &&
+      !job &&
+      !event.target.closest('input') &&
+      paste()
+    ) {
+      event.preventDefault();
       return;
     }
     if (event.key !== 'Escape' || drag.current) return;
@@ -734,9 +940,21 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
   const closeMeta = () => {
     const id = meta?.fileId;
     setMeta(null);
-    requestAnimationFrame(() =>
-      screenRef.current?.querySelector(`[data-file="${id}"]`)?.focus()
+    refocus(id);
+  };
+  // Copy From… takes the editable fields of the folder's other picture
+  const copyMetaFrom = () => {
+    const other = sorted.find(file => file.kind === 'image' && file.id !== meta?.fileId);
+    if (!other) {
+      showToast({ text: 'No other picture to copy metadata from', info: true });
+      return;
+    }
+    const date = sampleMetadata(other.name).dateTaken;
+    setMeta(
+      current =>
+        current && { ...current, values: { ...current.values, 'Date taken': date } }
     );
+    showToast({ text: `Copied metadata from ${other.name}`, info: true });
   };
   const metaEdited =
     meta &&
@@ -750,10 +968,16 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
     const name = strip
       ? strippedName(metaFile.name, taken)
       : metadataCopyName(metaFile.name, taken);
+    const id = metaFile.id;
     setMeta(null);
     write(strip ? 'Strip metadata' : 'Edit metadata', [metaFile], [name]);
+    // Focus goes back to the file, as Cancel does, rather than to the page
+    requestAnimationFrame(() =>
+      screenRef.current?.querySelector(`[data-file="${id}"]`)?.focus()
+    );
   };
 
+  const panelFiles = panel ? panel.ids.map(fileById).filter(Boolean) : [];
   const busy = Boolean(job);
   const ghostFiles = ghost ? ghost.ids.map(fileById).filter(Boolean) : [];
   const hubFile = wheel?.mode === 'click' ? wheelFiles[0] : null;
@@ -774,6 +998,9 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
       onPointerLeave={() => !drag.current && setPointer(null)}
       onClick={onScreenClick}
       onKeyDown={onKeyDown}
+      onContextMenu={event => {
+        if (!event.target.closest('input')) event.preventDefault();
+      }}
       onDragOver={onDragOver}
       onDragLeave={() => setDropHover(false)}
       onDrop={onDrop}
@@ -861,7 +1088,7 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
       <section
         className={styles.window}
         aria-label="Finder: Demo"
-        data-inactive={meta ? true : undefined}
+        data-inactive={modal || undefined}
       >
         <nav className={styles.sidebar} aria-label="Finder sidebar">
           <TrafficLights />
@@ -933,6 +1160,46 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
           >
             {sorted.map(file => {
               const isSelected = selected.includes(file.id);
+              if (renaming?.id === file.id)
+                return (
+                  <div
+                    key={file.id}
+                    className={styles.file}
+                    data-file={file.id}
+                    data-selected
+                  >
+                    <span className={styles.icon}>
+                      <FileIcon name={file.name} uid={file.id} />
+                    </span>
+                    <input
+                      className={styles.renameInput}
+                      aria-label={`Rename ${file.name}`}
+                      value={renaming.value}
+                      spellCheck={false}
+                      // Takes focus once, with the name before the extension selected
+                      ref={el => {
+                        if (!el || el.dataset.ready) return;
+                        el.dataset.ready = 'true';
+                        el.focus({ preventScroll: true });
+                        el.setSelectionRange(0, splitName(el.value)[0].length);
+                      }}
+                      onChange={event => {
+                        renameRef.current = { id: file.id, value: event.target.value };
+                        setRenaming(renameRef.current);
+                      }}
+                      onKeyDown={event => {
+                        event.stopPropagation();
+                        if (event.key === 'Enter' || event.key === 'Escape') {
+                          event.preventDefault();
+                          commitRename(event.key === 'Escape');
+                        }
+                      }}
+                      onBlur={() => commitRename(false)}
+                      onPointerDown={event => event.stopPropagation()}
+                      onClick={event => event.stopPropagation()}
+                    />
+                  </div>
+                );
               return (
                 <button
                   key={file.id}
@@ -950,6 +1217,7 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
                   onPointerUp={event => endDrag(event, true)}
                   onPointerCancel={event => endDrag(event, false)}
                   onClick={event => onFileClick(event, file)}
+                  onContextMenu={event => onFileContextMenu(event, file)}
                 >
                   <span className={styles.icon}>
                     <FileIcon name={file.name} uid={file.id} />
@@ -1056,14 +1324,65 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
           onCancel={closeMeta}
           onStrip={() => saveMeta(true)}
           onSave={() => saveMeta(false)}
-          onCopyFrom={() =>
-            showToast({
-              text: 'Copy From… picks another file in the real app',
-              info: true,
-            })
-          }
+          onCopyFrom={copyMetaFrom}
         />
       )}
+
+      {panel && panelFiles.length > 0 && (
+        <ToolPanel
+          key={`${panel.type}-${panel.ids.join()}`}
+          type={panel.type}
+          sources={panelFiles}
+          names={sorted.map(file => file.name)}
+          reduced={reduced}
+          onClose={closePanel}
+          onWrite={(op, entries) => {
+            setPanel(null);
+            write(op, panelFiles, entries);
+          }}
+          onShare={target => {
+            setPanel(null);
+            share(target, panelFiles);
+          }}
+          onMove={dest => {
+            setPanel(null);
+            moveFiles(dest, panelFiles);
+          }}
+        />
+      )}
+
+      {floats.map(float => {
+        const file = fileById(float.fileId);
+        if (!file) return null;
+        const w = (compact ? 96 : 128) * u;
+        return (
+          // A pointer-only drag handle; its Close button is the keyboard path
+          // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+          <div
+            key={float.key}
+            className={styles.float}
+            style={{
+              left: Math.max(0, Math.min(float.x, size.w - w)),
+              top: Math.max(24 * u, Math.min(float.y, size.h - w)),
+            }}
+            onPointerDown={event => onFloatPointerDown(event, float)}
+            onClick={event => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              className={styles.floatClose}
+              aria-label={`Close floating ${file.name}`}
+              onClick={() =>
+                setFloats(current => current.filter(f => f.key !== float.key))
+              }
+            >
+              ×
+            </button>
+            <Thumb file={file} uid={`float-${float.key}`} className={styles.floatThumb} />
+            <span className={styles.floatName}>{file.name}</span>
+          </div>
+        );
+      })}
 
       {job && (
         <div className={styles.capsule} role="status">
@@ -1104,27 +1423,34 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
             )}
           </svg>
           <span className={styles.toastText}>{toast.text}</span>
-          {toast.outIds && (
+          {(toast.outIds || toast.undo) && (
             <>
+              {toast.outIds && (
+                <button
+                  type="button"
+                  className={styles.toastButton}
+                  aria-label="Show in Finder"
+                  onClick={event => {
+                    event.stopPropagation();
+                    setSelected(toast.outIds);
+                    screenRef.current
+                      ?.querySelector(`[data-file="${toast.outIds[0]}"]`)
+                      ?.focus();
+                  }}
+                >
+                  Show
+                </button>
+              )}
               <button
                 type="button"
                 className={styles.toastButton}
-                aria-label="Show in Finder"
                 onClick={event => {
                   event.stopPropagation();
-                  setSelected(toast.outIds);
-                  screenRef.current
-                    ?.querySelector(`[data-file="${toast.outIds[0]}"]`)
-                    ?.focus();
-                }}
-              >
-                Show
-              </button>
-              <button
-                type="button"
-                className={styles.toastButton}
-                onClick={event => {
-                  event.stopPropagation();
+                  if (toast.undo) {
+                    toast.undo();
+                    setToast(null);
+                    return;
+                  }
                   const gone = new Set(toast.outIds);
                   setFiles(current => current.filter(file => !gone.has(file.id)));
                   setSelected(current => current.filter(id => !gone.has(id)));
@@ -1212,8 +1538,6 @@ function MetadataWindow({
   onSave,
   onCopyFrom,
 }) {
-  const uid = useId();
-  const ref = useRef(null);
   const sample = sampleMetadata(file.name);
   const fields = sample.fields.map(([group, tag, value]) => [
     group,
@@ -1222,20 +1546,117 @@ function MetadataWindow({
   ]);
   const set = patch => onChange(current => current && { ...current, ...patch });
 
+  return (
+    <Panel title="Metadata" subtitle={file.name} onClose={onCancel}>
+      {sample.isImage && (
+        <div className={styles.metaFields}>
+          {FIELDS.map(field => (
+            <label key={field} className={styles.metaRow}>
+              <span>{field}</span>
+              <input
+                type="text"
+                value={meta.values[field]}
+                placeholder={field}
+                spellCheck={false}
+                onChange={event =>
+                  set({ values: { ...meta.values, [field]: event.target.value } })
+                }
+              />
+            </label>
+          ))}
+        </div>
+      )}
+      {sample.isImage && (
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            checked={meta.removeLocation}
+            onChange={event => set({ removeLocation: event.target.checked })}
+          />
+          <span className={styles.box} aria-hidden>
+            <Symbol name="check" />
+          </span>
+          Remove location
+        </label>
+      )}
+      <button
+        type="button"
+        className={styles.disclosure}
+        aria-expanded={meta.showAll}
+        onClick={() => set({ showAll: !meta.showAll })}
+      >
+        <Symbol name="disclosure" className={styles.chevron} />
+        All metadata ({fields.length} fields)
+      </button>
+      {meta.showAll && (
+        <dl className={styles.allFields}>
+          {fields.map(([group, tag, value]) => (
+            <div key={`${group}-${tag}`}>
+              <dt>
+                {group} · {tag}
+              </dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {sample.isImage && (
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            checked={meta.removeAll}
+            onChange={event => set({ removeAll: event.target.checked })}
+          />
+          <span className={styles.box} aria-hidden>
+            <Symbol name="check" />
+          </span>
+          Remove everything (color profile and file attributes too)
+        </label>
+      )}
+      <div className={styles.metaActions}>
+        <button type="button" className={styles.glassButton} onClick={onStrip}>
+          Strip All Metadata
+        </button>
+        <button type="button" className={styles.glassButton} onClick={onCopyFrom}>
+          Copy From…
+        </button>
+      </div>
+      <div className={styles.metaFooter}>
+        <button type="button" className={styles.plainButton} onClick={onCancel}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className={styles.primaryButton}
+          disabled={!edited}
+          onClick={onSave}
+        >
+          Save Copy
+        </button>
+      </div>
+    </Panel>
+  );
+}
+
+// A frosted tool window with its own traffic lights, like the Metadata window: it takes
+// focus when it opens, Esc closes it, and Tab stays inside
+function Panel({ title, subtitle, size, dark, onClose, children }) {
+  const uid = useId();
+  const ref = useRef(null);
+
   useEffect(() => {
     const root = ref.current;
     (
-      root?.querySelector('input[type="text"]') ??
+      root?.querySelector('input[type="text"], [data-autofocus]') ??
       root?.querySelector('button:not([disabled])')
     )?.focus({ preventScroll: true });
   }, []);
 
-  // Esc cancels; Tab stays inside the window
   const onKeyDown = event => {
     event.stopPropagation();
     if (event.key === 'Escape') {
       event.preventDefault();
-      onCancel();
+      onClose();
       return;
     }
     if (event.key !== 'Tab') return;
@@ -1256,6 +1677,7 @@ function MetadataWindow({
     <div
       ref={ref}
       className={styles.metaWindow}
+      data-size={size}
       role="dialog"
       aria-modal="true"
       aria-labelledby={`${uid}-title`}
@@ -1264,102 +1686,961 @@ function MetadataWindow({
       onPointerDown={event => event.stopPropagation()}
     >
       <span className={styles.lights} data-active>
-        <button type="button" aria-label="Close" onClick={onCancel} />
+        <button type="button" aria-label="Close" onClick={onClose} />
         <i />
         <i />
       </span>
-      <div className={styles.metaBody}>
+      <div className={styles.metaBody} data-dark={dark || undefined}>
         <h2 id={`${uid}-title`} className={styles.metaTitle}>
-          Metadata
+          {title}
         </h2>
-        <p className={styles.metaFile}>{file.name}</p>
-        {sample.isImage && (
-          <div className={styles.metaFields}>
-            {FIELDS.map(field => (
-              <label key={field} className={styles.metaRow}>
-                <span>{field}</span>
-                <input
-                  type="text"
-                  value={meta.values[field]}
-                  placeholder={field}
-                  spellCheck={false}
-                  onChange={event =>
-                    set({ values: { ...meta.values, [field]: event.target.value } })
-                  }
-                />
-              </label>
-            ))}
-          </div>
-        )}
-        {sample.isImage && (
-          <label className={styles.check}>
-            <input
-              type="checkbox"
-              checked={meta.removeLocation}
-              onChange={event => set({ removeLocation: event.target.checked })}
-            />
-            <span className={styles.box} aria-hidden>
-              <Symbol name="check" />
-            </span>
-            Remove location
-          </label>
-        )}
-        <button
-          type="button"
-          className={styles.disclosure}
-          aria-expanded={meta.showAll}
-          onClick={() => set({ showAll: !meta.showAll })}
-        >
-          <Symbol name="disclosure" className={styles.chevron} />
-          All metadata ({fields.length} fields)
-        </button>
-        {meta.showAll && (
-          <dl className={styles.allFields}>
-            {fields.map(([group, tag, value]) => (
-              <div key={`${group}-${tag}`}>
-                <dt>
-                  {group} · {tag}
-                </dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        {sample.isImage && (
-          <label className={styles.check}>
-            <input
-              type="checkbox"
-              checked={meta.removeAll}
-              onChange={event => set({ removeAll: event.target.checked })}
-            />
-            <span className={styles.box} aria-hidden>
-              <Symbol name="check" />
-            </span>
-            Remove everything (color profile and file attributes too)
-          </label>
-        )}
-        <div className={styles.metaActions}>
-          <button type="button" className={styles.glassButton} onClick={onStrip}>
-            Strip All Metadata
-          </button>
-          <button type="button" className={styles.glassButton} onClick={onCopyFrom}>
-            Copy From…
-          </button>
-        </div>
-        <div className={styles.metaFooter}>
-          <button type="button" className={styles.plainButton} onClick={onCancel}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            className={styles.primaryButton}
-            disabled={!edited}
-            onClick={onSave}
-          >
-            Save Copy
-          </button>
-        </div>
+        {subtitle && <p className={styles.metaFile}>{subtitle}</p>}
+        {children}
       </div>
     </div>
+  );
+}
+
+// A file's picture at any size: a landscape preview for pictures and clips, the Finder icon
+// for anything else. `as="button"` makes it clickable.
+function Thumb({ file, uid, as: Tag = 'div', className, children, ...rest }) {
+  const picture = file.kind === 'image' || file.kind === 'video';
+  return (
+    <Tag
+      {...(Tag === 'button' ? { type: 'button' } : {})}
+      className={`${styles.thumb} ${className ?? ''}`}
+      data-plain={picture ? undefined : true}
+      {...rest}
+    >
+      <FileIcon name={file.name} uid={uid} />
+      {children}
+    </Tag>
+  );
+}
+
+function Glyph({ d, className }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden focusable="false">
+      <path
+        d={d}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+const PLAIN = { kind: 'tool', suffix: '' };
+const PEN = ['#ff3b30', '#ffcc00', '#0a84ff', '#30d158'];
+const ASPECTS = [
+  ['Free', null],
+  ['1:1', 1],
+  ['4:3', 4 / 3],
+  ['16:9', 16 / 9],
+];
+const SPEEDS = [0.5, 1.5, 2, 4];
+const FRAME_COUNTS = [3, 4, 6];
+const CLIP_SECONDS = 24;
+const DEVICES = [
+  [
+    'iPhone',
+    'M8 2.5h8A1.5 1.5 0 0 1 17.5 4v16a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 20V4A1.5 1.5 0 0 1 8 2.5zM11 18.5h2',
+  ],
+  [
+    'iPad',
+    'M5.5 3h13A1.5 1.5 0 0 1 20 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19.5v-15A1.5 1.5 0 0 1 5.5 3zM11 18h2',
+  ],
+  ['MacBook Air', 'M5 5.5h14v10H5zM2.5 18.5h19'],
+];
+const SHARE_TO = [
+  ['Messages', 'M4 5.5h16v10H10l-4 3.5v-3.5H4z', '#30d158'],
+  ['Mail', 'M3.5 6h17v12h-17zM3.5 6.5l8.5 6.5 8.5-6.5', '#0a84ff'],
+  ['Notes', 'M6 3.5h12v17H6zM9 8h6M9 11.5h6M9 15h4', '#f5b800'],
+  ['Copy', 'M8.5 8.5h11v12h-11zM15.5 8.5v-5h-11v12h4', '#8e8e93'],
+];
+const PLACES = [
+  ['Desktop', 'desktop'],
+  ['Documents', 'doc'],
+  ['Downloads', 'download'],
+];
+const SUBTITLES = [
+  ['0:00', '0:06', '[Soft wind]'],
+  ['0:06', '0:15', '[Waves on the shore]'],
+  ['0:15', '0:24', '[Music fades out]'],
+];
+const TITLES = {
+  annotate: 'Annotate',
+  redact: 'Redact',
+  crop: 'Crop',
+  adjust: 'Adjust',
+  qr: 'QR Code',
+  'alt-text': 'Alt Text',
+  summarize: 'Summary',
+  trim: 'Trim',
+  'split-video': 'Split',
+  speed: 'Speed',
+  frames: 'Frames',
+  subtitles: 'Subtitles',
+  organize: 'Organize Pages',
+  'split-pdf': 'Split PDF',
+  airdrop: 'AirDrop',
+  share: 'Share',
+  move: 'Move To',
+  terminal: 'zsh — Demo',
+};
+
+const range = n => Array.from({ length: n }, (_, i) => i);
+const pageCount = name => (/part2/i.test(name) ? 4 : 3);
+const timecode = seconds => {
+  const t = Math.round(seconds);
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+
+// The crop rectangle for an aspect, in percent of a 3:2 preview
+function cropRect(aspect) {
+  if (!aspect) return { left: 8, top: 8, width: 84, height: 84 };
+  let height = 86;
+  let width = (height * aspect) / 1.5;
+  if (width > 90) {
+    width = 90;
+    height = (width * 1.5) / aspect;
+  }
+  return { left: (100 - width) / 2, top: (100 - height) / 2, width, height };
+}
+
+// Short, neutral stand-ins for what the app's on-device models write about the samples
+function cannedText(type, file) {
+  const name = file.name.toLowerCase();
+  if (type === 'alt-text') {
+    if (name.includes('aurora'))
+      return 'Abstract gradient: bright pink, fading to a deep blue glow in the lower-left corner.';
+    if (name.includes('lisbon'))
+      return 'Abstract diagonal gradient that moves from teal through orange to green.';
+    return 'Abstract color gradient.';
+  }
+  if (file.kind === 'pdf')
+    return `${pageCount(
+      name
+    )} pages: a title page, a short overview and a list of next steps. No tables or images.`;
+  if (name.includes('sunset'))
+    return `A ${CLIP_SECONDS}-second clip with no speech. The picture shifts from blue through pink to orange, like a sky at dusk; ambient sound only.`;
+  return 'A short clip with no speech and no on-screen text; ambient sound only.';
+}
+
+// A QR-looking grid for a string: three finder squares and cells hashed from the text
+function qrPath(text) {
+  const N = 21;
+  let h = 2166136261;
+  for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  const corners = [
+    [0, 0],
+    [N - 7, 0],
+    [0, N - 7],
+  ];
+  let d = '';
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      let on = null;
+      for (const [fx, fy] of corners) {
+        const dx = x - fx;
+        const dy = y - fy;
+        if (dx < -1 || dy < -1 || dx > 7 || dy > 7) continue;
+        const ring = Math.max(Math.abs(dx - 3), Math.abs(dy - 3));
+        on = ring !== 2 && ring <= 3;
+      }
+      if (on === null) {
+        h = Math.imul(h ^ (x * 31 + y * 7), 2654435761);
+        on = ((h >>> 13) & 3) < 2;
+      }
+      if (on) d += `M${x} ${y}h1v1h-1z`;
+    }
+  }
+  return d;
+}
+
+const INITIAL = {
+  annotate: { color: PEN[0], marks: [] },
+  redact: { boxes: [] },
+  crop: { aspect: 'Free' },
+  adjust: { brightness: 100, contrast: 100 },
+  trim: { start: 0, end: 100 },
+  'split-video': { at: 50 },
+  speed: { speed: 2 },
+  frames: { count: 4 },
+  airdrop: { to: null, sent: false },
+  terminal: { input: '' },
+};
+
+// The demo's stand-ins for Iris's editor windows, sheets and Terminal: one small window per
+// tool, each ending in Save Copy (through the job capsule), a sheet action, or Done
+function ToolPanel({ type, sources, names, reduced, onClose, onWrite, onShare, onMove }) {
+  const file = sources[0];
+  const [v, setV] = useState(() => ({ ...INITIAL[type] }));
+  // A patch, or a function of the current state for clicks that come fast
+  const set = patch =>
+    setV(current => ({
+      ...current,
+      ...(typeof patch === 'function' ? patch(current) : patch),
+    }));
+  const termRef = useRef(null);
+  const listing = names.join('   ');
+  const lines = v.lines ?? ['you@Mac Demo % ls', listing];
+  const pages = pageCount(file.name);
+  const order = v.order ?? range(pages);
+  const cuts = v.cuts ?? range(pages - 1);
+
+  // AirDrop: a short wait, then Sent
+  useEffect(() => {
+    if (type !== 'airdrop' || !v.to || v.sent) return;
+    const id = setTimeout(
+      () => setV(current => ({ ...current, sent: true })),
+      reduced ? 300 : 1200
+    );
+    return () => clearTimeout(id);
+  }, [type, v.to, v.sent, reduced]);
+
+  useEffect(() => {
+    const el = termRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [v.lines]);
+
+  // Writes [{ name, source, ratio }] through the job capsule, never over an existing name
+  const save = (op, entries) => {
+    const unique = outputNames(
+      PLAIN,
+      entries.map(entry => entry.name),
+      names
+    );
+    onWrite(
+      op,
+      entries.map((entry, i) => ({ ...entry, name: unique[i] }))
+    );
+  };
+  // One or more outputs for every selected file
+  const each = make =>
+    sources.flatMap(source => {
+      const [b, e] = splitName(source.name);
+      return make(b, e, source).map(entry => ({ source, ...entry }));
+    });
+
+  const footer = (label, onSave, disabled = false) => (
+    <div className={styles.metaFooter}>
+      <button type="button" className={styles.plainButton} onClick={onClose}>
+        Cancel
+      </button>
+      <button
+        type="button"
+        className={styles.primaryButton}
+        disabled={disabled}
+        onClick={onSave}
+      >
+        {label}
+      </button>
+    </div>
+  );
+  const doneFooter = (
+    <div className={styles.metaFooter}>
+      <button type="button" className={styles.primaryButton} onClick={onClose}>
+        Done
+      </button>
+    </div>
+  );
+  const chips = (list, value, onPick, format = x => x) => (
+    <div className={styles.chips}>
+      {list.map(option => (
+        <button
+          key={option}
+          type="button"
+          className={styles.chip}
+          aria-pressed={option === value}
+          onClick={() => onPick(option)}
+        >
+          {format(option)}
+        </button>
+      ))}
+    </div>
+  );
+  // Where a click landed on the preview, in percent; from the keyboard, near the middle
+  const spot = (event, n) => {
+    const r = event.currentTarget.getBoundingClientRect();
+    if (event.detail === 0 || !r.width) return { x: 50 + ((n % 3) - 1) * 18, y: 50 };
+    return {
+      x: ((event.clientX - r.left) / r.width) * 100,
+      y: ((event.clientY - r.top) / r.height) * 100,
+    };
+  };
+  const at = p => ({ left: `${p.x}%`, top: `${p.y}%` });
+  const copyText = text => {
+    writeClipboard(text);
+    set({ copied: true });
+  };
+  const textResult = text => (
+    <>
+      <p className={styles.textResult}>{text}</p>
+      <div className={styles.metaActions}>
+        <button
+          type="button"
+          className={styles.glassButton}
+          onClick={() => copyText(text)}
+        >
+          {v.copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+      {doneFooter}
+    </>
+  );
+  // A clip's timeline: a strip of frames with the kept part outlined
+  const timeline = children => (
+    <div className={styles.timeline}>
+      {range(6).map(i => (
+        <Thumb
+          key={i}
+          file={file}
+          uid={`tl-${i}`}
+          className={styles.timelineFrame}
+          style={{ filter: `hue-rotate(${i * 6}deg)` }}
+        />
+      ))}
+      {children}
+    </div>
+  );
+  const slider = (labelText, value, onChange, shown, min = 0, max = 100) => (
+    <label className={styles.toolRow}>
+      <span>{labelText}</span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        value={value}
+        onChange={event => onChange(Number(event.target.value))}
+      />
+      <output>{shown}</output>
+    </label>
+  );
+
+  let body;
+  let size;
+  switch (type) {
+    case 'annotate':
+      body = (
+        <>
+          <Thumb
+            as="button"
+            file={file}
+            uid="annotate"
+            className={styles.preview}
+            data-click
+            aria-label="Add a mark"
+            onClick={event => {
+              const p = spot(event, v.marks.length);
+              set(c => ({ marks: [...c.marks, { ...p, color: c.color }] }));
+            }}
+          >
+            {v.marks.map((mark, i) => (
+              <span
+                key={i}
+                className={styles.mark}
+                style={{ ...at(mark), '--c': mark.color }}
+              />
+            ))}
+          </Thumb>
+          <div className={styles.toolBar}>
+            <div className={styles.chips}>
+              {PEN.map(color => (
+                <button
+                  key={color}
+                  type="button"
+                  className={styles.swatch}
+                  style={{ '--c': color }}
+                  aria-label={`Pen color ${color}`}
+                  aria-pressed={color === v.color}
+                  onClick={() => set({ color })}
+                />
+              ))}
+            </div>
+            <span className={styles.hint}>Click the picture to add a mark</span>
+            <button
+              type="button"
+              className={styles.plainButton}
+              disabled={!v.marks.length}
+              onClick={() => set({ marks: v.marks.slice(0, -1) })}
+            >
+              Undo
+            </button>
+          </div>
+          {footer(
+            'Save Copy',
+            () =>
+              save(
+                'Annotate',
+                each((b, e) => [{ name: `${b} annotated.${e}` }])
+              ),
+            !v.marks.length
+          )}
+        </>
+      );
+      break;
+    case 'redact':
+      body = (
+        <>
+          <Thumb
+            as="button"
+            file={file}
+            uid="redact"
+            className={styles.preview}
+            data-click
+            aria-label="Cover a part of the picture"
+            onClick={event => {
+              const p = spot(event, v.boxes.length);
+              set(c => ({ boxes: [...c.boxes, p] }));
+            }}
+          >
+            {v.boxes.map((box, i) => (
+              <span key={i} className={styles.redactBox} style={at(box)} />
+            ))}
+          </Thumb>
+          <div className={styles.toolBar}>
+            <span className={styles.hint}>Click to cover a part with a black box</span>
+            <button
+              type="button"
+              className={styles.plainButton}
+              disabled={!v.boxes.length}
+              onClick={() => set({ boxes: v.boxes.slice(0, -1) })}
+            >
+              Undo
+            </button>
+          </div>
+          {footer(
+            'Save Copy',
+            () =>
+              save(
+                'Redact',
+                each((b, e) => [{ name: `${b} redacted.${e}` }])
+              ),
+            !v.boxes.length
+          )}
+        </>
+      );
+      break;
+    case 'crop': {
+      const rect = cropRect(ASPECTS.find(([name]) => name === v.aspect)[1]);
+      body = (
+        <>
+          <Thumb file={file} uid="crop" className={styles.preview}>
+            <span
+              className={styles.cropRect}
+              style={{
+                left: `${rect.left}%`,
+                top: `${rect.top}%`,
+                width: `${rect.width}%`,
+                height: `${rect.height}%`,
+              }}
+            />
+          </Thumb>
+          {chips(
+            ASPECTS.map(([name]) => name),
+            v.aspect,
+            aspect => set({ aspect })
+          )}
+          {footer('Save Copy', () =>
+            save(
+              'Crop',
+              each((b, e) => [
+                { name: `${b} cropped.${e}`, ratio: (rect.width * rect.height) / 10000 },
+              ])
+            )
+          )}
+        </>
+      );
+      break;
+    }
+    case 'adjust': {
+      const changed = v.brightness !== 100 || v.contrast !== 100;
+      body = (
+        <>
+          <Thumb
+            file={file}
+            uid="adjust"
+            className={styles.preview}
+            style={{
+              filter: `brightness(${v.brightness}%) contrast(${v.contrast}%)`,
+            }}
+          />
+          {slider(
+            'Brightness',
+            v.brightness,
+            brightness => set({ brightness }),
+            `${v.brightness - 100 > 0 ? '+' : ''}${v.brightness - 100}`,
+            50,
+            150
+          )}
+          {slider(
+            'Contrast',
+            v.contrast,
+            contrast => set({ contrast }),
+            `${v.contrast - 100 > 0 ? '+' : ''}${v.contrast - 100}`,
+            50,
+            150
+          )}
+          {footer(
+            'Save Copy',
+            () =>
+              save(
+                'Adjust',
+                each((b, e) => [{ name: `${b} adjusted.${e}` }])
+              ),
+            !changed
+          )}
+        </>
+      );
+      break;
+    }
+    case 'qr': {
+      const path = `/Users/you/Demo/${file.name}`;
+      body = (
+        <>
+          <p className={styles.hint}>
+            No QR code found in {file.name}. Here is one for its path instead.
+          </p>
+          <svg className={styles.qr} viewBox="-2 -2 25 25" role="img" aria-label={path}>
+            <rect x="-2" y="-2" width="25" height="25" fill="#fff" />
+            <path d={qrPath(path)} fill="#1d1d1f" />
+          </svg>
+          <p className={styles.qrCaption}>{path}</p>
+          {footer('Save QR Code', () =>
+            save('QR Code', [
+              { name: `${splitName(file.name)[0]} qr.png`, source: file, ratio: 0.02 },
+            ])
+          )}
+        </>
+      );
+      break;
+    }
+    case 'alt-text':
+    case 'summarize':
+      body = textResult(
+        sources.length > 1
+          ? sources
+              .map(source => `${source.name}: ${cannedText(type, source)}`)
+              .join('\n\n')
+          : cannedText(type, file)
+      );
+      break;
+    case 'trim': {
+      const changed = v.start > 0 || v.end < 100;
+      body = (
+        <>
+          {timeline(
+            <span
+              className={styles.timelineSel}
+              style={{ left: `${v.start}%`, width: `${v.end - v.start}%` }}
+            />
+          )}
+          {slider(
+            'Start',
+            v.start,
+            start => set({ start: Math.min(start, v.end - 5) }),
+            timecode((v.start / 100) * CLIP_SECONDS)
+          )}
+          {slider(
+            'End',
+            v.end,
+            end => set({ end: Math.max(end, v.start + 5) }),
+            timecode((v.end / 100) * CLIP_SECONDS)
+          )}
+          {footer(
+            'Save Copy',
+            () =>
+              save('Trim', [
+                {
+                  name: `${splitName(file.name)[0]} trimmed.${splitName(file.name)[1]}`,
+                  source: file,
+                  ratio: (v.end - v.start) / 100,
+                },
+              ]),
+            !changed
+          )}
+        </>
+      );
+      break;
+    }
+    case 'split-video': {
+      const [b, e] = splitName(file.name);
+      body = (
+        <>
+          {timeline(<span className={styles.timelineCut} style={{ left: `${v.at}%` }} />)}
+          {slider(
+            'Split at',
+            v.at,
+            next => set({ at: next }),
+            timecode((v.at / 100) * CLIP_SECONDS),
+            5,
+            95
+          )}
+          {footer('Split', () =>
+            save('Split', [
+              { name: `${b} part 1.${e}`, source: file, ratio: v.at / 100 },
+              { name: `${b} part 2.${e}`, source: file, ratio: 1 - v.at / 100 },
+            ])
+          )}
+        </>
+      );
+      break;
+    }
+    case 'speed': {
+      const [b, e] = splitName(file.name);
+      body = (
+        <>
+          <Thumb file={file} uid="speed" className={styles.preview} />
+          {chips(
+            SPEEDS,
+            v.speed,
+            speed => set({ speed }),
+            speed => `${speed}×`
+          )}
+          <p className={styles.hint}>
+            {timecode(CLIP_SECONDS)} → {timecode(CLIP_SECONDS / v.speed)}
+          </p>
+          {footer('Save Copy', () =>
+            save('Speed', [
+              { name: `${b} ${v.speed}x.${e}`, source: file, ratio: 1 / v.speed },
+            ])
+          )}
+        </>
+      );
+      break;
+    }
+    case 'frames':
+      body = (
+        <>
+          <div className={styles.filmstrip}>
+            {range(v.count).map(i => (
+              <figure key={i}>
+                <Thumb
+                  file={file}
+                  uid={`frame-${i}`}
+                  className={styles.frameThumb}
+                  style={{ filter: `hue-rotate(${i * 8}deg)` }}
+                />
+                <figcaption>{timecode(((i + 0.5) / v.count) * CLIP_SECONDS)}</figcaption>
+              </figure>
+            ))}
+          </div>
+          {chips(
+            FRAME_COUNTS,
+            v.count,
+            count => set({ count }),
+            n => `${n} frames`
+          )}
+          {footer('Save Frames', () =>
+            save(
+              'Frames',
+              each(b =>
+                range(v.count).map(i => ({
+                  name: `${b} frame ${i + 1}.png`,
+                  ratio: 0.08,
+                }))
+              )
+            )
+          )}
+        </>
+      );
+      break;
+    case 'subtitles':
+      body = (
+        <>
+          <ol className={styles.cues}>
+            {SUBTITLES.map(([from, to, text]) => (
+              <li key={from}>
+                <span>
+                  {from} → {to}
+                </span>
+                {text}
+              </li>
+            ))}
+          </ol>
+          {footer('Save Subtitles', () =>
+            save(
+              'Subtitles',
+              each(b => [{ name: `${b}.srt`, ratio: 0.0003 }])
+            )
+          )}
+        </>
+      );
+      break;
+    case 'organize': {
+      const changed = order.some((page, i) => page !== i);
+      body = (
+        <>
+          <div className={styles.pages}>
+            {order.map((page, i) => (
+              <button
+                key={page}
+                type="button"
+                className={styles.page}
+                aria-pressed={v.picked === i}
+                aria-label={`Page ${page + 1}, position ${i + 1}`}
+                onClick={() => {
+                  if (v.picked == null) return set({ picked: i });
+                  const next = [...order];
+                  [next[i], next[v.picked]] = [next[v.picked], next[i]];
+                  set({ order: next, picked: null });
+                }}
+              >
+                {page + 1}
+              </button>
+            ))}
+          </div>
+          <div className={styles.toolBar}>
+            <span className={styles.hint}>Click a page, then another, to swap them</span>
+            <button
+              type="button"
+              className={styles.glassButton}
+              onClick={() => set({ order: [...order].reverse(), picked: null })}
+            >
+              Reverse
+            </button>
+          </div>
+          {footer(
+            'Save Copy',
+            () =>
+              save('Organize', [
+                { name: `${splitName(file.name)[0]} organized.pdf`, source: file },
+              ]),
+            !changed
+          )}
+        </>
+      );
+      break;
+    }
+    case 'split-pdf': {
+      const groups = (n, cut) => {
+        const out = [];
+        let start = 1;
+        for (let i = 0; i < n; i++) {
+          if (i === n - 1 || cut.includes(i)) {
+            out.push([start, i + 1]);
+            start = i + 2;
+          }
+        }
+        return out;
+      };
+      body = (
+        <>
+          {sources.length === 1 ? (
+            <div className={styles.pages}>
+              {range(pages).map(i => (
+                <span key={i} className={styles.pageGroup}>
+                  <span className={styles.page}>{i + 1}</span>
+                  {i < pages - 1 && (
+                    <button
+                      type="button"
+                      className={styles.cut}
+                      aria-label={`Split after page ${i + 1}`}
+                      aria-pressed={cuts.includes(i)}
+                      onClick={() =>
+                        set({
+                          cuts: cuts.includes(i)
+                            ? cuts.filter(c => c !== i)
+                            : [...cuts, i],
+                        })
+                      }
+                    >
+                      <Symbol name="scissors" />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className={styles.hint}>Each PDF is split into single pages.</p>
+          )}
+          {sources.length === 1 && (
+            <p className={styles.hint}>
+              Click the scissors between pages to choose the cuts
+            </p>
+          )}
+          {footer(
+            'Split',
+            () =>
+              save(
+                'Split',
+                each((b, e, source) => {
+                  const n = pageCount(source.name);
+                  return groups(n, sources.length === 1 ? cuts : range(n - 1)).map(
+                    ([a, z]) => ({
+                      name: `${b} p${a}${a === z ? '' : `-${z}`}.${e}`,
+                      ratio: (z - a + 1) / n,
+                    })
+                  );
+                })
+              ),
+            sources.length === 1 && !cuts.length
+          )}
+        </>
+      );
+      break;
+    }
+    case 'airdrop':
+      size = 'small';
+      body = (
+        <>
+          <div className={styles.devices}>
+            {DEVICES.map(([name, d]) => {
+              const chosen = v.to === name;
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  className={styles.device}
+                  disabled={Boolean(v.to) && !chosen}
+                  aria-pressed={chosen}
+                  onClick={() => !v.to && set({ to: name })}
+                >
+                  <span
+                    className={styles.deviceIcon}
+                    data-state={chosen ? (v.sent ? 'sent' : 'sending') : undefined}
+                  >
+                    <Glyph d={d} />
+                  </span>
+                  <span>{name}</span>
+                  <small aria-live="polite">
+                    {chosen ? (v.sent ? 'Sent' : 'Waiting…') : ' '}
+                  </small>
+                </button>
+              );
+            })}
+          </div>
+          {v.sent ? (
+            doneFooter
+          ) : (
+            <div className={styles.metaFooter}>
+              <button type="button" className={styles.plainButton} onClick={onClose}>
+                Cancel
+              </button>
+            </div>
+          )}
+        </>
+      );
+      break;
+    case 'share':
+      size = 'small';
+      body = (
+        <>
+          <div className={styles.devices}>
+            {SHARE_TO.map(([name, d, color]) => (
+              <button
+                key={name}
+                type="button"
+                className={styles.device}
+                onClick={() => onShare(name)}
+              >
+                <span className={styles.appIcon} style={{ '--c': color }}>
+                  <Glyph d={d} />
+                </span>
+                <span>{name}</span>
+              </button>
+            ))}
+          </div>
+          <div className={styles.metaFooter}>
+            <button type="button" className={styles.plainButton} onClick={onClose}>
+              Cancel
+            </button>
+          </div>
+        </>
+      );
+      break;
+    case 'move':
+      size = 'small';
+      body = (
+        <>
+          <div className={styles.placeList}>
+            {PLACES.map(([name, icon]) => (
+              <button
+                key={name}
+                type="button"
+                className={styles.placeRow}
+                onClick={() => onMove(name)}
+              >
+                <Symbol name={icon} className={styles.placeIcon} />
+                {name}
+              </button>
+            ))}
+          </div>
+          <div className={styles.metaFooter}>
+            <button type="button" className={styles.plainButton} onClick={onClose}>
+              Cancel
+            </button>
+          </div>
+        </>
+      );
+      break;
+    case 'terminal': {
+      const runCommand = event => {
+        event.preventDefault();
+        const command = v.input.trim();
+        const [word, ...rest] = command.split(/\s+/);
+        if (word === 'exit') return onClose();
+        if (word === 'clear') return set({ lines: [], input: '' });
+        const out = {
+          '': null,
+          ls: listing,
+          pwd: '/Users/you/Demo',
+          whoami: 'you',
+          echo: rest.join(' '),
+        };
+        const reply = Object.hasOwn(out, word) ? out[word] : `zsh: command not found: ${word}`;
+        set({
+          lines: [
+            ...lines,
+            `you@Mac Demo % ${command}`,
+            ...(reply == null ? [] : [reply]),
+          ],
+          input: '',
+        });
+      };
+      body = (
+        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+        <div
+          ref={termRef}
+          className={styles.terminal}
+          onClick={() => termRef.current?.querySelector('input')?.focus()}
+        >
+          {lines.map((line, i) => (
+            <div key={i}>{line}</div>
+          ))}
+          <form className={styles.prompt} onSubmit={runCommand}>
+            <span>you@Mac Demo %</span>
+            <input
+              type="text"
+              aria-label="Terminal command"
+              value={v.input}
+              spellCheck={false}
+              autoComplete="off"
+              autoCapitalize="off"
+              onChange={event => set({ input: event.target.value })}
+            />
+          </form>
+        </div>
+      );
+      return (
+        <Panel title={TITLES[type]} size="terminal" dark onClose={onClose}>
+          {body}
+        </Panel>
+      );
+    }
+    default:
+      return null;
+  }
+
+  const subtitle =
+    sources.length > 1 ? `${file.name} and ${sources.length - 1} more` : file.name;
+  return (
+    <Panel title={TITLES[type]} subtitle={subtitle} size={size} onClose={onClose}>
+      {body}
+    </Panel>
   );
 }

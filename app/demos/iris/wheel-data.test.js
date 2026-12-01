@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  copyName,
   fileKind,
   itemsFor,
   outputName,
@@ -95,6 +96,27 @@ describe('wheel data', () => {
     expect(fileKind('notes.pdf')).toBe('pdf');
     expect(fileKind('README')).toBe('other');
     expect(titles(itemsFor('convert', 'other'))).toContain('AirDrop');
+  });
+
+  it('gives every enabled petal something to do', () => {
+    for (const wheel of ['convert', 'tools', 'actions']) {
+      for (const kind of ['image', 'video', 'pdf', 'other']) {
+        for (const count of [1, 2]) {
+          for (const item of itemsFor(wheel, kind, count)) {
+            if (item.disabled) continue;
+            const does =
+              item.opens || item.window || outputNames(item, ['a.x', 'b.x']).length;
+            expect(does, `${wheel}/${kind}/${item.title}`).toBeTruthy();
+          }
+        }
+      }
+    }
+  });
+
+  it('names a pasted duplicate like Finder', () => {
+    expect(copyName('aurora.png')).toBe('aurora copy.png');
+    expect(copyName('aurora.png', ['aurora copy.png'])).toBe('aurora copy 2.png');
+    expect(copyName('README')).toBe('README copy');
   });
 
   it('draws every petal as a closed path', () => {
