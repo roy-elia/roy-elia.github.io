@@ -64,9 +64,9 @@ const clamp01 = value => Math.min(1, Math.max(0, value));
 // clock starts. `cancelled` stops the wait.
 const SMOOTH_FRAMES = 2;
 const SMOOTH_GAP_MS = 24;
-const SETTLE_MAX_MS = 400;
+const SETTLE_MAX_MS = 250;
 // A close is a response to Esc or a click: it may hold less long before it moves
-const CLOSE_SETTLE_MAX_MS = 250;
+const CLOSE_SETTLE_MAX_MS = 200;
 const waitForSmoothFrames = (go, cancelled, maxMs = SETTLE_MAX_MS) => {
   const start = performance.now();
   let last = null;
