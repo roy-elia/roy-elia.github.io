@@ -8,7 +8,7 @@ on:
   # needs the workflow on main first
   push:
     branches: ['**', '!main']
-    paths: [scripts/capture-3d.mjs, .github/workflows/capture-3d.yml]
+    paths: [scripts/capture-3d.mjs, scripts/check-recorded-3d.mjs, .github/workflows/capture-3d.yml]
   workflow_dispatch:
     inputs:
       only:
@@ -39,6 +39,8 @@ jobs:
       - run: npm run media:3d
         env:
           ONLY: ${{ inputs.only }}
+      # The built site with WebGL off, where the recordings stand in
+      - run: SKIP_BUILD=1 node scripts/check-recorded-3d.mjs
       # Contact sheets of the encoded recordings over grey, to check them by eye
       - name: Previews
         run: |
