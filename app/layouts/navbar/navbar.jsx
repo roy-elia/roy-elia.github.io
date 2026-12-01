@@ -23,6 +23,26 @@ export const Navbar = () => {
   const headerRef = useRef();
   const isMobile = windowSize.width <= media.mobile || windowSize.height <= 696;
   const scrollToHash = useScrollToHash();
+  // Scrolled off the top: on phones the logo and menu button get a band behind them, so
+  // they never sit straight on top of the text scrolling underneath
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    let frame;
+    const read = () => {
+      frame = undefined;
+      setScrolled(window.scrollY > 24);
+    };
+    const onScroll = () => {
+      if (frame === undefined) frame = requestAnimationFrame(read);
+    };
+    read();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, []);
 
   useEffect(() => {
     // Prevent ssr mismatch by storing this in state
@@ -168,7 +188,7 @@ export const Navbar = () => {
   };
 
   return (
-    <header className={styles.navbar} ref={headerRef}>
+    <header className={styles.navbar} ref={headerRef} data-scrolled={scrolled}>
       <RouterLink
         unstable_viewTransition
         prefetch="intent"

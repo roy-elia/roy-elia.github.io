@@ -15,6 +15,7 @@ import { decodePoster, demos, posterFor, preloadDemo } from '~/demos';
 import { screenStillFor } from '~/demos/posters';
 import { logos } from '~/demos/logos';
 import { useFocusTrap } from '~/hooks/useFocusTrap';
+import { useVideoInView } from '~/hooks/useVideoInView';
 import { real } from '~/media';
 
 // The pipeline's phone plays its real Telegram recording
@@ -259,6 +260,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   // it starts (Casa's live pages), would otherwise land in the middle of the move
   const [contentShown, setContentShown] = useState(false);
   const layerRef = useRef();
+  const realVideoRef = useRef();
   const closeRef = useRef();
   const progress = useMotionValue(0);
   // Everything the running transition needs, kept out of React state
@@ -273,6 +275,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   const Demo = shown ? demos[shown.id] : null;
   // These demos already play the real footage, so they need no "Watch the real app" toggle
   const realClip = shown && !FOOTAGE_DEMOS.has(shown.id) ? real[shown.id] : null;
+  // The real-app clip plays only while it is on screen and the tab is visible
+  useVideoInView(realVideoRef, { threshold: 0.25, enabled: showReal && !!realClip });
   const realLabel = 'Watch the real app';
 
   const setPhaseBoth = useCallback(next => {
@@ -1101,12 +1105,13 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       <div className={styles.body}>
         {showReal && realClip ? (
           <video
+            ref={realVideoRef}
             className={styles.realVideo}
             controls
-            autoPlay
             muted
             loop
             playsInline
+            preload="auto"
           >
             <source src={realClip.mp4} type="video/mp4" />
             <source src={realClip.webm} type="video/webm" />

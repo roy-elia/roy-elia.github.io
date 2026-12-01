@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useVideoInView } from '~/hooks/useVideoInView';
 // The laptop frame and caption are Casa's, so the footage sits in the same device as the other demos
 import frames from '../casa/pdp-viewer.module.css';
 import styles from './footage-player.module.css';
@@ -86,14 +87,12 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
     [parts]
   );
 
-  // Autoplay (muted, looping) unless the visitor prefers reduced motion.
+  // Muted and looping; plays only while on screen, resumes where it paused, and a pause by
+  // the visitor sticks. Nothing autoplays under reduced motion.
   useEffect(() => {
-    const el = video.current;
-    if (!el) return;
-    el.muted = true;
-    if (reduced) el.pause();
-    else el.play()?.catch(() => {});
-  }, [reduced]);
+    if (video.current) video.current.muted = true;
+  }, []);
+  useVideoInView(video, { threshold: 0.4 });
 
   // Parts play back to back, and the last one loops to the first.
   useEffect(() => {
@@ -218,8 +217,9 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
                   onClick={toggle}
                   onDoubleClick={toggleFull}
                 >
-                  <source src={parts[0].webm} type="video/webm" />
+                  {/* MP4 first: the WebM parts are encoded far leaner and smear small UI text */}
                   <source src={parts[0].mp4} type="video/mp4" />
+                  <source src={parts[0].webm} type="video/webm" />
                 </video>
                 {full && (
                   <button type="button" className={styles.exitFull} onClick={toggleFull}>
