@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { casaPages } from '~/media';
+import { casaPages, loops } from '~/media';
 import styles from './pdp-viewer.module.css';
 import { frameWidthWrong, frameZoomSupported } from '../frame-zoom';
 import { DeviceStatus } from '../device-status';
@@ -131,6 +131,25 @@ const liveSrc = handle => `${import.meta.env.BASE_URL ?? '/'}casa-live/${handle}
 
 // The longest a parsed page stays behind its poster while its first screen draws
 const REVEAL_CAP_MS = 6000;
+// The longest a live page waits for its poster to arrive before it starts loading. The
+// page's ~100 store images and the home page's recordings share the connection with the
+// poster: started together, the poster took 5-7 s in WebKit and the screens stayed blank.
+const POSTER_WAIT_MS = 4000;
+// React 18 knows no fetchPriority prop, and passes the lowercase attribute through as is
+const HIGH_PRIORITY = { fetchpriority: 'high' };
+
+// Whether this document has already downloaded a file (so showing it costs no request)
+function alreadyFetched(src) {
+  if (!src || typeof performance === 'undefined' || !performance.getEntriesByName) {
+    return false;
+  }
+  try {
+    const url = new URL(src, window.location.href).href;
+    return performance.getEntriesByName(url).some(entry => entry.responseEnd > 0);
+  } catch {
+    return false;
+  }
+}
 
 // Every large image on the page's first screen (the gallery, the hero) has finished, drawn
 // or failed: shown any earlier, the page flashes a white box where its gallery will be.
@@ -162,15 +181,54 @@ const zoomSupported = frameZoomSupported;
 // The real product page, running at its own width (1440 or 390 CSS px) and scaled to fit
 // the screen, so the theme's animations, galleries and scroll effects all work. A sharp
 // still of its first screen stays on top until the page has drawn that screen itself.
-function LiveFrame({ side, handle, width, title, frameRef, onReady, start = true }) {
+// underlay: a still of the same page the home page has already downloaded, shown under
+// the poster until the poster arrives, so the screen is never empty
+function LiveFrame({
+  side,
+  handle,
+  width,
+  title,
+  frameRef,
+  onReady,
+  start = true,
+  underlay,
+}) {
   const boxRef = useRef(null);
+  const posterRef = useRef(null);
   const [fit, setFit] = useState(null);
   const [loaded, setLoaded] = useState(false);
   const [useZoom, setUseZoom] = useState(zoomSupported);
+  // The poster is on screen or failed, or waiting longer for it would only hold the page back
+  const [posterSettled, setPosterSettled] = useState(false);
+  const [showUnderlay, setShowUnderlay] = useState(false);
   const iframeRef = useRef(null);
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
-  const hasFrame = fit != null && start;
+  // The live page starts once its poster is on screen: started together, the two compete
+  // for the connection and the poster loses
+  const hasFrame = fit != null && start && posterSettled;
+
+  // The framed page shares this page's main thread: parsing it and running its scripts
+  // held WebKit off the screen for seconds, so the poster is decoded and painted first
+  const settlePoster = useCallback(() => {
+    const img = posterRef.current;
+    const decoded = img?.decode ? img.decode().catch(() => {}) : Promise.resolve();
+    decoded.then(() =>
+      requestAnimationFrame(() => requestAnimationFrame(() => setPosterSettled(true)))
+    );
+  }, []);
+
+  useEffect(() => {
+    const img = posterRef.current;
+    // Already in (from the cache, or before this effect ran)
+    if (img?.complete) {
+      settlePoster();
+      return;
+    }
+    if (alreadyFetched(underlay)) setShowUnderlay(true);
+    const timer = setTimeout(() => setPosterSettled(true), POSTER_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [settlePoster, underlay]);
 
   // Shown once the page is parsed and its first screen has drawn, not at its load event,
   // which the store's apps and videos can hold back for many seconds. A visitor who
@@ -236,12 +294,25 @@ function LiveFrame({ side, handle, width, title, frameRef, onReady, start = true
 
   return (
     <div ref={boxRef} className={styles.live} data-loaded={loaded}>
+      {showUnderlay && (
+        <img
+          className={styles.liveUnderlay}
+          src={underlay}
+          alt=""
+          aria-hidden
+          draggable={false}
+        />
+      )}
       <img
+        ref={posterRef}
         className={styles.livePoster}
         src={side.fold}
         alt=""
         aria-hidden
         draggable={false}
+        {...HIGH_PRIORITY}
+        onLoad={settlePoster}
+        onError={() => setPosterSettled(true)}
       />
       {hasFrame && (
         <iframe
@@ -590,6 +661,8 @@ export function PdpViewer({ active = true }) {
                     frameRef={item.liveRef}
                     onReady={attachLive}
                     start={active && (item.kind === 'laptop' || phoneStart === page.handle)}
+                    // The home page's devices open on the first page: their still is cached
+                    underlay={index === 0 ? loops[`casa-${item.kind}`]?.poster : undefined}
                   />
                 ) : mode === 'scroll' ? (
                   <Capture

@@ -1,5 +1,7 @@
 import { DecoderText, decodeDuration } from '~/components/decoder-text';
 import { Heading } from '~/components/heading';
+import { RecordedSphere, hasRecordedSphere } from '~/components/recorded-3d';
+import { SceneBoundary } from '~/components/scene-boundary';
 import { Section } from '~/components/section';
 import { useTheme } from '~/components/theme-provider';
 import { tokens } from '~/components/theme-provider/theme';
@@ -89,9 +91,20 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
         {({ visible, status }) => (
           <>
             {isHydrated && sphereReady && (
-              <Suspense>
-                <DisplacementSphere />
-              </Suspense>
+              <SceneBoundary
+                fallback={
+                  // Without WebGL: the recorded sphere, or a CSS one if there's no recording
+                  hasRecordedSphere() ? (
+                    <RecordedSphere theme={theme} />
+                  ) : (
+                    <div aria-hidden className={styles.sphereFallback} />
+                  )
+                }
+              >
+                <Suspense>
+                  <DisplacementSphere />
+                </Suspense>
+              </SceneBoundary>
             )}
             <header className={styles.text}>
               <h1 className={styles.name} data-visible={visible} id={titleId}>

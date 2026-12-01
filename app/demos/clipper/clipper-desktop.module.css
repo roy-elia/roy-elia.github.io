@@ -48,6 +48,12 @@
   gap: clamp(16px, 2.4vw, 32px);
 }
 
+/* The figure carries data-frame="laptop" so the demo sheet can land its opening on it: keep
+   Casa's narrow-screen [data-frame='laptop'] size rule (pdp-viewer.module.css) off this one */
+.figure[data-frame] {
+  --h: calc(100cqi / 1.85);
+}
+
 .figure {
   /* --h is the screen height, as in the shared laptop frame; the base (1.85 × --h) sets the width */
   --h: calc(100cqi / 1.85);

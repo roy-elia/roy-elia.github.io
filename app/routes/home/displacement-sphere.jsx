@@ -19,11 +19,10 @@ import {
   SphereGeometry,
   UniformsUtils,
   Vector2,
-  WebGLRenderer,
 } from 'three';
 import { media } from '~/utils/style';
 import { throttle } from '~/utils/throttle';
-import { cleanRenderer, cleanScene, removeLights } from '~/utils/three';
+import { cleanRenderer, cleanScene, removeLights, createRenderer } from '~/utils/three';
 import fragmentShader from './displacement-sphere-fragment.glsl?raw';
 import vertexShader from './displacement-sphere-vertex.glsl?raw';
 import styles from './displacement-sphere.module.css';
@@ -36,6 +35,14 @@ const springConfig = {
 
 // Its id with the render gate (no Model uses it)
 const SPHERE_SCENE = 'intro-sphere';
+
+// The camera and the sphere's place at full width. The no-WebGL recording
+// (scripts/capture-3d.mjs) widens the field of view from the same camera, which shows
+// more of the same picture without changing it, and pins the sphere here.
+export const SPHERE_CAMERA = { fov: 54, z: 52 };
+export const SPHERE_DESKTOP = { x: 22, y: 16 };
+// Set only by the capture script, before the page loads
+const capture = typeof window === 'undefined' ? null : window.__captureSphere ?? null;
 
 export const DisplacementSphere = props => {
   const { theme } = useTheme();
@@ -75,12 +82,11 @@ export const DisplacementSphere = props => {
   useEffect(() => {
     const { innerWidth, innerHeight } = window;
     mouse.current = new Vector2(0.8, 0.5);
-    renderer.current = new WebGLRenderer({
+    renderer.current = createRenderer({
       canvas: canvasRef.current,
       antialias: false,
       alpha: true,
       powerPreference: 'high-performance',
-      failIfMajorPerformanceCaveat: true,
     });
     renderer.current.setSize(innerWidth, innerHeight);
     // Phones get a slightly lighter mesh, but the same full-resolution canvas: at half
@@ -89,8 +95,13 @@ export const DisplacementSphere = props => {
     renderer.current.setPixelRatio(1);
     renderer.current.outputColorSpace = LinearSRGBColorSpace;
 
-    camera.current = new PerspectiveCamera(54, innerWidth / innerHeight, 0.1, 100);
-    camera.current.position.z = 52;
+    camera.current = new PerspectiveCamera(
+      capture?.fov ?? SPHERE_CAMERA.fov,
+      innerWidth / innerHeight,
+      0.1,
+      100
+    );
+    camera.current.position.z = SPHERE_CAMERA.z;
 
     scene.current = new Scene();
 
@@ -149,15 +160,18 @@ export const DisplacementSphere = props => {
       renderer.current.render(scene.current, camera.current);
     }
 
-    if (width <= media.mobile) {
+    if (capture) {
+      sphere.current.position.x = SPHERE_DESKTOP.x;
+      sphere.current.position.y = SPHERE_DESKTOP.y;
+    } else if (width <= media.mobile) {
       sphere.current.position.x = 14;
       sphere.current.position.y = 10;
     } else if (width <= media.tablet) {
       sphere.current.position.x = 18;
       sphere.current.position.y = 14;
     } else {
-      sphere.current.position.x = 22;
-      sphere.current.position.y = 16;
+      sphere.current.position.x = SPHERE_DESKTOP.x;
+      sphere.current.position.y = SPHERE_DESKTOP.y;
     }
   }, [reduceMotion, windowSize]);
 

@@ -39,8 +39,12 @@ function useReducedMotion() {
  * as one timeline, so each stays small and only the part on screen downloads.
  */
 // layout="wide" puts the chapters under a bigger laptop at every width (Clipper's footage is small text)
-export function FootagePlayer({ title, label, clip, chapters, captions, links = [], layout }) {
+export function FootagePlayer({ title, label, clip, chapters, captions, focus = null, links = [], layout }) {
   const video = useRef(null);
+  const screen = useRef(null);
+  // Follow the action: the screen zooms onto the part of the recording where it happens
+  const [zoom, setZoom] = useState(true);
+  const [full, setFull] = useState(false);
   const frame = useRef(0);
   const reduced = useReducedMotion();
   const [time, setTime] = useState(0);
@@ -146,15 +150,6 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
     [load, parts]
   );
 
-  // The recording on its own, filling the screen: the in-page laptop is small on a short window
-  const fullscreen = useCallback(() => {
-    const el = video.current;
-    if (!el) return;
-    if (document.fullscreenElement) document.exitFullscreen?.();
-    else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
-    else el.webkitEnterFullscreen?.();
-  }, []);
-
   const chapter = activeIndex(chapters, time);
 
   // Where the chapters scroll sideways (phones), keep the one playing in view.
@@ -167,6 +162,31 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
     const left = el.scrollLeft + item.getBoundingClientRect().left - el.getBoundingClientRect().left;
     el.scrollTo({ left, behavior: reduced ? 'auto' : 'smooth' });
   }, [chapter, reduced]);
+  // Full screen: the screen itself (video and zoom), so nothing else shows around it
+  useEffect(() => {
+    const onChange = () => setFull(document.fullscreenElement === screen.current);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  // The recording on its own, filling the display: the screen element (video and zoom), or on an
+  // iPhone, which has no element full screen, the video's own player
+  const toggleFull = useCallback(() => {
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else if (screen.current?.requestFullscreen) screen.current.requestFullscreen().catch(() => {});
+    else video.current?.webkitEnterFullscreen?.();
+  }, []);
+  const [canFull, setCanFull] = useState(false);
+  useEffect(
+    () => setCanFull(Boolean(document.fullscreenEnabled || video.current?.webkitEnterFullscreen)),
+    []
+  );
+
+  const area = zoom && !full && focus?.length ? focus[activeIndex(focus, time)] : null;
+  const zoomStyle =
+    area && area.w < 1
+      ? { transform: `scale(${1 / area.w}) translate(${-area.x * 100}%, ${-area.y * 100}%)` }
+      : undefined;
+
   const caption = captions[activeIndex(captions, time)];
   const showCaption = caption && time < (caption.end ?? Infinity);
   const duration = clip.duration;
@@ -177,10 +197,16 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
         <div className={`${frames.stage} ${styles.stage}`}>
           <figure className={frames.device} data-frame="laptop">
             <div className={frames.bezel}>
-              <div className={`${frames.screen} ${styles.screen}`}>
+              <div
+                ref={screen}
+                className={`${frames.screen} ${styles.screen}`}
+                data-frame-screen
+                data-full={full || undefined}
+              >
                 <video
                   ref={video}
                   className={styles.video}
+                  style={zoomStyle}
                   poster={clip.poster}
                   width={clip.width / 2}
                   height={clip.height / 2}
@@ -190,11 +216,16 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
                   preload={reduced ? 'metadata' : 'auto'}
                   aria-label={`${title} screen recording`}
                   onClick={toggle}
-                  onDoubleClick={fullscreen}
+                  onDoubleClick={toggleFull}
                 >
                   <source src={parts[0].webm} type="video/webm" />
                   <source src={parts[0].mp4} type="video/mp4" />
                 </video>
+                {full && (
+                  <button type="button" className={styles.exitFull} onClick={toggleFull}>
+                    Exit full screen
+                  </button>
+                )}
                 {!playing && (
                   <button
                     type="button"
@@ -213,26 +244,41 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
           </figure>
         </div>
 
-        <ol ref={list} className={styles.chapters} aria-label="Chapters">
-          {chapters.map((c, i) => (
-            <li key={c.title}>
-              <button
-                type="button"
-                className={styles.chapter}
-                data-active={i === chapter || undefined}
-                aria-current={i === chapter ? 'step' : undefined}
-                onClick={() => jump(c.start)}
-              >
-                <span className={styles.chapterNumber}>{i + 1}</span>
-                <span className={styles.chapterTitle}>{c.title}</span>
-                <span className={styles.chapterTime}>{formatTime(c.start)}</span>
-                <span className={styles.chapterBody}>
-                  <span>{c.body}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ol>
+        <div className={styles.side}>
+          <ol ref={list} className={styles.chapters} aria-label="Chapters">
+            {chapters.map((c, i) => (
+              <li key={c.title}>
+                <button
+                  type="button"
+                  className={styles.chapter}
+                  data-active={i === chapter || undefined}
+                  aria-current={i === chapter ? 'step' : undefined}
+                  onClick={() => jump(c.start)}
+                >
+                  <span className={styles.chapterNumber}>{i + 1}</span>
+                  <span className={styles.chapterTitle}>{c.title}</span>
+                  <span className={styles.chapterTime}>{formatTime(c.start)}</span>
+                  <span className={styles.chapterBody}>
+                    <span>{c.body}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+          <p className={`${frames.name} ${styles.subtitle}`} aria-live="off">
+            <span key={showCaption ? caption.text : ''} className={styles.subtitleText}>
+              {showCaption ? caption.text : '\u00a0'}
+            </span>
+          </p>
+          <div className={`${frames.caption} ${styles.footer}`}>
+            {links.map(link => (
+              <a key={link.href} className={frames.link} href={link.href} target="_blank" rel="noreferrer">
+                {link.label} ↗
+              </a>
+            ))}
+            <p className={`${frames.note} ${styles.note}`}>{label}</p>
+          </div>
+        </div>
       </div>
 
       <div className={styles.transport}>
@@ -271,39 +317,43 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
         <span className={styles.time}>
           {formatTime(time)} / {formatTime(duration)}
         </span>
-        <button
-          type="button"
-          className={styles.playButton}
-          onClick={fullscreen}
-          aria-label="Full screen"
-          title="Full screen"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden>
-            <path
-              d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-      </div>
-
-      <p className={`${frames.name} ${styles.subtitle}`} aria-live="off">
-        <span key={showCaption ? caption.text : ''} className={styles.subtitleText}>
-          {showCaption ? caption.text : '\u00a0'}
-        </span>
-      </p>
-
-      <div className={`${frames.caption} ${styles.footer}`}>
-        {links.map(link => (
-          <a key={link.href} className={frames.link} href={link.href} target="_blank" rel="noreferrer">
-            {link.label} ↗
-          </a>
-        ))}
-        <p className={`${frames.note} ${styles.note}`}>{label}</p>
+        {focus?.length > 0 && (
+          <button
+            type="button"
+            className={styles.toolButton}
+            aria-pressed={zoom}
+            onClick={() => setZoom(value => !value)}
+            title={zoom ? 'Show the whole screen' : 'Zoom in on the action'}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" strokeWidth="1.8" />
+              <path d="M15 15l5 5M8 10.5h5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+              {!zoom && <path d="M10.5 8v5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />}
+            </svg>
+            <span>Follow action</span>
+          </button>
+        )}
+        {canFull && (
+          <button
+            type="button"
+            className={styles.toolButton}
+            data-icon-only
+            onClick={toggleFull}
+            aria-label={full ? 'Exit full screen' : 'Full screen'}
+            title={full ? 'Exit full screen' : 'Full screen'}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path
+                d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        )}
       </div>
     </div>
   );

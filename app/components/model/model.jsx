@@ -30,7 +30,6 @@ import {
   Vector2,
   Vector3,
   WebGLRenderTarget,
-  WebGLRenderer,
 } from 'three';
 import { HorizontalBlurShader, VerticalBlurShader } from 'three-stdlib';
 import { resolveSrcFromSrcSet } from '~/utils/image';
@@ -41,6 +40,7 @@ import {
   loadScreenTexture,
   modelLoader,
   removeLights,
+  createRenderer,
 } from '~/utils/three';
 import { ModelAnimationType } from './device-models';
 import {
@@ -283,14 +283,13 @@ export const Model = forwardRef(function Model(
   useEffect(() => {
     const { clientWidth, clientHeight } = container.current;
 
-    renderer.current = new WebGLRenderer({
+    renderer.current = createRenderer({
       canvas: canvas.current,
       alpha: true,
       // The devices are mostly long thin edges (bezels, the island, keys): without MSAA
       // they stair-step, worst on 1x screens
       antialias: true,
       powerPreference: 'high-performance',
-      failIfMajorPerformanceCaveat: true,
     });
 
     sizeRenderer(renderer.current, clientWidth, clientHeight);
@@ -479,8 +478,9 @@ export const Model = forwardRef(function Model(
     const state = dive.current;
     const x = state ? state.rotation.x * (1 - state.t) : rotationX.get();
     const y = state ? state.rotation.y * (1 - state.t) : rotationY.get();
-    modelGroup.current.rotation.x = x;
-    modelGroup.current.rotation.y = y;
+    // Never draw a non-finite tilt: it would put every screen at NaN
+    modelGroup.current.rotation.x = Number.isFinite(x) ? x : 0;
+    modelGroup.current.rotation.y = Number.isFinite(y) ? y : 0;
   }, [rotationX, rotationY]);
 
   // Handle render passes for a single frame. shadow: false reuses the last
@@ -587,6 +587,7 @@ export const Model = forwardRef(function Model(
     if (!isInViewport || reduceMotion) return;
     let frame;
     let pointer = null;
+    let lastTarget = { x: rotationX.get(), y: rotationY.get() };
 
     const update = () => {
       frame = undefined;
@@ -616,8 +617,11 @@ export const Model = forwardRef(function Model(
           targetX = MathUtils.clamp(ny, -1, 1) * maxTilt;
         }
       }
-      rotationY.set(targetY);
-      rotationX.set(targetX);
+      // A spring set again to the value it rests on can emit a NaN frame: set it only
+      // when the target moves
+      if (targetY !== lastTarget.y) rotationY.set(targetY);
+      if (targetX !== lastTarget.x) rotationX.set(targetX);
+      lastTarget = { x: targetX, y: targetY };
     };
 
     const request = () => {
@@ -653,8 +657,8 @@ export const Model = forwardRef(function Model(
       window.removeEventListener('scroll', request);
       // Out of view: settle straight, so it comes back facing forward
       if (!dive.current) {
-        rotationX.set(0);
-        rotationY.set(0);
+        if (rotationX.get() !== 0) rotationX.set(0);
+        if (rotationY.get() !== 0) rotationY.set(0);
       }
     };
   }, [isInViewport, measureRestOutline, reduceMotion, rotationX, rotationY]);
@@ -1076,6 +1080,8 @@ const Device = ({
   // The clock and icons on it, and the dimmed parts (battery outline)
   const statusGlyphs = useRef({});
   const videoShown = useRef(false);
+  // Swaps the screen from its still to the recording; called on the first frame played
+  const showVideo = useRef();
   const stillFailed = useRef(false);
   const placeholderFaded = useRef(false);
   const [screenVideo, setScreenVideo] = useState();
@@ -1159,6 +1165,12 @@ const Device = ({
       let loadFullResTexture;
       let playAnimation;
 
+      // The sharp still is fetched and decoded now, while the scene is mounted a viewport
+      // ahead, not once the device is on screen: decoded on reveal, it left the screen
+      // black for seconds on a phone, often until the section had scrolled away
+      const stillTexture = resolveSrcFromSrcSet(texture).then(loadScreenTexture);
+      stillTexture.catch(() => {});
+
       const [placeholder, gltf] = await Promise.all([
         loadScreenTexture(texture.placeholder),
         modelLoader.loadAsync(url),
@@ -1218,8 +1230,7 @@ const Device = ({
 
           loadFullResTexture = async () => {
             try {
-              const image = await resolveSrcFromSrcSet(texture);
-              const fullSize = await loadScreenTexture(image);
+              const fullSize = await stillTexture;
               await applyScreenTexture(fullSize, node);
             } catch {
               // Keep the placeholder; a screen recording may still take over
@@ -1328,7 +1339,13 @@ const Device = ({
   useEffect(() => {
     if (!loadDevice || loading.current) return;
     loading.current = loadDevice.start();
-    loading.current.catch(() => {});
+    loading.current
+      .then(() => {
+        // Counts devices ready to reveal: scripts/capture-3d.mjs waits on it
+        const element = container.current;
+        if (element) element.dataset.devicesReady = Number(element.dataset.devicesReady ?? 0) + 1;
+      })
+      .catch(() => {});
   }, [loadDevice]);
 
   useEffect(() => {
@@ -1411,7 +1428,14 @@ const Device = ({
       );
     };
 
-    const onLoadedData = () => {
+    // The still stays on until the recording has played a frame. It used to swap on
+    // loadeddata, but iOS Safari hands WebGL a black frame from a video that has loaded
+    // and not played: a screen whose clip was waiting for a playback slot, or whose play()
+    // was refused, sat black instead of showing its still.
+    let swapping = false;
+    const onFirstFrame = () => {
+      if (swapping) return;
+      swapping = true;
       stillApplied.promise.then(warmVideoShader).then(() => {
         if (disposed || !screenNode.current) return;
         const { material } = screenNode.current;
@@ -1426,19 +1450,26 @@ const Device = ({
           renderer.current.capabilities.getMaxAnisotropy()
         );
         material.map = screen.texture;
+        // A video map needs its own program: three decodes a video's sRGB in the shader
+        // (DECODE_VIDEO_TEXTURE), and only when the program is built. Swapped in under the
+        // still's program, the video drew without that decode, washed out (about 60% of its
+        // saturation, 70% of its contrast). warmVideoShader has compiled this program already,
+        // so the rebuild is a cache hit, not a stall.
+        material.needsUpdate = true;
         videoShown.current = true;
-        video.dataset.shown = 'true';
+        // The element on screen now: a playlist may have swapped since the mount
+        screen.video.dataset.shown = 'true';
         if (stillFailed.current) fadeOutPlaceholder();
         else requestScreenRender();
       });
     };
 
-    video.addEventListener('loadeddata', onLoadedData, { once: true });
+    showVideo.current = onFirstFrame;
     setScreenVideo(screen);
 
     return () => {
       disposed = true;
-      video.removeEventListener('loadeddata', onLoadedData);
+      showVideo.current = null;
       unsubscribeSwap();
       screen.dispose();
     };
@@ -1487,6 +1518,8 @@ const Device = ({
         frameHandle = undefined;
         if (current !== generation) return;
         if (videoShown.current) requestScreenRender();
+        // Playing, with a frame of its own: the still can give way to it
+        else if (video.readyState >= 2 && video.currentTime > 0) showVideo.current?.();
         scheduleFrame(current);
       };
       frameElement = video;

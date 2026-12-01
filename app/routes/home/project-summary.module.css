@@ -137,28 +137,25 @@
     }
 
     @media (--mediaTablet) {
-      --width: 140%;
+      /* Smaller and a little right: the laptop's corner stays clear of the side nav */
+      --width: 125%;
 
       top: 10%;
-      left: 0;
+      left: 2%;
     }
 
-    /* Preview sits left of the text on alternate rows: bleed off the left edge, not into the text.
-       On laptop-sized windows that edge is under the side nav, so the scene is a little smaller
-       and starts clear of it */
+    /* Preview sits left of the text on alternate rows. The mouse tilt swings the laptop
+       toward the side nav on one side and the text on the other, so the scene is smaller
+       and centred between them to stay clear of both at full tilt */
     .summary[data-alternate='true'] & {
-      left: -14%;
+      --width: 140%;
 
-      @media (--mediaLaptop) {
-        --width: 155%;
-
-        left: -3%;
-      }
+      left: -5%;
 
       @media (--mediaTablet) {
-        --width: 140%;
+        --width: 125%;
 
-        left: 0;
+        left: 2%;
       }
     }
 
@@ -170,9 +167,9 @@
       left: 20%;
 
       @media (--mediaTablet) {
-        --width: 140%;
+        --width: 125%;
 
-        left: 0;
+        left: 2%;
       }
     }
   }
@@ -209,21 +206,17 @@
     top: 6%;
     left: 14%;
 
-    /* Left of the text on alternate rows: the phone must stay clear of the title, and on
-       laptop-sized windows the laptop must stay clear of the side nav */
+    /* Left of the text on alternate rows: the laptop must stay clear of the side nav and
+       the phone clear of the title, at full mouse tilt either way */
     .summary[data-alternate='true'] & {
-      left: -10%;
+      --width: 145%;
 
-      @media (--mediaLaptop) {
-        --width: 155%;
-
-        left: 14%;
-      }
+      left: 11%;
 
       @media (--mediaTablet) {
-        --width: 140%;
+        --width: 125%;
 
-        left: 0;
+        left: 8%;
       }
 
       @media (--mediaMobile) {
@@ -234,10 +227,11 @@
     }
 
     @media (--mediaTablet) {
-      --width: 140%;
+      /* Smaller and further right: the laptop's corner stays clear of the side nav */
+      --width: 125%;
 
       top: 10%;
-      left: 0;
+      left: 8%;
     }
 
     /* Two devices side by side: scale the scene down so the laptop clears the left edge */
@@ -255,9 +249,9 @@
       left: 24%;
 
       @media (--mediaTablet) {
-        --width: 140%;
+        --width: 125%;
 
-        left: 0;
+        left: 8%;
       }
 
       @media (--mediaMobile) {
@@ -482,11 +476,21 @@
    overlaps its foot, so it reads as part of the scene rather than a label on it. Solid,
    quiet ink, legible at a glance; it decodes in with the section. */
 .category {
+  /* Centred by layout, not translate: -50%. The word starts empty and grows as it
+     decodes, and Safari resolves a percentage translate once, when its transition
+     starts: the word sat right of centre, cut off by the window's edge on phones, then
+     jumped back when the slide-in ended. Here a flex row centres a box the width of the
+     finished word (.categoryWord), so the word never moves sideways. */
+  --categoryCentre: 50%;
+
   position: absolute;
   z-index: 0;
-  left: 50%;
+  left: calc(var(--categoryCentre) - 50%);
+  width: 100%;
   top: 5%;
-  translate: -50% 24px;
+  display: flex;
+  justify-content: center;
+  translate: 0 24px;
   color: color-mix(in lab, var(--text) 16%, transparent);
   font-size: clamp(64px, 8.4vw, 148px);
   font-weight: var(--fontWeightBold);
@@ -503,20 +507,22 @@
 
   &[data-visible='true'] {
     opacity: 1;
-    translate: -50% 0;
+    translate: 0 0;
   }
 
   /* Centred over the laptop, which sits left of the phone in the pair */
   &[data-device='laptop-phone'] {
-    left: 42%;
+    --categoryCentre: 42%;
   }
 
   @media (--mediaReduceMotion) {
-    translate: -50% 0;
+    translate: 0 0;
   }
 
+  /* Small enough that the longest word (Commerce), and its wider scramble glyphs, fit
+     inside a 320 px window */
   @media (--mediaMobile) {
-    font-size: clamp(48px, 16vw, 80px);
+    font-size: clamp(40px, 13vw, 72px);
   }
 
   /* Light mode: dark enough to read at a glance (over 3:1, the large-text minimum) */
@@ -524,6 +530,27 @@
     color: color-mix(in lab, var(--text) 46%, transparent);
   }
 }
+
+/* A word box the width of the finished word, whatever the decode draws */
+.categoryWord {
+  display: grid;
+}
+
+.categorySizer,
+.categoryDecoder {
+  grid-area: 1 / 1;
+}
+
+.categorySizer {
+  visibility: hidden;
+}
+
+/* No width of its own: glyphs wider than the letters they become spill right of the
+   box instead of widening it, which re-centred the word and slid the letters left */
+.categoryDecoder {
+  width: 0;
+}
+
 
 
 /* Hover or keyboard focus on the device: the light under it widens. Nothing above the
@@ -538,5 +565,53 @@
     scale: 1.12 1;
     transition-delay: 0ms;
     transition-duration: 500ms;
+  }
+}
+
+/* No-WebGL fallback: the project's screen stills in plain device frames */
+.stills {
+  grid-area: 1 / 1;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8%;
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity 600ms ease 200ms,
+    transform 600ms var(--bezierFastoutSlowin, ease) 200ms;
+
+  &[data-visible='true'] {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.still {
+  display: block;
+  height: auto;
+  border: 10px solid #111;
+  border-radius: 14px;
+  background: #111;
+  box-shadow: 0 24px 48px -16px rgb(0 0 0 / 0.35);
+
+  &[data-phone='false'] {
+    width: 62%;
+  }
+
+  &[data-phone='true'] {
+    width: 34%;
+    max-width: 260px;
+    border-width: 8px;
+    border-radius: 28px;
+  }
+
+  /* Laptop with a phone in front of its right edge, as in the 3D scene */
+  .stills[data-device='laptop-phone'] &[data-phone='true'] {
+    width: 18%;
+    margin-left: -8%;
+    margin-top: 10%;
   }
 }

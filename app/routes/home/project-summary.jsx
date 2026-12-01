@@ -4,6 +4,8 @@ import { DecoderText } from '~/components/decoder-text';
 import { Heading } from '~/components/heading';
 import { deviceModels } from '~/components/model/device-models';
 import { preloadDemo } from '~/demos';
+import { RecordedDevice, hasRecordedDevice } from '~/components/recorded-3d';
+import { SceneBoundary } from '~/components/scene-boundary';
 import { Section } from '~/components/section';
 import { Text } from '~/components/text';
 import { useTheme } from '~/components/theme-provider';
@@ -14,6 +16,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { loadImageFromSrcSet } from '~/utils/image';
 import { media } from '~/utils/style';
 import { useHydrated } from '~/hooks/useHydrated';
+import { fitToNav } from './nav-clearance';
 import styles from './project-summary.module.css';
 
 const importModel = () => import('~/components/model');
@@ -49,7 +52,7 @@ export function ProjectSummary({
   const [sceneMounted, setSceneMounted] = useState(false);
   const modelRef = useRef();
   const { theme } = useTheme();
-  const { width } = useWindowSize();
+  const { width, height } = useWindowSize();
   const isHydrated = useHydrated();
   const titleId = `${id}-title`;
   const isMobile = width <= media.tablet;
@@ -58,8 +61,14 @@ export function ProjectSummary({
   // The laptop's still is also what the dive zooms to fill the window, so pick the
   // candidate for the full window width, not the resting screen's (40vw picked the
   // 1280 px still at 1440 @2x, then the dive stretched it to 2880 px)
-  const laptopSizes = '100vw';
+  // On a phone, though, 100vw at 3x picked the 2560 px still for a 1320 px window: four
+  // times the pixels to fetch and decode, and the laptop sat black while they came in.
+  // 90vw keeps it on the 1280 px still there, near the window's own width.
+  const laptopSizes = `(max-width: ${media.mobile}px) 90vw, 100vw`;
   const nearViewport = useInViewport(sectionRef, true, nearViewportOptions);
+  const sceneBoxRef = useRef();
+  // Height too: a short window hides the side nav
+  useNavClearance(sceneBoxRef, alternate && !isMobile ? model.type : null, `${width}x${height}`);
 
   useEffect(() => {
     if (!nearViewport || !isHydrated) return;
@@ -261,8 +270,49 @@ export function ProjectSummary({
         data-visible={visible}
         data-device={model.type}
       >
-        <DecoderText text={category} start={visible} delay={500} />
+        {/* The finished word, invisible, sizes the box; the decode is drawn from its left
+            edge and adds no width, so the box is centred where the word ends up from the
+            first frame, and each letter lands where it stays */}
+        <span className={styles.categoryWord}>
+          <span className={styles.categorySizer}>{category}</span>
+          <DecoderText
+            className={styles.categoryDecoder}
+            text={category}
+            start={visible}
+            delay={500}
+          />
+        </span>
       </span>
+    );
+  }
+
+  // Shown only where WebGL can't start at all (remote browser isolation, some locked-down
+  // work machines): the screen stills the 3D devices would wear, in simple frames, so the
+  // project is still visible. Everywhere else the 3D scene renders as before.
+  function renderStills(models, visible) {
+    return (
+      <div className={styles.stills} data-device={model.type} data-visible={visible}>
+        {models.map(({ texture, width, height }, i) => {
+          const isPhone = width < height;
+          // The phone scene shows the same still twice: one handset is enough here
+          if (model.type === 'phone' && i > 0) return null;
+          return (
+            <img
+              key={i}
+              className={styles.still}
+              data-phone={isPhone}
+              src={texture.srcSet.split(' ')[0]}
+              srcSet={texture.srcSet}
+              sizes={texture.sizes}
+              width={width}
+              height={height}
+              alt={i === 0 ? model.alt : ''}
+              loading="lazy"
+              decoding="async"
+            />
+          );
+        })}
+      </div>
     );
   }
 
@@ -270,25 +320,38 @@ export function ProjectSummary({
     const { cameraPosition, showDelay, models } = getSceneProps();
     return (
       <>
-        <div className={styles.model} data-device={model.type}>
+        <div className={styles.model} data-device={model.type} ref={sceneBoxRef}>
           {renderFloor(model.type, visible)}
           {category && renderCategory(visible)}
           {!modelLoaded && (
             <Loader center className={styles.loader} data-visible={visible} />
           )}
           {isHydrated && (visible || sceneMounted) && (
-            <Suspense>
-              <Model
-                alt={model.alt}
-                cameraPosition={cameraPosition}
-                showDelay={showDelay}
-                onLoad={handleModelLoad}
-                show={visible}
-                models={models}
-                ref={modelRef}
-                diveTarget={model.type === 'laptop-phone' ? 'all' : 'screen'}
-              />
-            </Suspense>
+            <SceneBoundary
+              onError={handleModelLoad}
+              fallback={
+                // Without WebGL: the recorded reveal of these same devices, or failing
+                // that, their screen stills in plain frames
+                hasRecordedDevice(id) ? (
+                  <RecordedDevice id={id} visible={visible} alt={model.alt} />
+                ) : (
+                  renderStills(models, visible)
+                )
+              }
+            >
+              <Suspense>
+                <Model
+                  alt={model.alt}
+                  cameraPosition={cameraPosition}
+                  showDelay={showDelay}
+                  onLoad={handleModelLoad}
+                  show={visible}
+                  models={models}
+                  ref={modelRef}
+                  diveTarget={model.type === 'laptop-phone' ? 'all' : 'screen'}
+                />
+              </Suspense>
+            </SceneBoundary>
           )}
         </div>
       </>
@@ -353,4 +416,72 @@ export function ProjectSummary({
       </div>
     </Section>
   );
+}
+
+// A device left of its text is narrowed until it clears the side nav (nav-clearance.js).
+// Measured with no fit applied, on mount and whenever the window size changes. Sizes are
+// set as a share of the column, like the CSS's own 180%, so the box never widens its grid
+// column. It moves with `left` (the box is already position: relative), never a transform
+// or translate: those would become the containing block of the dive's fixed canvas.
+// Never while a demo is open or opening (the dive measured this box): it fits once the
+// demo has closed instead.
+function useNavClearance(boxRef, device, windowSize) {
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const props = ['--width', 'width', 'max-width', 'left'];
+    const reset = () => props.forEach(prop => box.style.removeProperty(prop));
+    const takeoverOpen = () => {
+      const takeover = document.querySelector('[role="dialog"][data-phase]');
+      return !!takeover && takeover.dataset.phase !== 'closed';
+    };
+
+    const fit = () => {
+      reset();
+      if (!device) return;
+      const nav = document.querySelector('header nav');
+      const navRect = nav?.getBoundingClientRect();
+      const navRight = navRect && navRect.width > 0 ? navRect.right : 0;
+      const rect = box.getBoundingClientRect();
+      const result = fitToNav({ box: rect, navRight, device });
+      const column = box.parentElement?.clientWidth;
+      if (!result || !column) return;
+      const left = parseFloat(getComputedStyle(box).left) || 0;
+      const share = `${(result.width / column) * 100}%`;
+      // min-width alone cannot go below the column width (it is a stretched grid item)
+      box.style.setProperty('--width', share);
+      box.style.setProperty('width', share);
+      box.style.setProperty('max-width', share);
+      // The box is centred in its column, so narrowing it already moved it part of the way
+      const moved = box.getBoundingClientRect().left - rect.left;
+      box.style.setProperty('left', `${left + result.shift - moved}px`);
+    };
+
+    if (!takeoverOpen()) {
+      fit();
+      return;
+    }
+    // Leave the box as it is under the open demo; fit once the demo is gone
+    const observer = new MutationObserver(() => {
+      if (takeoverOpen()) return;
+      observer.disconnect();
+      fit();
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-phase'],
+    });
+    return () => observer.disconnect();
+  }, [boxRef, device, windowSize]);
+
+  // Leaving the page (or the row) takes the fit with it
+  useEffect(() => {
+    const box = boxRef.current;
+    return () =>
+      ['--width', 'width', 'max-width', 'left'].forEach(prop =>
+        box?.style.removeProperty(prop)
+      );
+  }, [boxRef]);
 }

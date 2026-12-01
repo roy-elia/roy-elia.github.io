@@ -18,7 +18,14 @@
   @media (--mediaMobile) {
     margin-top: 0;
     padding-top: var(--space4XL);
+    /* clip, not hidden: hidden makes this a scroll container, and iOS Safari then drew
+       the devices and buttons inside it over the fixed navbar while scrolling. Safari
+       before 16 has no clip and keeps hidden. */
     overflow-x: hidden;
+
+    @supports (overflow-x: clip) {
+      overflow-x: clip;
+    }
   }
 
   @media (--mediaMobile), (--mediaMobileLS) {

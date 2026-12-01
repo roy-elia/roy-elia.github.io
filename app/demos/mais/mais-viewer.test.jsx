@@ -60,6 +60,12 @@ describe('liveStatus', () => {
     expect(liveStatus('ready', 'timeout')).toBe('ready');
   });
 
+  it('an unreachable server fails even a frame that fired load (the browser error page)', () => {
+    expect(liveStatus('ready', 'unreachable')).toBe('failed');
+    expect(liveStatus('loading', 'unreachable')).toBe('failed');
+    expect(liveStatus('slow', 'unreachable')).toBe('failed');
+  });
+
   it('an error fails a loading frame but not a loaded one', () => {
     expect(liveStatus('loading', 'error')).toBe('failed');
     expect(liveStatus('slow', 'error')).toBe('failed');
