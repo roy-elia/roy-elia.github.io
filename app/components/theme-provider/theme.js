@@ -112,6 +112,8 @@ const dark = {
   backgroundLight: 'oklch(21.78% 0 0)',
   primary: 'oklch(84% 0.21 142)',
   accent: 'oklch(84% 0.21 142)',
+  // Bright fill behind black text (text selection)
+  highlight: 'oklch(84% 0.21 142)',
   error: 'oklch(65.91% 0.249 13.76)',
   text: 'var(--white)',
   textTitle: 'var(--text)',
@@ -123,12 +125,15 @@ const light = {
   background: 'oklch(96.12% 0 0)',
   backgroundLight: 'var(--white)',
   primary: 'var(--black)',
-  accent: 'oklch(84% 0.21 142)',
-  error: 'oklch(63.17% 0.259 25.41)',
+  // The dark theme's neon green is unreadable on a light page: this deeper green
+  // keeps the brand hue at over 4.5:1 against the background
+  accent: 'oklch(50% 0.16 142)',
+  highlight: 'oklch(84% 0.21 142)',
+  error: 'oklch(52% 0.2 25.41)',
   text: 'var(--black)',
-  textTitle: 'color-mix(in lab, var(--text) 90%, transparent)',
-  textBody: 'color-mix(in lab, var(--text) 75%, transparent)',
-  textLight: 'color-mix(in lab, var(--text) 55%, transparent)',
+  textTitle: 'color-mix(in lab, var(--text) 92%, transparent)',
+  textBody: 'color-mix(in lab, var(--text) 80%, transparent)',
+  textLight: 'color-mix(in lab, var(--text) 66%, transparent)',
 };
 
 export const tokens = {

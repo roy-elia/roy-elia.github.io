@@ -40,7 +40,7 @@
   }
 
   :global(::selection) {
-    background: var(--accent);
+    background: var(--highlight);
     color: var(--black);
   }
 
