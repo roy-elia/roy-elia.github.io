@@ -282,6 +282,16 @@
   overflow: hidden;
 }
 
+.liveUnderlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  user-select: none;
+}
+
 .livePoster {
   position: absolute;
   inset: 0;
@@ -310,7 +320,8 @@
     opacity: 1;
   }
 
-  .livePoster {
+  .livePoster,
+  .liveUnderlay {
     opacity: 0;
   }
 }
