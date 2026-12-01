@@ -1069,6 +1069,10 @@ const Device = ({
         }
 
         if (node.name === 'StatusGlyphs') statusGlyphs.current.bright = node;
+        // A real Mac recording carries its own menu bar: the model's would show a second one
+        if (model.video?.ownMenuBar && (node.name === 'MenuGlyphs' || node.name === 'MenuGlyphsDim')) {
+          node.visible = false;
+        }
         if (node.name === 'StatusGlyphsDim') statusGlyphs.current.dim = node;
 
         if (node.name === MeshType.StatusTint) {

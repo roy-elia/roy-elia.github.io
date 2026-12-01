@@ -127,7 +127,7 @@ const seg = (src, start, length = CLIP) => {
 };
 
 const loopIds = {
-  mais: LAPTOP_LOOP,
+  // mais: a pass down the real site, made by scripts/capture-chronolex.mjs
   iris: LAPTOP_LOOP,
   clipper: LAPTOP_LOOP,
 };
