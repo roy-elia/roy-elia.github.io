@@ -208,7 +208,8 @@ test('the expand never squashes the demo: one scale on both axes', async ({ page
   });
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/');
-  const button = await settle(page, 'iris');
+  // Chronolex grows as one layer; Iris and Clipper move their own laptop frame instead
+  const button = await settle(page, 'mais');
   await button.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toHaveAttribute('data-path', 'expand');
@@ -226,6 +227,39 @@ test('the expand never squashes the demo: one scale on both axes', async ({ page
     expect(matrix.c).toBe(0);
     // ...and clipped to the device's rect rather than stretched to it
     expect(clip).toMatch(/^inset\(/);
+  }
+  await dialog.evaluate(node => node.__takeover.finish());
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('a laptop demo that lands on its own frame is never squashed either', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__takeoverProbe = { hold: true };
+  });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/');
+  const button = await settle(page, 'iris');
+  await button.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-path', 'expand');
+  await page.waitForFunction(() => document.querySelector('[role=dialog]')?.__takeover);
+  for (const p of [0.25, 0.5, 0.75]) {
+    const { matrix, layer } = await dialog.evaluate((node, at) => {
+      node.__takeover.seek(at);
+      const frame = node.querySelector('[data-frame="laptop"]');
+      return {
+        matrix: new DOMMatrix(getComputedStyle(frame).transform),
+        layer: getComputedStyle(node).transform,
+      };
+    }, p);
+    // The layer stays put; the laptop frame grows with one scale on x and y, no skew
+    expect(layer).toBe('none');
+    expect(matrix.a).toBeLessThan(1);
+    expect(Math.abs(matrix.a - matrix.d)).toBeLessThan(1e-3);
+    expect(matrix.b).toBe(0);
+    expect(matrix.c).toBe(0);
   }
   await dialog.evaluate(node => node.__takeover.finish());
   await expect(dialog).toHaveAttribute('data-phase', 'open');
@@ -360,19 +394,22 @@ test('resize while open', async ({ page }) => {
   // What shows: the expand draws with one scale and a clip, so the visible box is the
   // transformed box minus the clip's insets (in the box's own pixels, times the scale)
   const landed = await dialog.evaluate(node => {
-    const r = node.getBoundingClientRect();
-    const s = r.width / node.offsetWidth;
-    const inset = getComputedStyle(node).clipPath.match(/^inset\(([^)]*)\)/);
-    const [t = 0, rt = t, b = t, l = rt] = inset
-      ? inset[1].split(/\s+/).map(parseFloat)
-      : [];
+    // Iris lands its own laptop frame on the device: what shows is that frame's screen,
+    // below its menu-bar strip (the top border), scaled with the frame. The layer itself
+    // stays put: a fall back to the whole-layer path returns null and fails the test
+    const screen = node.querySelector('[data-frame="laptop"] [data-frame-screen]');
+    if (!screen || getComputedStyle(node).transform !== 'none') return null;
+    const b = screen.getBoundingClientRect();
+    const sx = b.width / screen.offsetWidth;
+    const sy = b.height / screen.offsetHeight;
     return {
-      x: r.x + l * s,
-      y: r.y + t * s,
-      width: r.width - (l + rt) * s,
-      height: r.height - (t + b) * s,
+      x: b.x + screen.clientLeft * sx,
+      y: b.y + screen.clientTop * sy,
+      width: screen.clientWidth * sx,
+      height: screen.clientHeight * sy,
     };
   });
+  expect(landed).not.toBeNull();
   const expected = await button.evaluate(node => {
     const viewport = { width: innerWidth, height: innerHeight };
     const onScreen = r =>

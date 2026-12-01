@@ -821,10 +821,10 @@ export function ClipperDesktop({ active = true, footer = null }) {
   return (
     <div className={styles.wrap} ref={root} data-reduced={reduced || undefined}>
       <div className={styles.main}>
-        <figure className={styles.figure}>
+        <figure className={styles.figure} data-frame="laptop">
           {/* The laptop is the other demos' (casa/pdp-viewer.module.css): bezel, camera and base */}
           <div className={styles.bezel}>
-          <div className={styles.screen}>
+          <div className={styles.screen} data-frame-screen>
             <div className={styles.desktop} ref={desktopRef} data-testid="clipper-desktop" data-dragging={drag ? '' : undefined}>
               {/* Menu bar */}
               <div className={styles.menubar}>

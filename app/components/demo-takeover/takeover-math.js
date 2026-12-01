@@ -1,11 +1,11 @@
 // Timing and rect geometry for the demo takeover. Rects are {x, y, width, height} in CSS px.
-export const DIVE_MS = 900;
+export const DIVE_MS = 720;
 export const HANDOVER_MS = 150;
-export const EXPAND_MS = 500;
+export const EXPAND_MS = 420;
 export const FADE_MS = 200;
 // A close from a full-window demo: quick, so the page is back before it is missed
-export const CLOSE_MS = 360;
-export const DIVE_EASE = [0.65, 0, 0.35, 1];
+export const CLOSE_MS = 320;
+export const DIVE_EASE = [0.7, 0, 0.2, 1];
 // Share of the dive's time at which the demo starts to take over from the canvas
 export const HANDOVER_START = (DIVE_MS - HANDOVER_MS) / DIVE_MS;
 
