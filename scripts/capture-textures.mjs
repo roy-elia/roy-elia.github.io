@@ -1,4 +1,6 @@
 // Screenshots every live demo into app/assets/demo-<id>[-large|-placeholder].jpg.
+// POSTER=1 writes demo-<id>-poster[-large].jpg instead (no placeholder): the zoom-in poster
+// of a demo whose home screen still is something else (see app/demos/posters.js).
 // Builds the site, serves build/client on CAPTURE_PORT (default 4699), captures, stops.
 // SKIP_BUILD=1 reuses an existing build/client.
 import { spawn, execSync } from 'node:child_process';
@@ -57,8 +59,9 @@ try {
       await page.addStyleTag({ content: '[data-demo-home] { display: none !important; }' });
       await page.waitForTimeout(1500);
       const png = await page.screenshot();
-      await jpeg(png, `demo-${project.id}${suffix}`);
-      if (scale === 1) {
+      const poster = process.env.POSTER ? '-poster' : '';
+      await jpeg(png, `demo-${project.id}${poster}${suffix}`);
+      if (scale === 1 && !poster) {
         await sharp(png)
           .resize(20)
           .blur(1)

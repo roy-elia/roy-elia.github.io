@@ -38,7 +38,8 @@ function useReducedMotion() {
  * A long clip may instead list `parts`: [{ start, duration, webm, mp4 }], short files played back to back
  * as one timeline, so each stays small and only the part on screen downloads.
  */
-export function FootagePlayer({ title, label, clip, chapters, captions, links = [] }) {
+// layout="wide" puts the chapters under a bigger laptop at every width (Clipper's footage is small text)
+export function FootagePlayer({ title, label, clip, chapters, captions, links = [], layout }) {
   const video = useRef(null);
   const frame = useRef(0);
   const reduced = useReducedMotion();
@@ -145,6 +146,15 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
     [load, parts]
   );
 
+  // The recording on its own, filling the screen: the in-page laptop is small on a short window
+  const fullscreen = useCallback(() => {
+    const el = video.current;
+    if (!el) return;
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    else el.webkitEnterFullscreen?.();
+  }, []);
+
   const chapter = activeIndex(chapters, time);
 
   // Where the chapters scroll sideways (phones), keep the one playing in view.
@@ -162,7 +172,7 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
   const duration = clip.duration;
 
   return (
-    <div className={styles.player}>
+    <div className={styles.player} data-layout={layout}>
       <div className={styles.main}>
         <div className={`${frames.stage} ${styles.stage}`}>
           <figure className={frames.device} data-frame="laptop">
@@ -180,6 +190,7 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
                   preload={reduced ? 'metadata' : 'auto'}
                   aria-label={`${title} screen recording`}
                   onClick={toggle}
+                  onDoubleClick={fullscreen}
                 >
                   <source src={parts[0].webm} type="video/webm" />
                   <source src={parts[0].mp4} type="video/mp4" />
@@ -260,6 +271,24 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
         <span className={styles.time}>
           {formatTime(time)} / {formatTime(duration)}
         </span>
+        <button
+          type="button"
+          className={styles.playButton}
+          onClick={fullscreen}
+          aria-label="Full screen"
+          title="Full screen"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <path
+              d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
       </div>
 
       <p className={`${frames.name} ${styles.subtitle}`} aria-live="off">

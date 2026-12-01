@@ -57,7 +57,7 @@
   margin: 0;
   flex: 1 1 auto;
   min-width: 0;
-  max-width: min(1080px, calc((100vh - 220px) * 1.75));
+  max-width: min(1080px, calc((100vh - 310px) * 1.75));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1788,4 +1788,322 @@
   .base {
     display: none;
   }
+}
+
+/* ---- Guided tour: the step strip and sentence under the laptop ---- */
+.caption {
+  flex-wrap: wrap;
+  row-gap: 8px;
+  padding-top: 14px;
+}
+
+.steps {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 4px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--textLight);
+  background: color-mix(in lab, var(--text) 4%, transparent);
+
+  &[aria-current='step'] {
+    color: var(--textTitle);
+    background: color-mix(in lab, var(--primary) 16%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in lab, var(--primary) 55%, transparent);
+  }
+
+  &[data-done] {
+    color: var(--textBody);
+  }
+}
+
+.stepNum {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in lab, var(--text) 10%, transparent);
+
+  .step[aria-current='step'] & {
+    color: #0b0b0b;
+    background: var(--primary);
+  }
+
+  .step[data-done] & {
+    color: var(--primary);
+    background: color-mix(in lab, var(--primary) 18%, transparent);
+  }
+}
+
+.hint {
+  font-size: 14px;
+}
+
+.hintStep {
+  margin-right: 8px;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+/* Links and note under the laptop (the shared caption, re-centred on the laptop) */
+.footer {
+  width: 100%;
+  padding-top: 14px;
+}
+
+/* ---- Pointers inside the desktop ---- */
+.copyButton[data-attention],
+.card[data-attention] {
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: inherit;
+    box-shadow: 0 0 0 2px var(--d-accent);
+    pointer-events: none;
+    animation: attention 1.6s ease-in-out infinite;
+  }
+}
+
+.copyButton[data-attention] {
+  color: #fff;
+  background: var(--d-accent);
+
+  &:hover {
+    background: var(--d-accent);
+  }
+}
+
+.card[data-attention]::after {
+  border-radius: 12px;
+}
+
+.iconTip {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--d-accent);
+  animation: attention 1.6s ease-in-out infinite;
+}
+
+/* Paste here.txt behaves like a text view: clickable lines, a caret, hints in empty fields */
+.notesBody {
+  cursor: text;
+  outline: none;
+  border-radius: 0 0 10px 10px;
+
+  &[data-focused] {
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--d-accent) 55%, transparent);
+  }
+
+  &[data-drop] {
+    background: rgb(43 98 235 / 0.08);
+  }
+}
+
+.docLine[data-field] {
+  margin: 0 -6px;
+  padding: 0 6px;
+  border-radius: 4px;
+
+  &:hover {
+    background: rgb(0 0 0 / 0.04);
+  }
+
+  &[data-active] {
+    background: rgb(43 98 235 / 0.08);
+  }
+
+  &[data-drop] {
+    background: rgb(43 98 235 / 0.2);
+  }
+
+  &[data-wrong] {
+    background: rgb(255 159 10 / 0.16);
+  }
+}
+
+.caret {
+  .notesBody:not([data-focused]) & {
+    animation: none;
+    opacity: 0.35;
+  }
+}
+
+.placeholder {
+  margin-left: 6px;
+  font-family: var(--d-font, system-ui);
+  font-size: 11px;
+  font-style: italic;
+  color: rgb(0 0 0 / 0.38);
+}
+
+.placeKbd {
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-family: inherit;
+  font-style: normal;
+  color: var(--d-accent);
+  background: rgb(43 98 235 / 0.12);
+}
+
+/* ---- Claude panel ---- */
+.mcpLead {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--textBody);
+}
+
+.mcpFlow {
+  margin: 2px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--c-muted);
+
+  & code {
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-family: var(--monoFontStack);
+    background: color-mix(in lab, var(--primary) 12%, transparent);
+    color: var(--textTitle);
+  }
+}
+
+.reply {
+  align-self: flex-start;
+  max-width: 96%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: 12px 12px 12px 4px;
+  background: color-mix(in lab, var(--primary) 9%, transparent);
+  animation: noteIn 0.25s ease both;
+}
+
+.replyWho {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.replyText {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--textTitle);
+  overflow-wrap: anywhere;
+}
+
+.callDetails {
+  font-size: 11.5px;
+  color: var(--c-muted);
+
+  & summary {
+    width: fit-content;
+    cursor: pointer;
+  }
+
+  & code {
+    font-family: var(--monoFontStack);
+  }
+
+  & > div {
+    margin-top: 6px;
+  }
+}
+
+.prompt {
+  padding: 5px 11px;
+  font-size: 12px;
+}
+
+/* Clear History asks first, as a small macOS alert over the desktop */
+.confirm {
+  position: absolute;
+  z-index: 9;
+  top: 34%;
+  left: 50%;
+  width: 260px;
+  padding: 16px 16px 14px;
+  border-radius: 12px;
+  text-align: center;
+  color: #1d1d1f;
+  background: rgb(246 246 249 / 0.98);
+  backdrop-filter: blur(30px) saturate(1.6);
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.2),
+    0 18px 44px -6px rgb(0 0 0 / 0.35);
+  transform: translate(-50%, -50%);
+  animation: menuIn 0.12s ease-out both;
+}
+
+.confirmTitle {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.confirmNote {
+  margin: 0 0 12px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #3c3c43;
+}
+
+.confirmButtons {
+  display: flex;
+  gap: 8px;
+
+  & button {
+    flex: 1;
+    height: 26px;
+    border: 0;
+    border-radius: 6px;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+}
+
+.confirmCancel {
+  color: #1d1d1f;
+  background: rgb(0 0 0 / 0.08);
+}
+
+.confirmClear {
+  color: #fff;
+  background: #e5484d;
+}
+
+/* What the visitor typed by hand in Paste here.txt */
+.typed {
+  white-space: pre;
 }
