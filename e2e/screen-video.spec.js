@@ -132,8 +132,12 @@ test('a failed still lets the video take over the screen', async ({ page }) => {
     route => route.fulfill({ status: 404, body: '' })
   );
   await scrollToIris(page);
+  // This checks the fallback, not speed (the perf specs time start-up). The wait covers
+  // the device's whole start-up on the suite's software GPU, which compiles the sharpened
+  // screen shader on the CPU: 8 s failed on a busy machine even before that shader ran,
+  // and at load 60-85 every scene on the page took ~13 s to start
   await expect(page.locator(`${iris}[data-shown="true"]`)).toHaveCount(1, {
-    timeout: 8000,
+    timeout: 60_000,
   });
   expect(errors).toEqual([]);
 });
