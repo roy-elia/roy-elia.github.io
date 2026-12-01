@@ -44,44 +44,36 @@ export const links = () => [
   { rel: 'author', href: '/humans.txt', type: 'text/plain' },
 ];
 
-const THEME_KEY = 'theme';
+// New key: choices saved under the old 'theme' key (often the system default) no
+// longer apply, so every visitor starts in light mode
+const THEME_KEY = 'theme-choice';
 
 // useLayoutEffect warns during the build-time render, so fall back to useEffect there
 const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-// Runs before paint (it lives in the prerendered index.html) so the saved or
-// system theme never flashes
+// Runs before paint (it lives in the prerendered index.html) so a saved dark
+// choice never flashes light
 const themeScript = `
   (function () {
-    var t = 'dark';
+    var t = 'light';
     try {
-      t = localStorage.getItem('${THEME_KEY}');
+      if (localStorage.getItem('${THEME_KEY}') === 'dark') t = 'dark';
     } catch (e) {}
-    if (t !== 'light' && t !== 'dark') {
-      try {
-        t = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-      } catch (e) {
-        t = 'dark';
-      }
-    }
     var d = document.documentElement;
     d.className = t;
     d.setAttribute('data-theme', t);
   })();
 `;
 
+// Light on every device unless the visitor picked dark with the navbar toggle.
+// The device's own light/dark setting is ignored on purpose.
 function getInitialTheme() {
   try {
-    const stored = localStorage.getItem(THEME_KEY);
-    if (stored === 'light' || stored === 'dark') return stored;
+    if (localStorage.getItem(THEME_KEY) === 'dark') return 'dark';
   } catch (e) {
     // storage unavailable
   }
-  try {
-    return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-  } catch (e) {
-    return 'dark';
-  }
+  return 'light';
 }
 
 function applyTheme(theme) {
@@ -101,14 +93,14 @@ export function Layout({ children }) {
   const canonicalUrl = `${config.url}${pathname.endsWith('/') ? pathname.slice(0, -1) : pathname}`;
 
   return (
-    <html lang="en" className="dark" data-theme="dark" suppressHydrationWarning>
+    <html lang="en" className="light" data-theme="light" suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         {/* Theme color doesn't support oklch so I'm hard coding these hexes for now */}
-        <meta name="theme-color" content="#111" />
-        <meta name="color-scheme" content="dark light" />
+        <meta name="theme-color" content="#F2F2F2" />
+        <meta name="color-scheme" content="light dark" />
         <style dangerouslySetInnerHTML={{ __html: themeStyles }} />
         <Meta />
         <Links />
@@ -127,7 +119,7 @@ export default function App() {
   const { state } = useNavigation();
   const { pathname } = useLocation();
   const isDemoRoute = pathname.startsWith('/demo/');
-  const [theme, setTheme] = useState('dark');
+  const [theme, setTheme] = useState('light');
 
   useIsoLayoutEffect(() => {
     const initial = getInitialTheme();
