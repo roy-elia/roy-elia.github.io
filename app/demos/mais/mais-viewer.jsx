@@ -22,7 +22,10 @@ export const DEMO_URL = `${LIVE_URL}/#demo`;
 // poster showed, not an empty "Loading" screen. Phones (the narrow layout below 768 px)
 // frame the site's phone layout, so they get its still; the middle band may use either.
 if (typeof window !== 'undefined') {
-  const narrow = window.matchMedia?.('(max-width: 767px)').matches ?? false;
+  // Short windows too: there the screen is sized by height and can fall under NARROW_SCREEN
+  // (a phone in landscape frames the phone layout at 844 x 390)
+  const narrow =
+    (window.matchMedia?.('(max-width: 767px)').matches ?? false) || window.innerHeight < 600;
   const wide = window.innerWidth >= 640;
   for (const src of [narrow && LIVE_STILL_PHONE, wide && LIVE_STILL].filter(Boolean)) {
     const still = new Image();

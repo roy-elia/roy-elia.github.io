@@ -106,10 +106,13 @@ function snapToPixelGrid(element) {
   const { x, y } = element.getBoundingClientRect();
   const left = x - (parseFloat(style.marginLeft) || 0);
   const top = y - (parseFloat(style.marginTop) || 0);
-  const marginLeft = `${snap(left) - left}px`;
-  const marginTop = `${snap(top) - top}px`;
-  if (style.marginLeft !== marginLeft) style.marginLeft = marginLeft;
-  if (style.marginTop !== marginTop) style.marginTop = marginTop;
+  // Compared as numbers: the browser reads a fractional px back rounded, so a string
+  // comparison would rewrite (and re-lay out) on every snap at a fractional ratio
+  const set = (property, value) => {
+    if (Math.abs((parseFloat(style[property]) || 0) - value) > 1e-3) style[property] = `${value}px`;
+  };
+  set('marginLeft', snap(left) - left);
+  set('marginTop', snap(top) - top);
 }
 // Resizes the drawing buffer only when its size changes: setSize reallocates (and
 // clears) the buffer even when nothing changed
