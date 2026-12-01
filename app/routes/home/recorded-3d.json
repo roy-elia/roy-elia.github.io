@@ -2,33 +2,33 @@
   "sphere": {
     "crop": {
       "left": 46,
-      "right": 46,
+      "right": 30,
       "top": 16.5,
       "bottom": 42.5
     },
-    "width": 1380,
-    "height": 886
+    "width": 1824,
+    "height": 1416
   },
   "devices": {
     "project-1": {
-      "width": 1400,
-      "height": 1166
+      "width": 1780,
+      "height": 1482
     },
     "project-2": {
-      "width": 1400,
-      "height": 1168
+      "width": 1612,
+      "height": 1344
     },
     "project-3": {
-      "width": 1400,
-      "height": 1168
+      "width": 1890,
+      "height": 1576
     },
     "project-4": {
-      "width": 1400,
-      "height": 1168
+      "width": 1556,
+      "height": 1298
     },
     "project-5": {
-      "width": 1400,
-      "height": 1168
+      "width": 1890,
+      "height": 1576
     }
   }
 }
