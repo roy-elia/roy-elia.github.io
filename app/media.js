@@ -32,9 +32,9 @@ export const loops = {
     poster: '/media/pipeline-telegram-real.jpg',
   },
   mais: clip('mais'),
-  // A real Mac recording: its own menu bar (with Iris's icon) replaces the model's
+  // Real Mac recordings: their own menu bar (with the app's icon) replaces the model's
   iris: { ...clip('iris'), ownMenuBar: true },
-  clipper: clip('clipper'),
+  clipper: { ...clip('clipper'), ownMenuBar: true },
 };
 
 // Roy's own Mac recordings. An entry exists only once its clip is encoded.
