@@ -11,8 +11,7 @@ import {
 import { ThemeProvider, themeStyles } from '~/components/theme-provider';
 import MontserratBook from '@fontsource/montserrat/files/montserrat-latin-400-normal.woff2';
 import MontserratMedium from '@fontsource/montserrat/files/montserrat-latin-500-normal.woff2';
-import { useEffect, useLayoutEffect, useState } from 'react';
-import { Error } from '~/layouts/error';
+import { Suspense, lazy, useEffect, useLayoutEffect, useState } from 'react';
 import { VisuallyHidden } from '~/components/visually-hidden';
 import { Navbar } from '~/layouts/navbar';
 import { Progress } from '~/components/progress';
@@ -90,7 +89,9 @@ function applyTheme(theme) {
 
 export function Layout({ children }) {
   const { pathname } = useLocation();
-  const canonicalUrl = `${config.url}${pathname.endsWith('/') ? pathname.slice(0, -1) : pathname}`;
+  const canonicalUrl = `${config.url}${
+    pathname.endsWith('/') ? pathname.slice(0, -1) : pathname
+  }`;
 
   return (
     <html lang="en" className="light" data-theme="light" suppressHydrationWarning>
@@ -139,9 +140,7 @@ export default function App() {
   }
 
   useEffect(() => {
-    console.info(
-      `Taking a peek huh? Check out the source code: ${config.repo}\n\n`
-    );
+    console.info(`Taking a peek huh? Check out the source code: ${config.repo}\n\n`);
   }, []);
 
   return (
@@ -163,8 +162,18 @@ export default function App() {
   );
 }
 
+// The error page only renders when something breaks: loaded then, so its code and
+// artwork stay out of every visitor's first load (e2e/perf.spec.js JS budget)
+const ErrorPage = lazy(() =>
+  import('~/layouts/error').then(module => ({ default: module.Error }))
+);
+
 export function ErrorBoundary() {
   const error = useRouteError();
 
-  return <Error error={error} />;
+  return (
+    <Suspense fallback={null}>
+      <ErrorPage error={error} />
+    </Suspense>
+  );
 }
