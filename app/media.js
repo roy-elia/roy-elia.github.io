@@ -32,7 +32,8 @@ export const loops = {
     poster: '/media/pipeline-telegram-real.jpg',
   },
   mais: clip('mais'),
-  iris: clip('iris'),
+  // A real Mac recording: its own menu bar (with Iris's icon) replaces the model's
+  iris: { ...clip('iris'), ownMenuBar: true },
   clipper: clip('clipper'),
 };
 
