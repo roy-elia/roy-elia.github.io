@@ -6,8 +6,13 @@ import { frameZoomSupported } from '../frame-zoom';
 export const LIVE_URL = 'https://mais-frontend-psi.vercel.app';
 // No load event by then: say so and offer the quick try
 export const SLOW_MS = 8000;
-// The site's own desktop layout, scaled to fit the screen; narrow screens get its phone layout
-const DESKTOP_WIDTH = 1280;
+// The site's own desktop layout, scaled to fit the screen; narrow screens get its phone layout.
+// 1024, not 1280: the site keeps its full desktop layout there, and its text comes out 25%
+// larger in the screen, which is what made it read as blurry.
+const DESKTOP_WIDTH = 1024;
+// The top of the site at 1024 x 640 (2x), shown until the frame loads (scripts/capture-chronolex.mjs)
+export const LIVE_STILL = '/media/mais-live.jpg';
+export const DEMO_URL = `${LIVE_URL}/#demo`;
 const PHONE_WIDTH = 390;
 const NARROW_SCREEN = 560;
 
@@ -39,7 +44,7 @@ const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLay
 
 // The real site, running at its own width and scaled to fill the screen. The iframe exists
 // only in the browser, once the screen is measured; a placeholder sits under it until load.
-function LiveSite({ status, onStatus }) {
+function LiveSite({ status, onStatus, src }) {
   const boxRef = useRef(null);
   const [fit, setFit] = useState(null);
   const report = useRef(onStatus);
@@ -70,13 +75,18 @@ function LiveSite({ status, onStatus }) {
   return (
     <div ref={boxRef} className={styles.live} data-status={status}>
       <div className={styles.poster} aria-hidden>
-        <span className={styles.spinner} />
-        Loading the live site…
+        {fit?.width === DESKTOP_WIDTH && (
+          <img className={styles.still} src={LIVE_STILL} alt="" decoding="async" />
+        )}
+        <span className={styles.loading}>
+          <span className={styles.spinner} />
+          Loading the live site…
+        </span>
       </div>
       {fit && (
         <iframe
           className={styles.frame}
-          src={LIVE_URL}
+          src={src}
           title="Chronolex (live site)"
           width={fit.width}
           height={fit.height}
@@ -89,7 +99,9 @@ function LiveSite({ status, onStatus }) {
   );
 }
 
-function CopySample() {
+// The sample, and where it goes: copying it also scrolls the laptop to the site's demo box.
+// Changing only the frame's #fragment scrolls the page in place, without reloading it.
+function CopySample({ onGo }) {
   const [copied, setCopied] = useState(null);
   const timer = useRef(null);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -103,16 +115,21 @@ function CopySample() {
       // No clipboard access (insecure context or denied)
     }
     setCopied(ok);
+    onGo();
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setCopied(null), 2000);
   };
 
   return (
     <button className={styles.sample} type="button" onClick={copy} data-copied={copied}>
-      <span className={styles.sampleLabel}>Sample</span>
+      <span className={styles.sampleLabel}>Try</span>
       <span className={styles.sampleText}>“{SAMPLE_COMMENT}”</span>
       <span className={styles.sampleAction} aria-live="polite">
-        {copied === true ? 'Copied' : copied === false ? 'Couldn’t copy' : 'Copy'}
+        {copied === true
+          ? 'Copied · paste it in the demo box ↑'
+          : copied === false
+            ? 'Type it in the demo box ↑'
+            : 'Copy & go to the demo box ↑'}
       </span>
     </button>
   );
@@ -121,11 +138,15 @@ function CopySample() {
 export function MaisViewer({ initialMode = 'live', QuickTry }) {
   const [mode, setMode] = useState(initialMode);
   const [status, setStatus] = useState('loading');
+  const [src, setSrc] = useState(LIVE_URL);
   const onStatus = event => setStatus(state => liveStatus(state, event));
 
   const choose = value => {
     // Back to Live starts a fresh load
-    if (value === 'live' && mode !== 'live') setStatus('loading');
+    if (value === 'live' && mode !== 'live') {
+      setStatus('loading');
+      setSrc(LIVE_URL);
+    }
     setMode(value);
   };
 
@@ -152,7 +173,7 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
           <div className={styles.bezel}>
             <DeviceStatus kind="laptop" />
             <div className={styles.screen}>
-              <LiveSite status={status} onStatus={onStatus} />
+              <LiveSite status={status} onStatus={onStatus} src={src} />
             </div>
           </div>
           <div className={styles.base} aria-hidden />
@@ -177,6 +198,7 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
             or open it in a new tab.
           </p>
         )}
+        {mode === 'live' && <CopySample onGo={() => setSrc(DEMO_URL)} />}
         <p className={styles.hint}>
           <a
             className={styles.link}
@@ -188,9 +210,8 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
           </a>
           <span aria-hidden> · </span>
           {mode === 'quick' && 'A simpler form that calls the same model. '}
-          The model sleeps on a free host, so the first guess can take up to a minute.
+          The model sleeps on a free host: the first guess can take a minute.
         </p>
-        {mode === 'live' && <CopySample />}
       </div>
     </div>
   );

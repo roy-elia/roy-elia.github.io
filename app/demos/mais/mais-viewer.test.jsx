@@ -2,10 +2,13 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { QuickTry } from './mais-demo';
 import MaisDemo from './mais-demo';
-import { LIVE_URL, MaisViewer, liveStatus } from './mais-viewer';
+import { DEMO_URL, LIVE_URL, MaisViewer, liveStatus } from './mais-viewer';
 
+// The pressed mode button (the quick try's example chips use aria-pressed too)
 const pressed = html =>
-  [...html.matchAll(/<button[^>]*aria-pressed="true"[^>]*>([^<]*)</g)].map(m => m[1]);
+  [...html.matchAll(/<button[^>]*aria-pressed="true"[^>]*>([^<]*)</g)]
+    .map(m => m[1])
+    .filter(label => ['Live', 'Quick try'].includes(label));
 
 describe('MaisViewer modes', () => {
   it('opens on Live, with no iframe until the browser measures the screen', () => {
@@ -13,13 +16,20 @@ describe('MaisViewer modes', () => {
     expect(pressed(html)).toEqual(['Live']);
     expect(html).toContain('Loading the live site');
     expect(html).not.toContain('<iframe');
-    expect(html).not.toContain('Guess the year');
+    expect(html).not.toContain('Enter a Reddit-style comment');
   });
 
   it('links the live site in a new tab', () => {
     const html = renderToString(<MaisDemo />);
     expect(html).toMatch(new RegExp(`href="${LIVE_URL}"[^>]*target="_blank"`));
     expect(html).toContain('Open in new tab');
+  });
+
+  it('tells the visitor where the sample goes, and copying it scrolls the site to the demo box', () => {
+    const html = renderToString(<MaisDemo />);
+    expect(html).toContain('demo box');
+    expect(html).toContain('Copy &amp; go to the demo box ↑');
+    expect(DEMO_URL).toBe(`${LIVE_URL}/#demo`);
   });
 
   it('warns that the model may be asleep', () => {
@@ -29,7 +39,8 @@ describe('MaisViewer modes', () => {
   it('Quick try shows the in-page form', () => {
     const html = renderToString(<MaisViewer initialMode="quick" QuickTry={QuickTry} />);
     expect(pressed(html)).toEqual(['Quick try']);
-    expect(html).toContain('Guess the year');
+    expect(html).toContain('Enter a Reddit-style comment');
+    expect(html).toContain('Predict Year');
     expect(html).not.toContain('Loading the live site');
   });
 });

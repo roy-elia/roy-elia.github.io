@@ -58,6 +58,7 @@ import {
 } from '~/components/dive/dive-math';
 import { createFrameCoalescer } from './frame-coalescer';
 import { getPixelRatio } from './pixel-ratio';
+import { compileInBackground } from './compile';
 import { sharpenScreenMaterial } from './screen-material';
 import { createScreenVideo } from './screen-video';
 import { acquireSlot, onSlotFreed, releaseSlot } from './video-slots';
@@ -104,6 +105,8 @@ const shadowSettleDelay = 150;
 // The screen is seen at a slant at rest; full anisotropy keeps its text from smearing
 // along the tilt (16 is the most any GPU offers)
 const maxScreenAnisotropy = 16;
+// A display that is on but has no picture yet
+const screenOffColor = 0x050506;
 // An ancestor with its own z-index is a stacking context that traps the fixed canvas
 // at that ancestor's level, so the section's text drew over the diving device. Lift each
 // such ancestor for the dive; endDive puts their inline z-index back.
@@ -392,8 +395,8 @@ export const Model = forwardRef(function Model(
     [depthMaterial.current, horizontalBlurMaterial.current, verticalBlurMaterial.current].forEach(
       material => warmScene.add(new Mesh(planeGeometry, material))
     );
-    renderer.current.compileAsync(warmScene, shadowCamera.current).catch(() => {});
-    renderer.current.compileAsync(scene.current, camera.current).catch(() => {});
+    compileInBackground(renderer.current, warmScene, shadowCamera.current).catch(() => {});
+    compileInBackground(renderer.current, scene.current, camera.current).catch(() => {});
 
     // Mid-dive the dive owns the rotation; the springs sit at 0 until it ends.
     // A tilt frame reuses the baked contact shadow (it lies flat under the
@@ -1067,6 +1070,10 @@ const Device = ({
         }
 
         if (node.name === 'StatusGlyphs') statusGlyphs.current.bright = node;
+        // A real Mac recording carries its own menu bar: the model's would show a second one
+        if (model.video?.ownMenuBar && (node.name === 'MenuGlyphs' || node.name === 'MenuGlyphsDim')) {
+          node.visible = false;
+        }
         if (node.name === 'StatusGlyphsDim') statusGlyphs.current.dim = node;
 
         if (node.name === MeshType.StatusTint) {
@@ -1098,7 +1105,14 @@ const Device = ({
           placeholderScreen.current.material.opacity = 1;
           placeholderScreen.current.position.z += 0.001;
 
-          placeholderApplied = applyScreenTexture(placeholder, placeholderScreen.current);
+          // The 20 px placeholder, stretched across the screen, read as a blurred film
+          // over the device until the still arrived. Show the screen as off (black)
+          // instead, and fade the sharp still in from it. The placeholder stays mapped so
+          // the textured screen shader is compiled ahead (below); black times any picture
+          // is black. Its average colour still tints the phone's status bar.
+          placeholderApplied = applyScreenTexture(placeholder, placeholderScreen.current).then(
+            () => placeholderScreen.current?.material.color.setHex(screenOffColor)
+          );
 
           loadFullResTexture = async () => {
             try {
@@ -1124,7 +1138,7 @@ const Device = ({
       // tens of ms just as the device scrolled in.
       await placeholderApplied;
       const scene = modelGroup.current.parent ?? modelGroup.current;
-      await renderer.current.compileAsync(gltf.scene, compileCamera, scene).catch(() => {});
+      await compileInBackground(renderer.current, gltf.scene, compileCamera, scene).catch(() => {});
       modelGroup.current.add(gltf.scene);
 
       const targetPosition = new Vector3(position.x, position.y, position.z);
@@ -1257,12 +1271,22 @@ const Device = ({
     const { video } = screen;
     let disposed = false;
 
-    // In the DOM but visually hidden: Safari will not decode a display:none video
-    video.className = styles.screenVideo;
-    video.setAttribute('aria-hidden', 'true');
-    video.tabIndex = -1;
+    // In the DOM but visually hidden: Safari will not decode a display:none video.
+    // A playlist has a second (standby) element; data-screen marks the one on screen.
+    for (const element of screen.elements) {
+      element.className = styles.screenVideo;
+      element.setAttribute('aria-hidden', 'true');
+      element.tabIndex = -1;
+      container.current.appendChild(element);
+    }
     if (model.video.id) video.dataset.screen = model.video.id;
-    container.current.appendChild(video);
+    const unsubscribeSwap = screen.onSwap((next, previous) => {
+      if (!previous.dataset.screen) return;
+      next.dataset.screen = previous.dataset.screen;
+      if (previous.dataset.shown) next.dataset.shown = previous.dataset.shown;
+      delete previous.dataset.screen;
+      delete previous.dataset.shown;
+    });
 
     // Keep the still until the video has a frame to show, and never swap
     // before the still itself is in (it would overwrite the video)
@@ -1277,9 +1301,12 @@ const Device = ({
       material.map = screen.texture;
       const scene = modelGroup.current?.parent;
       if (!scene) return;
-      return renderer.current
-        .compileAsync(new Mesh(node.geometry, material), compileCamera, scene)
-        .catch(() => {});
+      return compileInBackground(
+        renderer.current,
+        new Mesh(node.geometry, material),
+        compileCamera,
+        scene
+      );
     };
 
     const onLoadedData = () => {
@@ -1310,6 +1337,7 @@ const Device = ({
     return () => {
       disposed = true;
       video.removeEventListener('loadeddata', onLoadedData);
+      unsubscribeSwap();
       screen.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1332,7 +1360,8 @@ const Device = ({
   useEffect(() => {
     if (!screenVideo) return;
 
-    const { video } = screenVideo;
+    // The element on screen: a playlist swaps it at each clip's end (screen-video.js)
+    let video = screenVideo.video;
     const slotId = `${sceneId}:${index}`;
     const hasVideoFrameCallback = 'requestVideoFrameCallback' in video;
     let generation = 0;
@@ -1340,6 +1369,7 @@ const Device = ({
     let failed = false;
     let cancelled = false;
     let frameHandle;
+    let frameElement;
     let retries = 0;
     let retryTimer;
 
@@ -1348,7 +1378,7 @@ const Device = ({
 
     const cancelFrame = () => {
       if (frameHandle === undefined) return;
-      if (hasVideoFrameCallback) video.cancelVideoFrameCallback(frameHandle);
+      if (hasVideoFrameCallback) frameElement.cancelVideoFrameCallback(frameHandle);
       else cancelAnimationFrame(frameHandle);
       frameHandle = undefined;
     };
@@ -1360,6 +1390,7 @@ const Device = ({
         if (videoShown.current) requestScreenRender();
         scheduleFrame(current);
       };
+      frameElement = video;
       frameHandle = hasVideoFrameCallback
         ? video.requestVideoFrameCallback(onFrame)
         : requestAnimationFrame(onFrame);
@@ -1424,6 +1455,13 @@ const Device = ({
     document.addEventListener('visibilitychange', update);
     const unsubscribeGate = subscribeRenderGate(update);
     const unsubscribeSlots = onSlotFreed(update);
+    // Follow a playlist's swap: draw on the new element's frames
+    const unsubscribeSwap = screenVideo.onSwap?.(next => {
+      video = next;
+      if (!playing) return;
+      cancelFrame();
+      scheduleFrame(generation);
+    });
 
     return () => {
       cancelled = true;
@@ -1431,6 +1469,7 @@ const Device = ({
       document.removeEventListener('visibilitychange', update);
       unsubscribeGate();
       unsubscribeSlots();
+      unsubscribeSwap?.();
       stop();
     };
   }, [screenVideo, isInViewport, sceneId, index, requestScreenRender]);

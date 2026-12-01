@@ -1,15 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '~/components/button';
 import { predictYear } from './mais-api';
-import { MaisViewer } from './mais-viewer';
+import { MaisViewer, SAMPLE_COMMENT } from './mais-viewer';
 import styles from './mais-demo.module.css';
 
-const SAMPLE_TEXT =
-  'Honestly the new iPhone is a total game changer, and the Obama administration just announced a plan for healthcare. Cannot wait to watch the World Cup this summer!';
-const SAVED_EXAMPLE = { text: SAMPLE_TEXT, year: 2010 };
+// The same examples as the real site's demo box
+const EXAMPLES = [
+  'Just upgraded to Windows Vista, loving the new Aero look',
+  'Ron Paul 2008! The digg front page is all about it',
+  SAMPLE_COMMENT,
+  'This meme is fire fr fr no cap',
+];
+const SAMPLE_TEXT = SAMPLE_COMMENT;
+// What the model said for the sample (2020); shown when it is still asleep
+const SAVED_EXAMPLE = { text: SAMPLE_COMMENT, year: 2020 };
 const WAIT_MS = 8000;
 
-// The in-page form: the fallback when the live site won't load in the frame
+// The in-page form, drawn like the real site's demo box: the fallback when the live site
+// won't load in the frame. It calls the same model.
 export function QuickTry() {
   const [text, setText] = useState(SAMPLE_TEXT);
   // idle | loading | done | fallback | too-long
@@ -70,44 +77,81 @@ export function QuickTry() {
           <span className={styles.dots} aria-hidden>
             <i /> <i /> <i />
           </span>
-          <span className={styles.url}>mais-frontend-psi.vercel.app</span>
+          <span className={styles.url}>mais-frontend-psi.vercel.app/#demo</span>
         </div>
-        <div className={styles.body}>
-          <h2 className={styles.title}>When was this written?</h2>
-          <label className={styles.label} htmlFor="mais-text">
-            Paste a comment
-          </label>
-          <textarea
-            id="mais-text"
-            className={styles.textarea}
-            value={text}
-            rows={5}
-            onChange={event => setText(event.target.value)}
-          />
-          <div className={styles.row}>
-            <Button onClick={guess} disabled={loading || !text.trim()}>
-              Guess the year
-            </Button>
+        <div className={styles.site}>
+          <h2 className={styles.title}>
+            <span className={styles.badge} aria-hidden>
+              ✦
+            </span>
+            Interactive Demo
+          </h2>
+          <div className={styles.card}>
+            <p className={styles.server}>
+              <span className={styles.dot} data-state={state} aria-hidden />
+              {loading ? 'Waking the model server…' : 'Model server ready'}
+            </p>
+            <label className={styles.label} htmlFor="mais-text">
+              Enter a Reddit-style comment:
+            </label>
+            <textarea
+              id="mais-text"
+              className={styles.textarea}
+              value={text}
+              rows={2}
+              placeholder="Type a comment, or pick an example below"
+              onChange={event => setText(event.target.value)}
+            />
+            <div className={styles.examples}>
+              {EXAMPLES.map(example => (
+                <button
+                  key={example}
+                  type="button"
+                  className={styles.example}
+                  aria-pressed={text === example}
+                  onClick={() => setText(example)}
+                >
+                  {example}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className={styles.predict}
+              onClick={guess}
+              disabled={loading || !text.trim()}
+            >
+              Predict Year
+            </button>
             <span ref={status} className={styles.status} role="status" tabIndex={-1}>
-              {loading ? (
-                <>
-                  <span className={styles.ball} aria-hidden />
-                  Waking the model…
-                </>
-              ) : null}
+              {loading ? 'Waking the model… the first guess can take up to a minute.' : null}
               {state === 'too-long' ? 'Keep it under 2,000 characters.' : null}
             </span>
-          </div>
 
-          <div className={styles.result} data-state={state}>
-            <span className={styles.year} aria-live="polite">
-              {year ?? '----'}
-            </span>
-            {state === 'fallback' ? (
-              <p className={styles.note}>
-                The model is waking up — here&apos;s a saved example
-                <span className={styles.exampleText}>“{SAVED_EXAMPLE.text}”</span>
-              </p>
+            {year != null ? (
+              <div className={styles.result} data-state={state}>
+                <span className={styles.resultLabel}>Predicted year</span>
+                <span className={styles.year} aria-live="polite">
+                  {year}
+                </span>
+                <span className={styles.scale} aria-hidden>
+                  <span
+                    className={styles.marker}
+                    style={{ left: `${Math.min(100, Math.max(0, ((year - 2006) / 18) * 100))}%` }}
+                  />
+                </span>
+                <span className={styles.ends} aria-hidden>
+                  <span>2006</span>
+                  <span>2015</span>
+                  <span>2024</span>
+                </span>
+                {state === 'fallback' ? (
+                  <p className={styles.note}>
+                    The model is waking up — here&apos;s a saved example
+                    <span className={styles.exampleText}>“{SAVED_EXAMPLE.text}”</span>
+                  </p>
+                ) : null}
+              </div>
             ) : null}
           </div>
         </div>

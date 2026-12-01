@@ -81,7 +81,9 @@ function filterFor(segments, [w, h], fps) {
   const parts = segments.map(
     (s, i) =>
       `[${i}:v]trim=start=${s.start}:duration=${s.length},setpts=PTS-STARTPTS,` +
-      `scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},fps=${fps}[v${i}]`
+      `scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},fps=${fps},` +
+      // Again after fps: a variable-rate source's last frame can be held long, and fps pads it out
+      `trim=duration=${s.length}[v${i}]`
   );
   const joined = segments.map((_, i) => `[v${i}]`).join('');
   return [...parts, `${joined}concat=n=${segments.length}:v=1:a=0[v]`].join(';');
@@ -127,11 +129,16 @@ const seg = (src, start, length = CLIP) => {
 };
 
 const loopIds = {
-  mais: LAPTOP_LOOP,
+  // mais: a pass down the real site, made by scripts/capture-chronolex.mjs
   iris: LAPTOP_LOOP,
   clipper: LAPTOP_LOOP,
 };
 const realIds = ['iris', 'clipper', 'pipeline-telegram'];
+// Home loops cut from the live walkthrough (media-src/footage/<id>.mov) when it exists:
+// seconds into it. Iris: lisbon-trip.jpg dragged, Convert wheel, Tools and Actions wheels,
+// Metadata panel opening, so the laptop shows the real app before the demo opens.
+// Clipper: the shelf open, Color and Link cards dragged onto the Launch pinboard, then that board.
+const footageLoopStart = { iris: 17.5, clipper: 43 };
 // Real clips that are not a demo loop: shown inside a demo, never replacing its loop
 const realOnly = { 'pipeline-telegram': PHONE };
 const done = [];
@@ -234,6 +241,11 @@ if (process.env.ONLY_CASA) process.exit(0);
 const real = [];
 for (const [id, size] of Object.entries(loopIds)) {
   if (only && !only.includes(id)) continue;
+  const footage = `${srcDir}footage/${id}.mov`;
+  if (id in footageLoopStart && existsSync(footage)) {
+    await encode([seg(footage, footageLoopStart[id], 11.5)], size, `${outDir}${id}`, true);
+    continue;
+  }
   const mov = `${srcDir}${id}-real.mov`;
   if (realIds.includes(id) && existsSync(mov)) {
     if (!only) await encode([seg(mov, 0)], LAPTOP, `${outDir}${id}-real`, true);

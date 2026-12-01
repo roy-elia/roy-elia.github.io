@@ -3,14 +3,14 @@
 // public/casa-live/ as served (https by default, so the store's apps behave as for a visitor),
 // at the width the frame runs them and 1.5x / 2x density: the laptop screen is at most
 // ~1000 CSS px wide on a 2x display, the phone ~330.
-//   node scripts/capture-casa-folds.mjs [base URL, default https://roy-elia.github.io]
+//   node scripts/capture-casa-folds.mjs [base URL, default https://roy-elia.com]
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { casaHandles } from '../app/media-pages.js';
 
-const base = (process.argv[2] ?? 'https://roy-elia.github.io').replace(/\/$/, '');
+const base = (process.argv[2] ?? 'https://roy-elia.com').replace(/\/$/, '');
 const outDir = fileURLToPath(new URL('../public/media/casa/', import.meta.url));
 mkdirSync(outDir, { recursive: true });
 
