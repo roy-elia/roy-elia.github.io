@@ -254,9 +254,10 @@ test('a laptop demo that lands on its own frame is never squashed either', async
         layer: getComputedStyle(node).transform,
       };
     }, p);
-    // The layer stays put; the laptop frame grows with one scale on x and y, no skew
+    // The layer stays put; the laptop frame moves with one scale on x and y and no skew (it may
+    // grow or shrink into place: on a phone the 3D laptop is larger than the demo's)
     expect(layer).toBe('none');
-    expect(matrix.a).toBeLessThan(1);
+    expect(Math.abs(matrix.a - 1)).toBeGreaterThan(1e-3);
     expect(Math.abs(matrix.a - matrix.d)).toBeLessThan(1e-3);
     expect(matrix.b).toBe(0);
     expect(matrix.c).toBe(0);

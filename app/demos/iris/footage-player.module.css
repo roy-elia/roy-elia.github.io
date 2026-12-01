@@ -59,7 +59,13 @@
   border-radius: 0;
   background: #000;
 
+  /* Pinned to the display's box, so a display wider than 16:10 letterboxes the recording
+     instead of letting it take its own height and lose the bottom */
   & .video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     object-fit: contain;
   }
 }

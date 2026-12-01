@@ -24,6 +24,12 @@ export function posterFor({ id, device }) {
   return { src, srcSet: large ? `${src} 1280w, ${large} 2560w` : undefined, sizes: POSTER_SIZES };
 }
 
+// The device's own screen texture (demo-{id}.jpg), what the 3D laptop shows: the image a
+// laptop demo's screen shows while it moves (a demo's own poster may be its whole window)
+export function screenStillFor({ id }) {
+  return posters[`../assets/demo-${id}.jpg`] ?? null;
+}
+
 const decoded = new Map();
 
 // Downloads and decodes the candidate the poster's <img> will pick (sizes before srcset,
