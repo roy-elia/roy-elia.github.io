@@ -161,6 +161,20 @@
         left: 0;
       }
     }
+
+    /* Right of the text: the mouse tilt swings the laptop's near corner toward the text,
+       so the scene is a little smaller and starts further right to stay clear of the tags */
+    .summary:not([data-alternate='true']) & {
+      --width: 170%;
+
+      left: 20%;
+
+      @media (--mediaTablet) {
+        --width: 140%;
+
+        left: 0;
+      }
+    }
   }
 
   &[data-device='phone'] {
@@ -231,6 +245,26 @@
       --width: 120%;
 
       left: 6%;
+    }
+
+    /* Right of the text: at full mouse tilt the laptop's near corner reached into the
+       tags. Smaller and further right, it stays clear and the phone stays on screen */
+    .summary:not([data-alternate='true']) & {
+      --width: 160%;
+
+      left: 24%;
+
+      @media (--mediaTablet) {
+        --width: 140%;
+
+        left: 0;
+      }
+
+      @media (--mediaMobile) {
+        --width: 120%;
+
+        left: 6%;
+      }
     }
   }
 }
