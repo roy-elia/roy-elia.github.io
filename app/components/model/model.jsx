@@ -104,6 +104,8 @@ const shadowSettleDelay = 150;
 // The screen is seen at a slant at rest; full anisotropy keeps its text from smearing
 // along the tilt (16 is the most any GPU offers)
 const maxScreenAnisotropy = 16;
+// A display that is on but has no picture yet
+const screenOffColor = 0x050506;
 // An ancestor with its own z-index is a stacking context that traps the fixed canvas
 // at that ancestor's level, so the section's text drew over the diving device. Lift each
 // such ancestor for the dive; endDive puts their inline z-index back.
@@ -1102,7 +1104,14 @@ const Device = ({
           placeholderScreen.current.material.opacity = 1;
           placeholderScreen.current.position.z += 0.001;
 
-          placeholderApplied = applyScreenTexture(placeholder, placeholderScreen.current);
+          // The 20 px placeholder, stretched across the screen, read as a blurred film
+          // over the device until the still arrived. Show the screen as off (black)
+          // instead, and fade the sharp still in from it. The placeholder stays mapped so
+          // the textured screen shader is compiled ahead (below); black times any picture
+          // is black. Its average colour still tints the phone's status bar.
+          placeholderApplied = applyScreenTexture(placeholder, placeholderScreen.current).then(
+            () => placeholderScreen.current?.material.color.setHex(screenOffColor)
+          );
 
           loadFullResTexture = async () => {
             try {
