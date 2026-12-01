@@ -115,10 +115,18 @@ async function canvasHasPixels(page, selector) {
   }, selector);
 }
 
+// Freezes the page's time a little ahead of now. A busy page's clock can run past the
+// time read a moment earlier ("Cannot fast-forward to the past"): aim further ahead.
 async function pauseClock(page) {
-  const now = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(now + 50);
-  await page.clock.runFor(50);
+  for (let ahead = 500; ; ahead *= 2) {
+    const now = await page.evaluate(() => Date.now());
+    try {
+      await page.clock.pauseAt(now + ahead);
+      return;
+    } catch (error) {
+      if (ahead > 16000 || !/past/.test(error.message)) throw error;
+    }
+  }
 }
 
 function encode(name, dir, fps, { loop = false } = {}) {
