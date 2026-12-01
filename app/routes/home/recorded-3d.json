@@ -1,0 +1,13 @@
+{
+  "sphere": {
+    "crop": {
+      "left": 46,
+      "right": 46,
+      "top": 16.5,
+      "bottom": 42.5
+    },
+    "width": 1380,
+    "height": 886
+  },
+  "devices": {}
+}
