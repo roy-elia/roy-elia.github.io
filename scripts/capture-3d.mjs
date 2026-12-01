@@ -21,12 +21,15 @@ import { ffmpeg } from './ffmpeg-bin.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const framesRoot = fileURLToPath(new URL('../media-src/3d/', import.meta.url));
 const outDir = fileURLToPath(new URL('../public/media/3d/', import.meta.url));
-const manifestPath = fileURLToPath(new URL('../app/routes/home/recorded-3d.json', import.meta.url));
+const manifestPath = fileURLToPath(
+  new URL('../app/routes/home/recorded-3d.json', import.meta.url)
+);
 const port = process.env.CAPTURE_PORT || '4996';
 const origin = `http://localhost:${port}`;
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
 const wanted = name =>
-  (!only || only.includes(name)) && (process.env.REDO || !existsSync(`${outDir}${name}.webm`));
+  (!only || only.includes(name)) &&
+  (process.env.REDO || !existsSync(`${outDir}${name}.webm`));
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // The sphere, in world units around its centre: what any layout can show of it. Its top
@@ -66,7 +69,11 @@ function preserveFrames() {
 }
 
 async function newPage(browser, { theme, viewport, deviceScaleFactor = 1, sphere }) {
-  const context = await browser.newContext({ viewport, deviceScaleFactor, reducedMotion: 'no-preference' });
+  const context = await browser.newContext({
+    viewport,
+    deviceScaleFactor,
+    reducedMotion: 'no-preference',
+  });
   // No screen recordings: the screens keep their stills, the same in every take
   await context.route(/\/media\/.*\.(mp4|webm)(\?|$)/, route => route.abort());
   await context.addInitScript(preserveFrames);
@@ -79,7 +86,8 @@ async function newPage(browser, { theme, viewport, deviceScaleFactor = 1, sphere
   );
   const page = await context.newPage();
   page.on('console', message => {
-    if (['error', 'warning'].includes(message.type())) console.log(`  page: ${message.text()}`);
+    if (['error', 'warning'].includes(message.type()))
+      console.log(`  page: ${message.text()}`);
   });
   await page.clock.install();
   return page;
@@ -90,7 +98,14 @@ async function grab(page, selector, crop) {
   const data = await page.evaluate(
     ([selector, crop]) => {
       const source = document.querySelector(selector);
-      const { x = 0, y = 0, width = source.width, height = source.height, outWidth = width, outHeight = height } = crop ?? {};
+      const {
+        x = 0,
+        y = 0,
+        width = source.width,
+        height = source.height,
+        outWidth = width,
+        outHeight = height,
+      } = crop ?? {};
       const out = document.createElement('canvas');
       out.width = outWidth;
       out.height = outHeight;
@@ -137,20 +152,39 @@ function encode(name, dir, fps, { loop = false } = {}) {
   const webm = `${outDir}${name}.webm`;
   // VP9 keeps the alpha channel; auto-alt-ref must be off for it
   execFileSync(ffmpeg, [
-    '-y', '-loglevel', 'error',
-    '-framerate', String(fps),
-    '-i', `${dir}f%04d.png`,
-    '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p',
-    '-b:v', '0', '-crf', loop ? '36' : '34',
-    '-row-mt', '1', '-deadline', 'good', '-cpu-used', '2',
-    '-auto-alt-ref', '0', '-an',
+    '-y',
+    '-loglevel',
+    'error',
+    '-framerate',
+    String(fps),
+    '-i',
+    `${dir}f%04d.png`,
+    '-c:v',
+    'libvpx-vp9',
+    '-pix_fmt',
+    'yuva420p',
+    '-b:v',
+    '0',
+    '-crf',
+    loop ? '36' : '34',
+    '-row-mt',
+    '1',
+    '-deadline',
+    'good',
+    '-cpu-used',
+    '2',
+    '-auto-alt-ref',
+    '0',
+    '-an',
     webm,
   ]);
   return webm;
 }
 
 async function poster(name, file) {
-  await sharp(file).webp({ quality: 82, alphaQuality: 90 }).toFile(`${outDir}${name}.webp`);
+  await sharp(file)
+    .webp({ quality: 82, alphaQuality: 90 })
+    .toFile(`${outDir}${name}.webp`);
 }
 
 // Seamless loop: frame i of the first BLEND frames becomes a mix of the take's frame
@@ -161,7 +195,10 @@ async function blendLoop(dir, loopFrames, blendFrames) {
     const t = (i + 1) / (blendFrames + 1);
     const [a, b] = await Promise.all(
       [loopFrames + i, i].map(n =>
-        sharp(`${dir}raw${String(n).padStart(4, '0')}.png`).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+        sharp(`${dir}raw${String(n).padStart(4, '0')}.png`)
+          .ensureAlpha()
+          .raw()
+          .toBuffer({ resolveWithObject: true })
       )
     );
     const { width, height } = a.info;
@@ -173,11 +210,15 @@ async function blendLoop(dir, loopFrames, blendFrames) {
       const ba = (b.data[p + 3] / 255) * t;
       const alpha = aa + ba;
       for (let c = 0; c < 3; c++) {
-        out[p + c] = alpha ? Math.round((a.data[p + c] * aa + b.data[p + c] * ba) / alpha) : 0;
+        out[p + c] = alpha
+          ? Math.round((a.data[p + c] * aa + b.data[p + c] * ba) / alpha)
+          : 0;
       }
       out[p + 3] = Math.round(alpha * 255);
     }
-    await sharp(out, { raw: { width, height, channels: 4 } }).png().toFile(`${dir}f${String(i).padStart(4, '0')}.png`);
+    await sharp(out, { raw: { width, height, channels: 4 } })
+      .png()
+      .toFile(`${dir}f${String(i).padStart(4, '0')}.png`);
   }
   for (let i = blendFrames; i < loopFrames; i++) {
     const from = `${dir}raw${String(i).padStart(4, '0')}.png`;
@@ -206,12 +247,11 @@ async function captureSphere(browser, theme) {
   await page.goto(origin, { waitUntil: 'load' });
   const selector = '#intro canvas';
   await page.waitForSelector(selector, { timeout: 60_000 });
-  await page.waitForFunction(
-    s => document.querySelector(s)?.width > 0,
-    selector,
-    { timeout: 60_000 }
-  );
-  for (let i = 0; i < 120 && !(await canvasHasPixels(page, selector)); i++) await pause(500);
+  await page.waitForFunction(s => document.querySelector(s)?.width > 0, selector, {
+    timeout: 60_000,
+  });
+  for (let i = 0; i < 120 && !(await canvasHasPixels(page, selector)); i++)
+    await pause(500);
   await pauseClock(page);
 
   const size = await page.evaluate(s => {
@@ -219,22 +259,31 @@ async function captureSphere(browser, theme) {
     return { width: c.width, height: c.height };
   }, selector);
   const u = size.height / (2 * halfHeight);
-  const centre = { x: size.width / 2 + SPHERE.at.x * u, y: size.height / 2 - SPHERE.at.y * u };
+  const centre = {
+    x: size.width / 2 + SPHERE.at.x * u,
+    y: size.height / 2 - SPHERE.at.y * u,
+  };
   const crop = {
     x: Math.round(centre.x - CROP.left * u),
     y: Math.round(centre.y - CROP.top * u),
     width: Math.round((CROP.left + CROP.right) * u),
     height: Math.round((CROP.top + CROP.bottom) * u),
   };
-  crop.outWidth = Math.round((CROP.left + CROP.right) * SPHERE_SCALE / 2) * 2;
-  crop.outHeight = Math.round((CROP.top + CROP.bottom) * SPHERE_SCALE / 2) * 2;
-  console.log(`${name}: canvas ${size.width}x${size.height}, fov ${fov.toFixed(1)}, crop`, crop);
+  crop.outWidth = Math.round(((CROP.left + CROP.right) * SPHERE_SCALE) / 2) * 2;
+  crop.outHeight = Math.round(((CROP.top + CROP.bottom) * SPHERE_SCALE) / 2) * 2;
+  console.log(
+    `${name}: canvas ${size.width}x${size.height}, fov ${fov.toFixed(1)}, crop`,
+    crop
+  );
 
   const loopFrames = LOOP_SECONDS * SPHERE_FPS;
   const blendFrames = BLEND_SECONDS * SPHERE_FPS;
   for (let i = 0; i < loopFrames + blendFrames; i++) {
     await page.clock.runFor(1000 / SPHERE_FPS);
-    writeFileSync(`${dir}raw${String(i).padStart(4, '0')}.png`, await grab(page, selector, crop));
+    writeFileSync(
+      `${dir}raw${String(i).padStart(4, '0')}.png`,
+      await grab(page, selector, crop)
+    );
     if (i % 48 === 0) console.log(`  ${name} ${i}/${loopFrames + blendFrames}`);
   }
   await page.context().close();
@@ -269,8 +318,13 @@ async function captureDevice(browser, sectionId) {
     await page.waitForSelector(selector, { state: 'attached', timeout: 120_000 });
   } catch (error) {
     mkdirSync(`${root}media-src/3d-preview/`, { recursive: true });
-    await page.screenshot({ path: `${root}media-src/3d-preview/${sectionId}-failed.png` });
-    console.log(`${sectionId}: no canvas; scrollY`, await page.evaluate(() => window.scrollY));
+    await page.screenshot({
+      path: `${root}media-src/3d-preview/${sectionId}-failed.png`,
+    });
+    console.log(
+      `${sectionId}: no canvas; scrollY`,
+      await page.evaluate(() => window.scrollY)
+    );
     throw error;
   }
   await page.waitForFunction(
@@ -283,7 +337,10 @@ async function captureDevice(browser, sectionId) {
   await pauseClock(page);
 
   // Into view: the reveal starts, and only the frames advance it
-  await page.evaluate(id => document.getElementById(id).scrollIntoView({ block: 'center' }), sectionId);
+  await page.evaluate(
+    id => document.getElementById(id).scrollIntoView({ block: 'center' }),
+    sectionId
+  );
   await pause(1500);
 
   const size = await page.evaluate(s => {
@@ -295,14 +352,19 @@ async function captureDevice(browser, sectionId) {
     outWidth: Math.round((size.width * scale) / 2) * 2,
     outHeight: Math.round((size.height * scale) / 2) * 2,
   };
-  console.log(`${sectionId}: canvas ${size.width}x${size.height} -> ${crop.outWidth}x${crop.outHeight}`);
+  console.log(
+    `${sectionId}: canvas ${size.width}x${size.height} -> ${crop.outWidth}x${crop.outHeight}`
+  );
 
   const frames = Math.round(DEVICE_SECONDS * DEVICE_FPS);
   for (let i = 0; i < frames; i++) {
     await page.clock.runFor(1000 / DEVICE_FPS);
     // Real time for the frame's work that doesn't run on the clock (texture uploads)
     await pause(30);
-    writeFileSync(`${dir}f${String(i).padStart(4, '0')}.png`, await grab(page, selector, crop));
+    writeFileSync(
+      `${dir}f${String(i).padStart(4, '0')}.png`,
+      await grab(page, selector, crop)
+    );
   }
   await page.context().close();
 
@@ -313,7 +375,10 @@ async function captureDevice(browser, sectionId) {
 
 if (!process.env.SKIP_BUILD) execSync('npm run build', { cwd: root, stdio: 'inherit' });
 mkdirSync(outDir, { recursive: true });
-const server = spawn('npx', ['serve', 'build/client', '-s', '-l', port], { cwd: root, stdio: 'ignore' });
+const server = spawn('npx', ['serve', 'build/client', '-s', '-l', port], {
+  cwd: root,
+  stdio: 'ignore',
+});
 
 try {
   await waitForServer();
@@ -326,7 +391,10 @@ try {
   try {
     previous = JSON.parse(execSync(`cat "${manifestPath}"`, { encoding: 'utf8' }));
   } catch {}
-  const manifest = { sphere: { crop: CROP, ...previous.sphere }, devices: { ...previous.devices } };
+  const manifest = {
+    sphere: { crop: CROP, ...previous.sphere },
+    devices: { ...previous.devices },
+  };
   manifest.sphere.crop = CROP;
 
   for (const theme of ['light', 'dark']) {
@@ -341,7 +409,10 @@ try {
     const page = await browser.newPage();
     await page.goto(origin, { waitUntil: 'load' });
     // The sections render on the client
-    await page.waitForSelector('section[id^="project-"]', { state: 'attached', timeout: 60_000 });
+    await page.waitForSelector('section[id^="project-"]', {
+      state: 'attached',
+      timeout: 60_000,
+    });
     const ids = await page.$$eval('section[id^="project-"]', els => els.map(el => el.id));
     await page.close();
     return ids;
