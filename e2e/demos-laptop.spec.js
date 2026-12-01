@@ -9,87 +9,121 @@ test.describe('iris', () => {
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   };
 
-  test('iris: drag a file, drop it on JPEG, and beach.jpg appears beside it', async ({ page }) => {
-    const errors = [];
-    page.on('pageerror', error => errors.push(String(error)));
-    await page.goto('/demo/iris');
-    const file = page.getByRole('button', { name: /^beach\.heic/ });
+  // Drags `name` a little way and leaves the mouse button held
+  const pickUp = async (page, name) => {
+    const file = page.getByRole('button', { name: new RegExp(`^${name.replace('.', '\\.')}`) });
     await expect(file).toBeVisible();
     const start = await centre(file);
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
-    await page.mouse.move(start.x + 40, start.y + 30, { steps: 5 });
+    await page.mouse.move(start.x + 60, start.y + 40, { steps: 6 });
+  };
+
+  // Moves onto a petal until it lights (the wheel grows open under the pointer)
+  const aim = async (page, wheel, title) => {
+    const petal = wheel.getByRole('button', { name: title, exact: true });
+    await expect(async () => {
+      const target = await centre(petal);
+      await page.mouse.move(target.x, target.y, { steps: 4 });
+      await expect(petal).toHaveAttribute('data-hot', 'true', { timeout: 500 });
+    }).toPass({ timeout: 15_000 });
+  };
+
+  test('iris: drag a file, hold Shift, drop it on WebP, and aurora.webp appears', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', error => errors.push(String(error)));
+    await page.goto('/demo/iris');
+    await pickUp(page, 'aurora.png');
+    await page.keyboard.down('Shift');
     const wheel = page.getByRole('group', { name: /Convert wheel, page 1 of 2/ });
     await expect(wheel).toBeVisible();
     for (const title of ['PNG', 'PDF', 'JPEG', 'HEIC', 'AVIF', 'TIFF', 'WebP', 'GIF']) {
       await expect(wheel.getByRole('button', { name: title, exact: true })).toHaveCount(1);
     }
-    // Hovering a petal lights it and names it in the centre
-    const jpeg = wheel.getByRole('button', { name: 'JPEG', exact: true });
-    // The wheel grows open under the pointer: aim again until the petal sits where it lands
-    await expect(async () => {
-      const target = await centre(jpeg);
-      await page.mouse.move(target.x, target.y, { steps: 4 });
-      await expect(jpeg).toHaveAttribute('data-hot', 'true', { timeout: 500 });
-    }).toPass({ timeout: 15_000 });
+    await aim(page, wheel, 'WebP');
     await page.mouse.up();
+    await page.keyboard.up('Shift');
     await expect(wheel).toHaveCount(0);
-    await expect(page.getByRole('status').filter({ hasText: 'Convert to JPEG' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^beach\.jpg/ })).toBeVisible();
-    await expect(page.getByText('Convert to JPEG: saved 1 file')).toBeVisible();
-    // Reset puts the desktop back
-    await page.getByRole('button', { name: 'Reset' }).click();
-    await expect(page.getByRole('button', { name: /^beach\.jpg/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^aurora\.webp/ })).toBeVisible();
+    await expect(page.getByText('Convert to WebP: saved 1 file')).toBeVisible();
+    // Undo takes the new file away again
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByRole('button', { name: /^aurora\.webp/ })).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 
-  test('iris: a drop off the petals cancels', async ({ page }) => {
+  test('iris: switching keys mid-drag switches wheels, and a drop off the petals cancels', async ({ page }) => {
     await page.goto('/demo/iris');
-    const file = page.getByRole('button', { name: /^notes\.pdf/ });
-    const start = await centre(file);
-    await page.mouse.move(start.x, start.y);
-    await page.mouse.down();
-    await page.mouse.move(start.x + 40, start.y, { steps: 5 });
-    const wheel = page.getByRole('group', { name: /Convert wheel/ });
-    await expect(wheel.getByRole('button', { name: 'DOCX', exact: true })).toHaveCount(1);
+    await pickUp(page, 'lisbon-trip.jpg');
+    await page.keyboard.down('Shift');
+    await expect(page.getByRole('group', { name: /Convert wheel/ })).toBeVisible();
+    await page.keyboard.up('Shift');
+    await page.keyboard.down('Meta');
+    const tools = page.getByRole('group', { name: /Tools wheel/ });
+    for (const title of ['Compress', 'Metadata', 'Annotate', 'Redact', 'Crop', 'Add BG', 'Resize', 'Adjust']) {
+      await expect(tools.getByRole('button', { name: title, exact: true })).toHaveCount(1);
+    }
+    await page.keyboard.up('Meta');
+    await page.keyboard.down('Control');
+    const actions = page.getByRole('group', { name: /Actions wheel/ });
+    await expect(actions.getByRole('button', { name: 'Zip', exact: true })).toHaveCount(1);
     // Let go in the centre hole
-    const hub = await centre(wheel);
+    const hub = await centre(actions);
     await page.mouse.move(hub.x, hub.y, { steps: 4 });
     await page.mouse.up();
-    await expect(wheel).toHaveCount(0);
-    await expect(page.locator('[data-file]')).toHaveCount(3);
+    await page.keyboard.up('Control');
+    await expect(actions).toHaveCount(0);
+    await expect(page.locator('[data-file]')).toHaveCount(6);
   });
 
-  test('iris works from the keyboard: Enter opens the wheel, arrows move, Enter runs', async ({ page }) => {
+  test('iris: select everything, drag, hold Control and drop on Zip for Archive.zip', async ({ page }) => {
+    await page.goto('/demo/iris');
+    await page.getByRole('button', { name: /^part1\.pdf/ }).focus();
+    await page.keyboard.press('ControlOrMeta+a');
+    await expect(page.locator('[data-file][data-selected]')).toHaveCount(6);
+    await pickUp(page, 'part1.pdf');
+    await page.keyboard.down('Control');
+    const wheel = page.getByRole('group', { name: /Actions wheel/ });
+    await aim(page, wheel, 'Zip');
+    await page.mouse.up();
+    await page.keyboard.up('Control');
+    await expect(page.getByRole('button', { name: /^Archive\.zip/ })).toBeVisible();
+    await expect(page.getByText('Zip: saved 1 file')).toBeVisible();
+  });
+
+  test('iris works from the keyboard: Tools, Metadata, Strip All Metadata', async ({ page }) => {
     await page.goto('/demo/iris');
     await page.getByRole('button', { name: 'Tools' }).click();
-    const file = page.getByRole('button', { name: /^beach\.heic/ });
-    await file.focus();
+    await page.getByRole('button', { name: /^lisbon-trip\.jpg/ }).focus();
     await page.keyboard.press('Enter');
     const wheel = page.getByRole('group', { name: /Tools wheel/ });
     await expect(wheel.getByRole('button', { name: 'Compress', exact: true })).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await expect(wheel.getByRole('button', { name: 'Metadata', exact: true })).toBeFocused();
-    await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('button', { name: /^beach-compressed\.heic/ })).toBeVisible({ timeout: 4000 });
+    const panel = page.getByRole('dialog', { name: 'Metadata' });
+    await expect(panel.getByRole('textbox', { name: 'Title' })).toBeFocused();
+    await panel.getByRole('button', { name: 'Strip All Metadata' }).click();
+    await expect(page.getByRole('button', { name: /^lisbon-trip no-metadata\.jpg/ })).toBeVisible({ timeout: 4000 });
   });
 
   test('iris tap opens the wheel and the hub turns the page', async ({ page }) => {
     await page.goto('/demo/iris');
-    await page.getByRole('button', { name: /^beach\.heic/ }).click();
+    await page.getByRole('button', { name: /^aurora\.png/ }).click();
     const wheel = page.getByRole('group', { name: /Convert wheel, page 1 of 2/ });
     await expect(wheel).toBeVisible();
     const hub = await centre(wheel);
     await page.mouse.click(hub.x, hub.y);
-    await expect(page.getByRole('group', { name: /Convert wheel, page 2 of 2/ })).toBeVisible();
     // The new page's first petal takes focus; the arrows move round the wheel
     const second = page.getByRole('group', { name: /page 2 of 2/ });
     await expect(second.getByRole('button', { name: 'BMP', exact: true })).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await expect(second.getByRole('button', { name: 'ICO', exact: true })).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('button', { name: /^beach\.ico/ })).toBeVisible({ timeout: 4000 });
+    await expect(page.getByRole('button', { name: /^aurora\.ico/ })).toBeVisible({ timeout: 4000 });
+    // Reset puts the folder back
+    await page.getByRole('button', { name: 'Reset' }).click();
+    await expect(page.getByRole('button', { name: /^aurora\.ico/ })).toHaveCount(0);
   });
 
   test('iris keeps the real footage one click away, with chapters', async ({ page }) => {
@@ -98,14 +132,17 @@ test.describe('iris', () => {
     const video = page.locator('video');
     await expect(video).toHaveAttribute('poster', /\/media\/iris-footage\.jpg/);
     const list = page.getByRole('list', { name: 'Chapters' });
-    for (const title of ['Drop a file', 'Pick a tool on the wheel', 'Done']) {
+    const titles = ['Drag a file', 'Convert wheel', 'Three wheels', 'Strip metadata', 'Zip a folder'];
+    for (const title of titles) {
       await expect(list.getByRole('button', { name: new RegExp(title) })).toBeVisible();
     }
-    await list.getByRole('button', { name: /Pick a tool/ }).click();
-    await expect(list.getByRole('button', { name: /Pick a tool/ })).toHaveAttribute('aria-current', 'step');
-    await expect.poll(() => video.evaluate(v => v.currentTime)).toBeGreaterThan(2.5);
+    // A later chapter loads its own part of the footage and plays from there
+    await list.getByRole('button', { name: /Strip metadata/ }).click();
+    await expect(list.getByRole('button', { name: /Strip metadata/ })).toHaveAttribute('aria-current', 'step');
+    await expect.poll(() => video.evaluate(v => v.currentSrc)).toMatch(/\/media\/footage\/iris-5\./);
+    await expect.poll(() => video.evaluate(v => v.currentTime)).toBeGreaterThan(0.5);
     await page.getByRole('button', { name: 'Try it' }).click();
-    await expect(page.getByRole('button', { name: /^beach\.heic/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^aurora\.png/ })).toBeVisible();
   });
 });
 

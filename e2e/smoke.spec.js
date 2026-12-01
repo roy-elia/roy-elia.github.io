@@ -80,7 +80,7 @@ test('deep link fallback', async ({ page }) => {
   // with no SPA rewrite, like GitHub Pages (404.html fallback).
   const base = process.env.BASE_URL || `http://localhost:${process.env.PORT2 || 4174}`;
   await page.goto(new URL('demo/iris', base.endsWith('/') ? base : `${base}/`).href);
-  await expect(page.getByText('beach.heic').first()).toBeVisible();
+  await expect(page.getByText('aurora.png').first()).toBeVisible();
 });
 
 test('standalone demo is noindex and links home', async ({ page }) => {

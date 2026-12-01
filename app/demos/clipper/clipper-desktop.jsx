@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import {
   APPS,
-  BOARD_COLORS,
+  DOC_TITLE,
   MCP_PROMPTS,
   MCP_TOOLS,
   MCP_URL,
@@ -9,7 +9,11 @@ import {
   SAMPLES,
   STACK_HOTKEY,
   detailFor,
+  docLines,
+  headerColors,
   initialState,
+  kindTitle,
+  nextBoardColor,
   reducer,
   relative,
   visibleItems,
@@ -29,8 +33,6 @@ export function useReducedMotion() {
   return reduced;
 }
 
-const KIND_GLYPH = { text: 'text', link: 'link', image: 'image', file: 'file', color: 'color' };
-
 // The sample image: a gradient like the one in Clipper's own snapshot screens
 function SampleImage({ className }) {
   return (
@@ -47,24 +49,30 @@ function SampleImage({ className }) {
   );
 }
 
-function AppIcon({ source }) {
+// The source app's icon, tucked into the header's top-right corner as on the real cards
+function AppMark({ source }) {
   const app = APPS[source];
   if (!app) return null;
-  return <span className={styles.appIcon} style={{ '--app': app.color }} title={app.name} aria-hidden="true" />;
+  const glyph = source === 'com.apple.Preview' ? 'image' : source === 'com.apple.finder' ? 'folder' : null;
+  return (
+    <span className={styles.appMark} data-app={app.name} title={app.name} aria-hidden="true">
+      {glyph && <Icon name={glyph} />}
+    </span>
+  );
 }
 
-function CardContent({ item }) {
+function CardBody({ item }) {
   if (item.secret) {
     return (
-      <span className={styles.cardText}>
-        <Icon name="lock" filled className={styles.cardLock} />
+      <span className={styles.bodyPad}>
+        <Icon name="lock" filled className={styles.bodyGlyph} />
         <span className={styles.dots}>••••••••••</span>
       </span>
     );
   }
   if (item.kind === 'color') {
     return (
-      <span className={styles.cardColor} style={{ background: item.text }}>
+      <span className={styles.bodyColor} style={{ background: item.text }}>
         <span className={styles.hexPill}>{item.text}</span>
       </span>
     );
@@ -72,73 +80,109 @@ function CardContent({ item }) {
   if (item.kind === 'image') {
     return (
       <span className={styles.checker}>
-        <SampleImage className={styles.cardImage} />
+        <SampleImage className={styles.bodyImage} />
       </span>
     );
   }
   if (item.kind === 'file') {
     return (
-      <span className={styles.cardText}>
-        <Icon name="file" filled className={styles.cardDoc} />
+      <span className={styles.bodyPad}>
+        <Icon name="file" filled className={`${styles.bodyGlyph} ${styles.muted}`} />
         <span className={styles.fileNames}>{item.text}</span>
       </span>
     );
   }
+  if (item.kind === 'link') {
+    return (
+      <span className={styles.bodyPad}>
+        <Icon name="link" className={`${styles.bodyGlyph} ${styles.linkGlyph}`} />
+        <span className={styles.bodyText}>{item.text}</span>
+      </span>
+    );
+  }
   return (
-    <span className={`${styles.cardText} ${item.kind === 'link' ? styles.cardLink : ''}`}>
-      <span className={styles.fade}>{item.text}</span>
+    <span className={styles.bodyPad}>
+      <span className={`${styles.bodyText} ${styles.fade}`}>{item.text}</span>
     </span>
   );
 }
 
-function ClipCard({ item, now, focused, onFocusIndex, index, menuOpen, onMenu, onPaste }) {
-  const color = item.pinboard ? BOARD_COLORS[item.pinboard] : null;
-  const label = `${item.secret ? 'Secret' : item.kind[0].toUpperCase() + item.kind.slice(1)}, ${
-    item.secret ? 'hidden secret' : item.title
-  }, ${detailFor(item)}${item.pinboard ? `, pinned to ${item.pinboard}` : ''}`;
+// One shelf card: a header strip coloured by the source app (or pinboard), the content, a centred detail
+function CardFace({ item, now, boardColors }) {
+  const { fill, ink } = headerColors(item, boardColors);
+  const fullBleed = !item.secret && (item.kind === 'color' || item.kind === 'image');
   return (
-    <li className={styles.cardCell}>
+    <span className={styles.face} data-kind={item.secret ? 'secret' : item.kind}>
+      <span className={styles.cardHead} style={{ background: fill, color: ink }}>
+        <AppMark source={item.source} />
+        <span className={styles.headTitle}>
+          {kindTitle(item)}
+          {item.pinboard && <Icon name="pin" filled className={styles.headPin} />}
+        </span>
+        <span className={styles.headAge}>{relative(item.created, now)}</span>
+      </span>
+      <span className={styles.body}>
+        <CardBody item={item} />
+      </span>
+      <span className={styles.detail} data-bleed={fullBleed || undefined}>
+        {detailFor(item)}
+      </span>
+    </span>
+  );
+}
+
+function cardLabel(item) {
+  return `${kindTitle(item)}, ${item.secret ? 'hidden secret' : item.title}, ${detailFor(item)}${
+    item.pinboard ? `, pinned to ${item.pinboard}` : ''
+  }`;
+}
+
+function ClipCard({ item, now, boardColors, index, selected, dragging, menuOpen, onFocusIndex, onMenu, onPaste, onDelete, onDragStart }) {
+  return (
+    <li className={styles.cardCell} data-dragging={dragging || undefined}>
       <div
         className={styles.card}
+        data-selected={selected || undefined}
         data-menu={menuOpen || undefined}
         onContextMenu={event => {
           event.preventDefault();
-          onMenu(item.id);
+          onMenu(item.id, { x: event.clientX, y: event.clientY });
         }}
       >
         <button
           type="button"
           className={styles.cardMain}
           data-card-index={index}
-          tabIndex={focused ? 0 : -1}
-          aria-label={`${label}. Paste to Notes`}
+          data-card-id={item.id}
+          tabIndex={selected ? 0 : -1}
+          aria-label={`${cardLabel(item)}. Paste to TextEdit`}
           onFocus={() => onFocusIndex(index)}
-          onClick={() => onPaste(item.id)}
+          onClick={event => onPaste(item.id, event)}
+          onPointerDown={event => onDragStart(item.id, event)}
         >
-          <span className={styles.cardBody}>
-            <CardContent item={item} />
-          </span>
-          <span className={styles.cardFooter}>
-            <Icon name={item.secret ? 'lock' : KIND_GLYPH[item.kind]} filled={item.secret} />
-            <span className={styles.age}>{relative(item.created, now)}</span>
-            <AppIcon source={item.source} />
-            {color && (
-              <span style={{ color }} className={styles.pinGlyph}>
-                <Icon name="pin" filled />
-              </span>
-            )}
-            <span className={styles.detail}>{detailFor(item)}</span>
-          </span>
+          <CardFace item={item} now={now} boardColors={boardColors} />
+        </button>
+        <button
+          type="button"
+          className={styles.cardDelete}
+          tabIndex={-1}
+          aria-label={`Delete ${item.secret ? 'secret' : item.title}`}
+          onClick={() => onDelete(item.id)}
+        >
+          <Icon name="close" />
         </button>
         <button
           type="button"
           className={styles.cardMore}
-          tabIndex={focused ? 0 : -1}
+          tabIndex={selected ? 0 : -1}
           aria-label={`Actions for ${item.secret ? 'secret' : item.title}`}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           data-more-for={item.id}
-          onClick={() => onMenu(menuOpen ? null : item.id)}
+          onClick={event => {
+            const r = event.currentTarget.getBoundingClientRect();
+            onMenu(menuOpen ? null : item.id, { x: r.left, y: r.top });
+          }}
         >
           <Icon name="more" />
         </button>
@@ -147,17 +191,25 @@ function ClipCard({ item, now, focused, onFocusIndex, index, menuOpen, onMenu, o
   );
 }
 
-function ClipMenu({ item, boards, onAction, onClose }) {
+// A right-click menu in the macOS style: the real card menu, trimmed to what the recreation can do
+function ClipMenu({ item, boards, boardColors, position, onAction, onClose }) {
   const ref = useRef();
   useEffect(() => {
-    ref.current?.querySelector('[role=menuitem]')?.focus();
+    ref.current?.querySelector('[role=menuitem]')?.focus({ preventScroll: true });
   }, []);
   const entries = [
-    { key: 'paste', label: 'Paste to Notes', hint: '↩' },
+    { key: 'paste', label: 'Paste to TextEdit', hint: '↩' },
+    { key: 'paste', label: 'Paste as Plain Text', hint: '⌥↩', id: 'plain' },
+    { key: 'copy', label: 'Copy', hint: '⌘C' },
+    'sep',
+    ...(boards.length
+      ? boards.map((b, i) => ({ key: `pin:${b}`, label: `Pin to ${b}`, hint: `⌃${i + 1}`, dot: boardColors[b], checked: item.pinboard === b }))
+      : [{ key: 'new-board', label: 'New Pinboard…' }]),
+    ...(item.pinboard ? [{ key: 'unpin', label: 'Unpin' }] : []),
+    'sep',
     { key: 'stack', label: 'Add to Paste Stack', hint: '⌘K' },
     'sep',
-    ...boards.map((b, i) => ({ key: `pin:${b}`, label: `Pin to ${b}`, hint: `⌃${i + 1}`, dot: BOARD_COLORS[b] })),
-    ...(item.pinboard ? [{ key: 'unpin', label: 'Unpin' }] : []),
+    { key: 'delete', label: 'Delete' },
   ];
   const onKeyDown = event => {
     const items = [...ref.current.querySelectorAll('[role=menuitem]')];
@@ -166,26 +218,40 @@ function ClipMenu({ item, boards, onAction, onClose }) {
       event.preventDefault();
       const step = event.key === 'ArrowDown' ? 1 : -1;
       items[(at + step + items.length) % items.length]?.focus();
+    } else if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      items[event.key === 'Home' ? 0 : items.length - 1]?.focus();
     } else if (event.key === 'Tab') {
       onClose(false);
     }
   };
   return (
-    <div ref={ref} className={styles.menu} role="menu" aria-label="Clip actions" onKeyDown={onKeyDown}>
+    <div
+      ref={ref}
+      className={styles.menu}
+      role="menu"
+      tabIndex={-1}
+      aria-label="Clip actions"
+      onKeyDown={onKeyDown}
+      style={{ left: position.left, bottom: position.bottom }}
+    >
       {entries.map((entry, i) =>
         entry === 'sep' ? (
           <div key={`sep-${i}`} role="separator" className={styles.menuSep} />
         ) : (
           <button
-            key={entry.key}
+            key={entry.id ?? entry.key}
             type="button"
             role="menuitem"
             tabIndex={-1}
             className={styles.menuItem}
             onClick={() => onAction(entry.key)}
           >
+            <span className={styles.menuCheck} aria-hidden="true">
+              {entry.checked ? '✓' : ''}
+            </span>
             {entry.dot && <span className={styles.menuDot} style={{ background: entry.dot }} aria-hidden="true" />}
-            <span>{entry.label}</span>
+            <span className={styles.menuLabel}>{entry.label}</span>
             {entry.hint && <kbd className={styles.menuHint}>{entry.hint}</kbd>}
           </button>
         )
@@ -194,25 +260,23 @@ function ClipMenu({ item, boards, onAction, onClose }) {
   );
 }
 
-function NotesEntry({ item }) {
-  if (item.kind === 'color') {
-    return (
-      <p className={styles.noteLine}>
-        <span className={styles.noteSwatch} style={{ background: item.text }} aria-hidden="true" />
-        {item.text}
-      </p>
-    );
-  }
+function pastedText(item) {
+  if (item.kind === 'image') return null;
+  if (item.kind === 'file') return item.text.replace(/\n/g, ', ');
+  return item.text;
+}
+
+function DocValue({ item }) {
+  if (!item) return null;
   if (item.kind === 'image') {
     return (
-      <p className={styles.noteLine}>
-        <SampleImage className={styles.noteImage} />
+      <>
+        <SampleImage className={styles.docImage} />
         <span className={styles.visuallyHidden}>Image, 120 × 80</span>
-      </p>
+      </>
     );
   }
-  if (item.secret) return <p className={styles.noteLine}>••••••••••</p>;
-  return <p className={`${styles.noteLine} ${item.kind === 'link' ? styles.noteLink : ''}`}>{item.text}</p>;
+  return <span className={styles.docPaste}>{pastedText(item)}</span>;
 }
 
 function Json({ value }) {
@@ -246,7 +310,7 @@ function McpPanel({ state, dispatch, reduced }) {
   return (
     <section className={styles.mcp} aria-label="Claude using Clipper's MCP server">
       <header className={styles.mcpHeader}>
-        <h3 className={styles.mcpTitle}>Claude, through Clipper's MCP server</h3>
+        <h3 className={styles.mcpTitle}>Claude, through Clipper’s MCP server</h3>
         <p className={styles.mcpMeta}>
           <span className={styles.liveDot} aria-hidden="true" />
           <code>POST {MCP_URL}</code>
@@ -306,7 +370,7 @@ function McpPanel({ state, dispatch, reduced }) {
         ))}
       </div>
       <p className={styles.mcpNote}>
-        Claude's side is scripted. Each result is built from this screen's clips the way Clipper's handler builds
+        Claude’s side is scripted. Each result is built from this screen’s clips the way Clipper’s handler builds
         it, secrets withheld. Shown formatted.
       </p>
     </section>
@@ -314,34 +378,52 @@ function McpPanel({ state, dispatch, reduced }) {
 }
 
 function hintFor(state, seen) {
-  if (!state.copied.length && !seen.opened) return `Copy a sample, then press ${PANEL_HOTKEY} or click the clip icon in the menu bar.`;
-  if (!seen.opened) return `Now open Clipper: press ${PANEL_HOTKEY} or click the clip icon in the menu bar.`;
-  if (state.panel && !state.notes.length) return 'Click a clip to paste it into Notes. Use ⋯ to pin it or add it to the Paste Stack.';
-  if (state.stackWindow) return `Paste Next pastes the stack into Notes in order (or press ${STACK_HOTKEY}).`;
-  if (state.stack.length) return `${state.stack.length} in the Paste Stack: open it from the panel's footer, or press ${STACK_HOTKEY}.`;
-  if (!seen.stacked) return 'Open Clipper again and add a few clips to the Paste Stack with ⋯ or ⌘K.';
-  return 'Ask Claude on the right: it reads these clips through Clipper\'s MCP server.';
+  if (!state.copied.length && !seen.opened) return `Copy a line, then press ${PANEL_HOTKEY} or click the clip icon in the menu bar.`;
+  if (!seen.opened) return `Now open the shelf: press ${PANEL_HOTKEY}, or click the clip icon in the menu bar.`;
+  if (state.stackWindow) return `Paste Next pastes the stack into Paste here.txt in order (or press ${STACK_HOTKEY}).`;
+  if (state.stack.length && !state.panel) return `${state.stack.length} in the Paste Stack: press ${STACK_HOTKEY} to paste the next one.`;
+  if (!state.pasted.length) {
+    return state.panel ? 'Type to search, then click a card or press Return to paste it.' : `Open the shelf again (${PANEL_HOTKEY}) and click a card to paste it.`;
+  }
+  if (!state.boards.length) {
+    return state.panel ? 'Click + to make a pinboard, then drag a card onto its tab.' : `Open the shelf (${PANEL_HOTKEY}) and click + to make a pinboard.`;
+  }
+  if (!seen.stacked) {
+    return state.panel ? 'Right-click a card, then Add to Paste Stack. Queue two or three, in order.' : `Open the shelf (${PANEL_HOTKEY}) and right-click a card to add it to the Paste Stack.`;
+  }
+  if (state.stack.length) return `${state.stack.length} in the Paste Stack: close the shelf, then press ${STACK_HOTKEY}.`;
+  return "Ask Claude on the right: it reads these clips through Clipper's MCP server.";
 }
+
+const DRAG_THRESHOLD = 5;
 
 export function ClipperDesktop({ active = true }) {
   const [state, dispatch] = useReducer(reducer, undefined, () => initialState());
   const [now, setNow] = useState(() => Date.now());
   const [focusIndex, setFocusIndex] = useState(0);
-  const [menuFor, setMenuFor] = useState(null);
+  const [menu, setMenu] = useState(null); // { id, left, bottom }
+  const [adding, setAdding] = useState(false);
+  const [newBoard, setNewBoard] = useState('');
+  const [drag, setDrag] = useState(null); // { id, x, y, dx, dy, w, target }
   const [seen, setSeen] = useState({ opened: false, stacked: false });
   const reduced = useReducedMotion();
   const root = useRef();
+  const desktopRef = useRef();
   const iconRef = useRef();
   const searchRef = useRef();
   const stackRef = useRef();
+  const newBoardRef = useRef();
   const panelWasOpen = useRef(false);
+  const dragStart = useRef(null);
+  const suppressClick = useRef(false);
 
   const items = visibleItems(state);
   const safeIndex = Math.min(focusIndex, Math.max(items.length - 1, 0));
+  const menuFor = menu?.id ?? null;
 
-  // Ages ("now", "1 minute ago") keep up
+  // Ages ("now", "24 seconds ago") keep up
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 10_000);
+    const id = setInterval(() => setNow(Date.now()), 5_000);
     return () => clearInterval(id);
   }, []);
   useEffect(() => setNow(Date.now()), [state.items]);
@@ -354,11 +436,18 @@ export function ClipperDesktop({ active = true }) {
   }, [state.toast]);
 
   useEffect(() => {
+    if (!state.hud) return undefined;
+    const at = state.hud.at;
+    const id = setTimeout(() => dispatch({ type: 'hud-clear', at }), 1800);
+    return () => clearTimeout(id);
+  }, [state.hud]);
+
+  useEffect(() => {
     if (state.panel) setSeen(s => (s.opened ? s : { ...s, opened: true }));
     if (state.stack.length) setSeen(s => (s.stacked ? s : { ...s, stacked: true }));
   }, [state.panel, state.stack.length]);
 
-  // Opening the panel puts the cursor in its search field; closing it hands focus back to the icon
+  // Opening the shelf puts the cursor in its search field; closing it hands focus back to the menu bar icon
   useEffect(() => {
     if (state.panel) {
       setFocusIndex(0);
@@ -368,7 +457,9 @@ export function ClipperDesktop({ active = true }) {
     }
     if (panelWasOpen.current) {
       panelWasOpen.current = false;
-      setMenuFor(null);
+      setMenu(null);
+      setAdding(false);
+      setNewBoard('');
       const focused = document.activeElement;
       if (!focused || focused === document.body || !root.current?.contains(focused) || focused.closest('[data-panel]')) {
         iconRef.current?.focus({ preventScroll: true });
@@ -381,31 +472,46 @@ export function ClipperDesktop({ active = true }) {
     if (state.stackWindow) stackRef.current?.focus({ preventScroll: true });
   }, [state.stackWindow]);
 
+  useEffect(() => {
+    if (!adding) return undefined;
+    const id = requestAnimationFrame(() => newBoardRef.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(id);
+  }, [adding]);
+
   const closeMenu = useCallback((refocus = true) => {
-    setMenuFor(current => {
+    setMenu(current => {
       if (current && refocus) {
         requestAnimationFrame(() =>
-          root.current?.querySelector(`[data-more-for="${current}"]`)?.focus({ preventScroll: true })
+          root.current?.querySelector(`[data-card-id="${current.id}"]`)?.focus({ preventScroll: true })
         );
       }
       return null;
     });
   }, []);
 
-  // ⇧⌘V and ⇧⌘C work anywhere in the demo, as Clipper's global hotkeys do; Esc closes the top layer first.
+  const cancelNewBoard = useCallback(() => {
+    setAdding(false);
+    setNewBoard('');
+    requestAnimationFrame(() => root.current?.querySelector('[data-add-board]')?.focus({ preventScroll: true }));
+  }, []);
+
+  // ⇧⌘V and ⇧⌘C (or ⌥⌘V) work anywhere in the demo, as Clipper's global hotkeys do; Esc closes the top layer first.
   // Capture phase, so an Esc handled here never reaches the takeover's own Esc-to-close.
   useEffect(() => {
     if (!active) return undefined;
     const onKeyDown = event => {
-      const mod = (event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey;
-      if (mod && event.code === 'KeyV') {
+      const cmd = event.metaKey || event.ctrlKey;
+      const shift = cmd && event.shiftKey && !event.altKey;
+      if (shift && event.code === 'KeyV') {
         event.preventDefault();
         dispatch({ type: 'panel' });
-      } else if (mod && event.code === 'KeyC') {
+      } else if ((shift && event.code === 'KeyC') || (cmd && event.altKey && !event.shiftKey && event.code === 'KeyV')) {
         event.preventDefault();
         dispatch({ type: 'stack-next' });
       } else if (event.key === 'Escape') {
-        if (menuFor) closeMenu();
+        if (drag) setDrag(null);
+        else if (menuFor) closeMenu();
+        else if (adding) cancelNewBoard();
         else if (state.panel) dispatch({ type: 'panel', open: false });
         else if (state.stackWindow) {
           dispatch({ type: 'stack-window', open: false });
@@ -416,7 +522,7 @@ export function ClipperDesktop({ active = true }) {
     };
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [active, menuFor, state.panel, state.stackWindow, closeMenu]);
+  }, [active, drag, menuFor, adding, state.panel, state.stackWindow, closeMenu, cancelNewBoard]);
 
   // A click outside the open menu closes it
   useEffect(() => {
@@ -430,58 +536,156 @@ export function ClipperDesktop({ active = true }) {
     return () => document.removeEventListener('pointerdown', onDown, true);
   }, [menuFor, closeMenu]);
 
+  // Dragging a card: past a few pixels it lifts, follows the pointer, and a pinboard tab under it lights up
+  useEffect(() => {
+    const boardAt = (x, y) => document.elementFromPoint(x, y)?.closest?.('[data-board-tab]')?.dataset.boardTab ?? null;
+    const onMove = event => {
+      const start = dragStart.current;
+      if (!start || event.pointerId !== start.pointerId) return;
+      if (!start.lifted && Math.hypot(event.clientX - start.x, event.clientY - start.y) < DRAG_THRESHOLD) return;
+      if (!desktopRef.current) return;
+      start.lifted = true;
+      const desk = desktopRef.current.getBoundingClientRect();
+      setDrag({
+        id: start.id,
+        x: event.clientX - desk.left - start.dx,
+        y: event.clientY - desk.top - start.dy,
+        w: start.w,
+        target: boardAt(event.clientX, event.clientY),
+      });
+    };
+    const onUp = event => {
+      const start = dragStart.current;
+      if (!start || event.pointerId !== start.pointerId) return;
+      dragStart.current = null;
+      if (!start.lifted) return;
+      suppressClick.current = true;
+      setTimeout(() => {
+        suppressClick.current = false;
+      }, 0);
+      const board = boardAt(event.clientX, event.clientY);
+      if (board && board !== '__clipboard') dispatch({ type: 'pin', id: start.id, board });
+      setDrag(null);
+    };
+    const onCancel = () => {
+      dragStart.current = null;
+      setDrag(null);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+    };
+  }, []);
+
+  const onDragStart = (id, event) => {
+    // Mouse and pen drag; touch keeps the row's horizontal scroll
+    if (event.button !== 0 || event.pointerType === 'touch') return;
+    const r = event.currentTarget.getBoundingClientRect();
+    dragStart.current = {
+      id,
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      dx: event.clientX - r.left,
+      dy: event.clientY - r.top,
+      w: r.width,
+      lifted: false,
+    };
+  };
+
+  const openMenu = (id, point, index) => {
+    if (!id) {
+      setMenu(null);
+      return;
+    }
+    if (index !== undefined) setFocusIndex(index);
+    if (!desktopRef.current) return;
+    const desk = desktopRef.current.getBoundingClientRect();
+    const width = 236;
+    const left = Math.max(6, Math.min(point.x - desk.left, desk.width - width - 6));
+    const bottom = Math.max(6, desk.bottom - point.y + 4);
+    setMenu({ id, left, bottom });
+  };
+
   const focusCard = index => {
     const next = Math.max(0, Math.min(index, items.length - 1));
     setFocusIndex(next);
-    root.current?.querySelector(`[data-card-index="${next}"]`)?.focus({ preventScroll: false });
+    const el = root.current?.querySelector(`[data-card-index="${next}"]`);
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
   };
 
-  const onGridKeyDown = event => {
+  const onRowKeyDown = event => {
     if (event.target.closest('[role=menu]')) return;
-    const cols = 2;
     const id = items[safeIndex]?.id;
     if (event.key === 'ArrowRight') focusCard(safeIndex + 1);
     else if (event.key === 'ArrowLeft') focusCard(safeIndex - 1);
-    else if (event.key === 'ArrowDown') focusCard(safeIndex + cols);
-    else if (event.key === 'ArrowUp') {
-      if (safeIndex < cols) searchRef.current?.focus();
-      else focusCard(safeIndex - cols);
-    } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && id) {
+    else if (event.key === 'Home') focusCard(0);
+    else if (event.key === 'End') focusCard(items.length - 1);
+    else if (event.key === 'ArrowUp') searchRef.current?.focus();
+    else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && id) {
       dispatch({ type: 'stack-add', id });
     } else if (event.ctrlKey && /^[1-9]$/.test(event.key) && id) {
       const board = state.boards[Number(event.key) - 1];
       if (board) dispatch({ type: 'pin', id, board });
     } else if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-      if (id) setMenuFor(id);
+      const el = root.current?.querySelector(`[data-card-index="${safeIndex}"]`);
+      if (id && el) {
+        const r = el.getBoundingClientRect();
+        openMenu(id, { x: r.left + 16, y: r.top + 24 });
+      }
     } else return;
     event.preventDefault();
   };
 
   const onMenuAction = (item, key) => {
     if (key === 'paste') dispatch({ type: 'paste', id: item.id });
+    else if (key === 'copy') dispatch({ type: 'recopy', id: item.id });
     else if (key === 'stack') dispatch({ type: 'stack-add', id: item.id });
     else if (key === 'unpin') dispatch({ type: 'pin', id: item.id, board: null });
+    else if (key === 'delete') dispatch({ type: 'delete', id: item.id });
     else if (key.startsWith('pin:')) dispatch({ type: 'pin', id: item.id, board: key.slice(4) });
-    if (key === 'paste') setMenuFor(null);
+    if (key === 'new-board') {
+      setMenu(null);
+      setAdding(true);
+    } else if (key === 'paste' || key === 'delete') setMenu(null);
     else closeMenu();
   };
 
+  const submitBoard = () => {
+    dispatch({ type: 'add-board', name: newBoard });
+    cancelNewBoard();
+  };
+
   const reset = () => {
-    setMenuFor(null);
+    setMenu(null);
+    setAdding(false);
+    setNewBoard('');
+    setDrag(null);
     setFocusIndex(0);
     setSeen({ opened: false, stacked: false });
     dispatch({ type: 'reset' });
   };
 
-  const clock = new Date(now).toLocaleTimeString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  const clock = new Date(now).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(/,/g, '');
   const stackItems = state.stack.map(id => state.items.find(i => i.id === id)).filter(Boolean);
+  const doc = docLines(state.pasted);
+  const lastCopied = state.copied.length ? state.items.find(i => i.sampleKey)?.sampleKey : null;
+  const dragItem = drag && state.items.find(i => i.id === drag.id);
+  const menuItem = menuFor && items.find(i => i.id === menuFor);
 
   return (
     <div className={styles.wrap} ref={root} data-reduced={reduced || undefined}>
       <div className={styles.main}>
         <figure className={styles.figure}>
+          {/* The laptop is the other demos' (casa/pdp-viewer.module.css): bezel, camera and base */}
+          <div className={styles.bezel}>
           <div className={styles.screen}>
-            <div className={styles.desktop} data-testid="clipper-desktop">
+            <div className={styles.desktop} ref={desktopRef} data-testid="clipper-desktop" data-dragging={drag ? '' : undefined}>
               {/* Menu bar */}
               <div className={styles.menubar}>
                 <span className={styles.menuLeft} aria-hidden="true">
@@ -491,8 +695,8 @@ export function ClipperDesktop({ active = true }) {
                       d="M11.6 9c0-2 1.6-2.9 1.7-3-1-1.4-2.4-1.6-2.9-1.6-1.2-.1-2.4.7-3 .7-.6 0-1.6-.7-2.6-.7C3.400 4.400 2.200 5.200 1.500 6.400c-1.400 2.400-.4 6 1 8 .7 1 1.500 2.100 2.500 2 1-.0 1.400-.6 2.600-.6s1.500.6 2.600.6c1.100 0 1.800-1 2.400-2 .8-1.100 1.100-2.200 1.100-2.300 0 0-2.100-.8-2.100-3.100ZM9.700 3c.5-.7.9-1.600.8-2.500-.8 0-1.700.5-2.300 1.200-.5.6-.9 1.500-.8 2.400.9.1 1.700-.4 2.300-1.100Z"
                     />
                   </svg>
-                  <b>Notes</b>
-                  <span className={styles.menuWords}>File Edit Format View Window</span>
+                  <b>TextEdit</b>
+                  <span className={styles.menuWords}>File Edit Format View Window Help</span>
                 </span>
                 <span className={styles.menuRight}>
                   <button
@@ -513,41 +717,34 @@ export function ClipperDesktop({ active = true }) {
               </div>
 
               <div className={styles.windows}>
-                {/* Samples to copy */}
-                <section className={`${styles.window} ${styles.samples}`} aria-label="Samples to copy">
+                {/* Lines to copy */}
+                <section className={styles.window} aria-label="Copy from here.txt">
                   <div className={styles.titlebar} aria-hidden="true">
-                    <span className={styles.lights}>
+                    <span className={styles.lights} data-inactive="">
                       <i />
                       <i />
                       <i />
                     </span>
-                    <span>Copy from here</span>
+                    <span className={styles.docName}>
+                      <Icon name="file" />
+                      Copy from here.txt
+                    </span>
                   </div>
                   <ul className={styles.sampleList}>
                     {SAMPLES.map(sample => {
                       const copied = state.copied.includes(sample.key);
                       return (
-                        <li key={sample.key} className={styles.sample}>
-                          <span className={styles.samplePreview}>
-                            {sample.kind === 'color' && (
-                              <span className={styles.sampleSwatch} style={{ background: sample.text }} aria-hidden="true" />
-                            )}
-                            {sample.kind === 'image' ? (
-                              <SampleImage className={styles.sampleImage} />
-                            ) : (
-                              <span className={sample.kind === 'link' ? styles.sampleLink : undefined}>{sample.text}</span>
-                            )}
-                          </span>
+                        <li key={sample.key} className={styles.sample} data-selected={lastCopied === sample.key || undefined}>
+                          <span className={styles.sampleText}>{sample.text}</span>
                           <button
                             type="button"
                             className={styles.copyButton}
                             data-copied={copied || undefined}
-                            aria-label={`Copy the ${sample.label.toLowerCase()}`}
+                            aria-label={`Copy the ${sample.label}`}
                             onClick={() => dispatch({ type: 'copy', key: sample.key })}
                           >
                             <Icon name="copy" />
                             <span>{copied ? 'Copied' : 'Copy'}</span>
-                            <kbd className={styles.copyKbd}>⌘C</kbd>
                           </button>
                         </li>
                       );
@@ -556,156 +753,223 @@ export function ClipperDesktop({ active = true }) {
                 </section>
 
                 {/* Where pastes land */}
-                <section className={`${styles.window} ${styles.notes}`} aria-label="Notes">
+                <section className={`${styles.window} ${styles.notes}`} aria-label="Paste here.txt">
                   <div className={styles.titlebar} aria-hidden="true">
                     <span className={styles.lights}>
                       <i />
                       <i />
                       <i />
                     </span>
-                    <span>Notes</span>
+                    <span className={styles.docName}>
+                      <Icon name="file" />
+                      Paste here.txt
+                      {state.pasted.length > 0 && <span className={styles.edited}> — Edited</span>}
+                    </span>
                   </div>
                   <div className={styles.notesBody} data-testid="clipper-notes" aria-live="polite">
-                    {state.notes.length === 0 ? (
-                      <p className={styles.notesEmpty}>
-                        <span className={styles.caret} aria-hidden="true" />
-                        Pasted clips land here.
+                    <p className={styles.docLine}>{DOC_TITLE}</p>
+                    <p className={styles.docLine}>&nbsp;</p>
+                    {doc.fields.map((field, i) => (
+                      <p key={field.label} className={styles.docLine}>
+                        {field.label}: <DocValue item={field.item} />
+                        {i === Math.min(state.pasted.length, doc.fields.length) - 1 && !doc.extra.length && (
+                          <span className={styles.caret} aria-hidden="true" />
+                        )}
                       </p>
-                    ) : (
-                      state.notes.map(item => <NotesEntry key={item.pasteId} item={item} />)
-                    )}
+                    ))}
+                    {doc.extra.map((item, i) => (
+                      <p key={item.pasteId} className={styles.docLine}>
+                        <DocValue item={item} />
+                        {i === doc.extra.length - 1 && <span className={styles.caret} aria-hidden="true" />}
+                      </p>
+                    ))}
                   </div>
                 </section>
               </div>
 
-              {/* Clipper's panel */}
+              {/* Clipper's shelf */}
               {state.panel && (
-                <div
-                  className={styles.panel}
-                  role="dialog"
-                  aria-label="Clipper"
-                  data-panel
-                  data-testid="clipper-panel"
-                >
-                  <div className={styles.panelTop}>
-                    <label className={styles.searchField}>
-                      <Icon name="search" />
-                      <input
-                        ref={searchRef}
-                        type="search"
-                        placeholder="Search clips"
-                        aria-label="Search clips"
-                        value={state.query}
-                        onChange={event => {
-                          setFocusIndex(0);
-                          dispatch({ type: 'query', query: event.target.value });
-                        }}
-                        onKeyDown={event => {
-                          if (event.key === 'Enter' && items[0]) {
-                            event.preventDefault();
-                            dispatch({ type: 'paste', id: items[0].id });
-                          } else if (event.key === 'ArrowDown' && items.length) {
-                            event.preventDefault();
-                            focusCard(0);
-                          }
-                        }}
-                      />
-                    </label>
-                    <span className={styles.idleIcon} aria-hidden="true">
+                <div className={styles.shelf} role="dialog" aria-label="Clipper" data-panel data-testid="clipper-panel">
+                  <div className={styles.topbar}>
+                    <span className={`${styles.iconButton} ${styles.idle}`} aria-hidden="true" title="Suggestions">
                       <Icon name="sparkles" />
                     </span>
-                    <span className={styles.idleIcon} aria-hidden="true">
-                      <Icon name="filter" />
-                    </span>
-                  </div>
 
-                  <div className={styles.tabsRow}>
-                    <div className={styles.tabs} role="group" aria-label="Pinboards">
-                      {[null, ...state.boards].map(board => (
-                        <button
-                          key={board ?? 'clipboard'}
-                          type="button"
-                          className={styles.tab}
-                          aria-pressed={state.board === board}
-                          onClick={() => {
+                    <div className={styles.topCenter}>
+                      <label className={styles.searchField} data-open={state.query ? '' : undefined}>
+                        <Icon name="search" />
+                        <input
+                          ref={searchRef}
+                          type="search"
+                          placeholder="Search"
+                          aria-label="Search clips"
+                          value={state.query}
+                          onChange={event => {
                             setFocusIndex(0);
-                            dispatch({ type: 'board', board });
+                            dispatch({ type: 'query', query: event.target.value });
                           }}
+                          onKeyDown={event => {
+                            if (event.key === 'Enter' && items[safeIndex]) {
+                              event.preventDefault();
+                              dispatch({ type: 'paste', id: items[safeIndex].id });
+                            } else if ((event.key === 'ArrowDown' || (event.key === 'ArrowRight' && !state.query)) && items.length) {
+                              event.preventDefault();
+                              focusCard(safeIndex);
+                            }
+                          }}
+                        />
+                      </label>
+                      <span className={`${styles.iconButton} ${styles.idle} ${styles.wideOnly}`} aria-hidden="true" title="Filter">
+                        <Icon name="filter" />
+                      </span>
+
+                      <div className={styles.tabs} role="group" aria-label="Pinboards">
+                        {[null, ...state.boards].map(board => (
+                          <button
+                            key={board ?? 'clipboard'}
+                            type="button"
+                            className={styles.tab}
+                            aria-pressed={state.board === board}
+                            data-board-tab={board ?? '__clipboard'}
+                            data-target={(drag && drag.target === board && board !== null) || undefined}
+                            onClick={() => {
+                              setFocusIndex(0);
+                              dispatch({ type: 'board', board });
+                            }}
+                          >
+                            {board ? (
+                              <span className={styles.tabDot} style={{ background: state.boardColors[board] }} aria-hidden="true" />
+                            ) : (
+                              <Icon name="history" />
+                            )}
+                            {board ?? 'Clipboard'}
+                          </button>
+                        ))}
+                        {adding && (
+                          <span className={styles.newBoard}>
+                            <span className={styles.tabDot} style={{ background: nextBoardColor(state.boards) }} aria-hidden="true" />
+                            <input
+                              ref={newBoardRef}
+                              type="text"
+                              placeholder="Pinboard name"
+                              aria-label="New pinboard name"
+                              value={newBoard}
+                              maxLength={24}
+                              onChange={event => setNewBoard(event.target.value)}
+                              onKeyDown={event => {
+                                if (event.key === 'Enter') {
+                                  event.preventDefault();
+                                  submitBoard();
+                                }
+                              }}
+                              onBlur={() => {
+                                if (newBoard.trim()) submitBoard();
+                                else {
+                                  setAdding(false);
+                                  setNewBoard('');
+                                }
+                              }}
+                            />
+                          </span>
+                        )}
+                      </div>
+                      {!adding && (
+                        <button
+                          type="button"
+                          className={styles.iconButton}
+                          aria-label="New pinboard"
+                          title="New pinboard"
+                          data-add-board
+                          onClick={() => setAdding(true)}
                         >
-                          {board ? (
-                            <span style={{ color: BOARD_COLORS[board] }} className={styles.tabGlyph}>
-                              <Icon name="folder" />
-                            </span>
-                          ) : (
-                            <Icon name="history" />
-                          )}
-                          {board ?? 'Clipboard'}
+                          <Icon name="plus" />
                         </button>
-                      ))}
+                      )}
                     </div>
-                    <span className={styles.idleIcon} aria-hidden="true">
-                      <Icon name="plus" />
-                    </span>
+
+                    <div className={styles.topRight}>
+                      {state.stack.length > 0 && (
+                        <button
+                          type="button"
+                          className={styles.stackPill}
+                          onClick={() => dispatch({ type: 'stack-window', open: true })}
+                        >
+                          <Icon name="stack" />
+                          {state.stack.length} in stack
+                        </button>
+                      )}
+                      <span className={styles.count}>{items.length === 1 ? '1 clip' : `${items.length} clips`}</span>
+                      <span className={`${styles.iconButton} ${styles.idle} ${styles.wideOnly}`} aria-hidden="true" title="Clear history">
+                        <Icon name="trash" />
+                      </span>
+                      <span className={`${styles.iconButton} ${styles.idle} ${styles.wideOnly}`} aria-hidden="true" title="More">
+                        <Icon name="more" />
+                      </span>
+                    </div>
                   </div>
 
                   {items.length ? (
-                    <ul className={styles.grid} aria-label="Clips" onKeyDown={onGridKeyDown}>
+                    // Arrow keys move between the cards inside; each card is its own button
+                    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+                    <ul className={styles.row} aria-label="Clips" onKeyDown={onRowKeyDown}>
                       {items.map((item, index) => (
                         <ClipCard
                           key={item.id}
                           item={item}
                           index={index}
                           now={now}
-                          focused={index === safeIndex}
-                          onFocusIndex={setFocusIndex}
+                          boardColors={state.boardColors}
+                          selected={index === safeIndex}
+                          dragging={drag?.id === item.id}
                           menuOpen={menuFor === item.id}
-                          onMenu={id => {
-                            setFocusIndex(index);
-                            setMenuFor(id);
+                          onFocusIndex={setFocusIndex}
+                          onMenu={(id, point) => openMenu(id, point, index)}
+                          onPaste={id => {
+                            if (suppressClick.current) return;
+                            dispatch({ type: 'paste', id });
                           }}
-                          onPaste={id => dispatch({ type: 'paste', id })}
+                          onDelete={id => dispatch({ type: 'delete', id })}
+                          onDragStart={onDragStart}
                         />
                       ))}
                     </ul>
                   ) : (
-                    <p className={styles.emptyGrid}>
-                      {state.query ? `No clips match “${state.query}”.` : `Nothing pinned to ${state.board} yet.`}
-                    </p>
+                    <div className={styles.empty}>
+                      <Icon name={state.query ? 'search' : 'tray'} className={styles.emptyGlyph} />
+                      <p className={styles.emptyTitle}>
+                        {state.query ? `No clips match “${state.query}”` : state.board ? 'Pinboard is empty' : 'Nothing copied yet'}
+                      </p>
+                      <p className={styles.emptyBody}>
+                        {state.query
+                          ? 'Try fewer words.'
+                          : state.board
+                            ? "Drag a card onto this pinboard's tab, or right-click a card and choose Pin."
+                            : 'Copy anything and it lands here.'}
+                      </p>
+                    </div>
                   )}
-                  {menuFor && items.some(i => i.id === menuFor) && (
-                    <ClipMenu
-                      item={items.find(i => i.id === menuFor)}
-                      boards={state.boards}
-                      onAction={key => onMenuAction(items.find(i => i.id === menuFor), key)}
-                      onClose={closeMenu}
-                    />
-                  )}
+                </div>
+              )}
 
-                  <div className={styles.panelFooter}>
-                    {state.stack.length > 0 ? (
-                      <button
-                        type="button"
-                        className={styles.stackPill}
-                        onClick={() => dispatch({ type: 'stack-window', open: true })}
-                      >
-                        <Icon name="stack" />
-                        {state.stack.length} in stack
-                      </button>
-                    ) : (
-                      <span />
-                    )}
-                    <span className={styles.footerRight}>
-                      <span className={styles.count}>
-                        {state.items.length} clips
-                      </span>
-                      <span className={styles.idleIcon} aria-hidden="true">
-                        <Icon name="trash" />
-                      </span>
-                      <span className={styles.idleIcon} aria-hidden="true">
-                        <Icon name="more" />
-                      </span>
+              {menuItem && (
+                <ClipMenu
+                  item={menuItem}
+                  boards={state.boards}
+                  boardColors={state.boardColors}
+                  position={menu}
+                  onAction={key => onMenuAction(menuItem, key)}
+                  onClose={closeMenu}
+                />
+              )}
+
+              {dragItem && (
+                <div className={styles.ghost} style={{ left: drag.x, top: drag.y, width: drag.w }} aria-hidden="true">
+                  <CardFace item={dragItem} now={now} boardColors={state.boardColors} />
+                  {drag.target && drag.target !== '__clipboard' && (
+                    <span className={styles.ghostBadge}>
+                      <Icon name="plus" />
                     </span>
-                  </div>
+                  )}
                 </div>
               )}
 
@@ -720,7 +984,12 @@ export function ClipperDesktop({ active = true }) {
                 >
                   <div className={styles.stackHead}>
                     <h3>Paste Stack</h3>
-                    <button type="button" className={styles.macButton} onClick={() => dispatch({ type: 'stack-clear' })}>
+                    <button
+                      type="button"
+                      className={styles.macButton}
+                      disabled={!state.stack.length}
+                      onClick={() => dispatch({ type: 'stack-clear' })}
+                    >
                       Clear
                     </button>
                     <button
@@ -762,10 +1031,18 @@ export function ClipperDesktop({ active = true }) {
                     </ol>
                   ) : (
                     <p className={styles.stackEmpty}>
-                      The stack is empty. In Clipper, use ⋯ ▸ Add to Paste Stack (⌘K) on a few clips.
+                      Right-click a clip and choose Add to Paste Stack. Each paste sends the next one in order.
                     </p>
                   )}
                 </section>
+              )}
+
+              {state.hud && (
+                <div key={state.hud.at} className={styles.hud} role="status">
+                  <Icon name="stack" />
+                  <span className={styles.hudText}>Pasting {state.hud.text}</span>
+                  <span className={styles.hudLeft}>· {state.hud.left ? `${state.hud.left} left` : 'last one'}</span>
+                </div>
               )}
 
               {state.toast && (
@@ -775,13 +1052,20 @@ export function ClipperDesktop({ active = true }) {
               )}
             </div>
           </div>
+          </div>
+          <div className={styles.base} aria-hidden="true" />
           <figcaption className={styles.caption}>
             <span className={styles.hint} aria-live="polite">
               {hintFor(state, seen)}
             </span>
-            <button type="button" className={styles.reset} onClick={reset}>
-              Reset
-            </button>
+            <span className={styles.captionActions}>
+              <button type="button" className={styles.reset} aria-pressed={state.panel} onClick={() => dispatch({ type: 'panel' })}>
+                {state.panel ? 'Close shelf' : 'Open shelf'} <kbd className={styles.captionKbd}>{PANEL_HOTKEY}</kbd>
+              </button>
+              <button type="button" className={styles.reset} onClick={reset}>
+                Reset
+              </button>
+            </span>
           </figcaption>
           <p className={styles.visuallyHidden} aria-live="polite">
             {state.toast?.text ?? ''}

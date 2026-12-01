@@ -9,8 +9,10 @@ export const INNER = 50;
 export const OUTER = DESIGN / 2 - 8;
 export const GAP = 7;
 export const CORNER = 15;
-// The lit petal swells this far past the rim and leans at most this far toward the pointer
-export const SWELL = 10;
+// The lit petal swells this far past the rim, widens this many degrees a side, and leans at
+// most this far toward the pointer
+export const SWELL = 12;
+export const WIDEN = 2;
 export const LEAN = 7;
 // The centre well's side
 export const WELL = 84;
@@ -25,11 +27,45 @@ export const KINDS = [
 
 // Segment titles by how often they're needed, most common first (WheelPaging.priority)
 const PRIORITY = [
-  'png', 'pdf', 'jpeg', 'heic', 'webp', 'gif', 'tiff', 'avif', 'mp4', 'hevc', '720p', 'mov', 'webm',
-  'mp3', 'm4a', 'wav', 'aac', 'flac', 'ogg', 'opus',
-  'docx', 'rtf', 'txt', 'markdown', 'html', 'epub',
-  'compress', 'trim', 'split', 'join', 'speed', 'crop', 'subtitles', 'metadata', 'resize', 'annotate',
-  'redact', 'backdrop', 'adjust',
+  'png',
+  'pdf',
+  'jpeg',
+  'heic',
+  'webp',
+  'gif',
+  'tiff',
+  'avif',
+  'mp4',
+  'hevc',
+  '720p',
+  'mov',
+  'webm',
+  'mp3',
+  'm4a',
+  'wav',
+  'aac',
+  'flac',
+  'ogg',
+  'opus',
+  'docx',
+  'rtf',
+  'txt',
+  'markdown',
+  'html',
+  'epub',
+  'compress',
+  'trim',
+  'split',
+  'join',
+  'speed',
+  'crop',
+  'subtitles',
+  'metadata',
+  'resize',
+  'annotate',
+  'redact',
+  'add bg',
+  'adjust',
 ];
 const RANK = new Map(PRIORITY.map((title, i) => [title, i]));
 
@@ -48,7 +84,12 @@ export function pages(items) {
   return out;
 }
 
-const convert = (title, ext) => ({ id: `to-${title.toLowerCase()}`, title, ext, kind: 'convert' });
+const convert = (title, ext) => ({
+  id: `to-${title.toLowerCase()}`,
+  title,
+  ext,
+  kind: 'convert',
+});
 const tool = (title, icon, extra = {}) => ({
   id: title.toLowerCase().replace(/\s+/g, '-'),
   title,
@@ -106,45 +147,66 @@ const PDF_CONVERT = [
   { ...convert('EPUB Pages', 'epub'), id: 'to-epub-pages' },
 ];
 
-// Tools that write a file have an output; the rest open one of the app's editor windows
+// Tools that write a file have an output (named like the app's Processor: "name suffix.ext");
+// Metadata opens the Metadata window; the rest open one of the app's editor windows
+const metadata = tool('Metadata', 'tag', { window: 'metadata' });
 const IMAGE_TOOLS = [
-  tool('Compress', 'compress', { suffix: '-compressed', op: 'Compress' }),
-  tool('Metadata', 'tag', { suffix: '-stripped', op: 'Strip metadata' }),
-  tool('Annotate', 'pencil'),
-  tool('Redact', 'eyeSlash'),
+  tool('Compress', 'compress', { suffix: ' compressed', op: 'Compress' }),
+  metadata,
+  tool('Annotate', 'pencil', { single: true }),
+  tool('Redact', 'eyeSlash', { single: true }),
   tool('Crop', 'crop'),
-  tool('Backdrop', 'backdrop', { suffix: '-backdrop', ext: 'png', op: 'Remove background' }),
-  tool('Frame', 'frame', { suffix: '-framed', op: 'Frame image' }),
-  tool('Collage', 'grid', { disabled: 'Two or more images' }),
+  tool('Add BG', 'personCrop', { suffix: ' no-bg', ext: 'png', op: 'Remove background' }),
+  tool('Frame', 'frame', { suffix: ' framed', ext: 'png', op: 'Frame image' }),
+  tool('Collage', 'grid', {
+    atLeast: 2,
+    needs: 'Two or more images',
+    suffix: ' collage',
+    ext: 'png',
+    op: 'Collage',
+    merges: 'Collage.png',
+  }),
   tool('QR Code', 'qr'),
-  tool('Resize', 'resize', { suffix: '-1600', op: 'Resize to 1600 px' }),
-  tool('Grayscale', 'halfCircle', { suffix: '-gray', op: 'Grayscale' }),
-  tool('Adjust', 'sliders'),
+  tool('Resize', 'resize', { suffix: ' resized', op: 'Resize' }),
+  tool('Grayscale', 'halfCircle', { suffix: ' grayscale', op: 'Grayscale' }),
+  tool('Adjust', 'sliders', { single: true }),
   tool('Alt Text', 'altText'),
   tool('Rename', 'cursor'),
 ];
 
 const VIDEO_TOOLS = [
-  tool('Compress', 'compress', { suffix: '-compressed', op: 'Compress' }),
-  tool('Trim', 'scissors'),
-  tool('Split', 'split'),
-  tool('Join', 'stack', { disabled: 'Two or more videos' }),
-  tool('Speed', 'speed'),
+  tool('Compress', 'compress', { suffix: ' compressed', op: 'Compress' }),
+  tool('Trim', 'scissors', { single: true }),
+  tool('Split', 'split', { single: true }),
+  tool('Join', 'stack', {
+    atLeast: 2,
+    needs: 'Two or more videos',
+    ext: 'mp4',
+    op: 'Join',
+    merges: 'Joined.mp4',
+  }),
+  tool('Speed', 'speed', { single: true }),
   tool('Frames', 'photo'),
   tool('Crop', 'crop'),
-  tool('Redact', 'eyeSlash'),
+  tool('Redact', 'eyeSlash', { single: true }),
   tool('Subtitles', 'captions'),
-  tool('Metadata', 'tag', { suffix: '-stripped', op: 'Strip metadata' }),
+  metadata,
   tool('Transcribe', 'captions', { ext: 'txt', op: 'Transcribe' }),
   tool('Summarize', 'sparkle'),
 ];
 
 const PDF_TOOLS = [
-  tool('Organize', 'grid'),
+  tool('Organize', 'grid', { single: true }),
   tool('Split', 'split'),
-  tool('Compress', 'compress', { suffix: '-compressed', op: 'Compress' }),
-  tool('Merge', 'stack', { disabled: 'Two or more PDFs' }),
-  tool('Metadata', 'tag', { suffix: '-stripped', op: 'Strip metadata' }),
+  tool('Compress', 'compress', { suffix: ' compressed', op: 'Compress' }),
+  tool('Merge', 'stack', {
+    atLeast: 2,
+    needs: 'Two or more PDFs',
+    ext: 'pdf',
+    op: 'Merge',
+    merges: 'Merged.pdf',
+  }),
+  metadata,
   tool('Summarize', 'sparkle'),
   tool('Rename', 'cursor'),
 ];
@@ -152,16 +214,28 @@ const PDF_TOOLS = [
 const ACTIONS = [
   tool('AirDrop', 'airdrop'),
   tool('Share', 'share'),
-  tool('Shelf', 'paperclip'),
+  tool('Float', 'paperclip'),
   tool('Copy', 'copy'),
   tool('Move', 'folder'),
   tool('Copy Path', 'path'),
-  tool('Zip', 'zip', { ext: 'zip', keepExt: true, op: 'Zip' }),
+  tool('Zip', 'zip', { ext: 'zip', op: 'Zip', merges: 'Archive.zip' }),
   tool('Terminal', 'terminal'),
   tool('QR Code', 'qr', { disabled: 'Text and links only' }),
 ];
 
-const IMAGE_EXT = new Set(['heic', 'heif', 'jpg', 'jpeg', 'png', 'gif', 'webp', 'tif', 'tiff', 'avif', 'bmp']);
+const IMAGE_EXT = new Set([
+  'heic',
+  'heif',
+  'jpg',
+  'jpeg',
+  'png',
+  'gif',
+  'webp',
+  'tif',
+  'tiff',
+  'avif',
+  'bmp',
+]);
 const VIDEO_EXT = new Set(['mov', 'mp4', 'm4v', 'webm', 'mkv', 'avi']);
 
 export function splitName(name) {
@@ -178,27 +252,35 @@ export function fileKind(name) {
   return 'other';
 }
 
-// Every segment for a wheel kind and a file kind. Files the app has no conversions for
-// get the Actions wheel's segments on every wheel.
-export function itemsFor(wheel, kind) {
-  if (wheel === 'actions' || kind === 'other') return ACTIONS;
-  const table = {
-    image: { convert: IMAGE_CONVERT, tools: IMAGE_TOOLS },
-    video: { convert: VIDEO_CONVERT, tools: VIDEO_TOOLS },
-    pdf: { convert: PDF_CONVERT, tools: PDF_TOOLS },
-  };
-  return table[kind][wheel];
+// Every segment for a wheel kind and a file kind, for `count` files. Files the app has no
+// conversions for get the Actions wheel's segments on every wheel.
+export function itemsFor(wheel, kind, count = 1) {
+  let items;
+  if (wheel === 'actions' || kind === 'other') items = ACTIONS;
+  else {
+    const table = {
+      image: { convert: IMAGE_CONVERT, tools: IMAGE_TOOLS },
+      video: { convert: VIDEO_CONVERT, tools: VIDEO_TOOLS },
+      pdf: { convert: PDF_CONVERT, tools: PDF_TOOLS },
+    };
+    items = table[kind][wheel];
+  }
+  // The same reasons the app greys a segment out for
+  return items.map(item => {
+    if (item.atLeast && count < item.atLeast) return { ...item, disabled: item.needs };
+    if ((item.single || item.window) && count > 1)
+      return { ...item, disabled: `One file at a time` };
+    return item;
+  });
 }
 
-// The file an item writes for `name`, or null when the item opens a window instead.
-// Never overwrites: a taken name gets " (1)", " (2)" ... like the app's OutputNamer.
-export function outputName(item, name, taken = []) {
-  const [base, ext] = splitName(name);
-  let desired;
-  if (item.kind === 'convert') desired = `${base}.${item.ext}`;
-  else if (item.keepExt) desired = `${name}.${item.ext}`;
-  else if (item.suffix || item.ext) desired = `${base}${item.suffix ?? ''}.${item.ext ?? ext}`;
-  else return null;
+// The kind shared by every file in a selection, or 'other' for a mix
+export function selectionKind(names) {
+  const kinds = new Set(names.map(fileKind));
+  return kinds.size === 1 ? [...kinds][0] : 'other';
+}
+
+function unique(desired, taken) {
   const used = new Set(taken);
   if (!used.has(desired)) return desired;
   const [dBase, dExt] = splitName(desired);
@@ -207,6 +289,41 @@ export function outputName(item, name, taken = []) {
     if (!used.has(candidate)) return candidate;
   }
 }
+
+// The file an item writes for `name`, or null when the item opens a window instead.
+// Never overwrites: a taken name gets " (1)", " (2)" ... like the app's OutputNamer.
+export function outputName(item, name, taken = []) {
+  const [base, ext] = splitName(name);
+  let desired;
+  if (item.kind === 'convert') desired = `${base}.${item.ext}`;
+  else if (item.suffix != null || item.ext)
+    desired = `${base}${item.suffix ?? ''}.${item.ext ?? ext}`;
+  else return null;
+  return unique(desired, taken);
+}
+
+// Every file an item writes for a selection: one per file, or a single file for the
+// segments that merge (Zip, Merge, Join, Collage) when there's more than one
+export function outputNames(item, names, taken = []) {
+  if (item.merges && names.length > 1) return [unique(item.merges, taken)];
+  const out = [];
+  for (const name of names) {
+    const next = outputName(item, name, [...taken, ...out]);
+    if (next == null) return [];
+    out.push(next);
+  }
+  return out;
+}
+
+// The Metadata window's outputs: Strip All Metadata and Save Copy
+export const strippedName = (name, taken = []) => {
+  const [base, ext] = splitName(name);
+  return unique(`${base} no-metadata.${ext}`, taken);
+};
+export const metadataCopyName = (name, taken = []) => {
+  const [base, ext] = splitName(name);
+  return unique(`${base} metadata.${ext}`, taken);
+};
 
 // What the progress capsule and toast call the operation
 export function operationName(item) {
@@ -218,7 +335,12 @@ export function operationName(item) {
 // The segment under a point given relative to the wheel's centre in y-down design
 // points, or null over the centre hole or outside the wheel. Segment 0 is centred at the
 // top and the rest follow clockwise; a little slack past the rim still counts.
-export function segmentAt(dx, dy, count, { outer = DESIGN / 2, innerRatio = INNER / 126, rimSlack = 1.12 } = {}) {
+export function segmentAt(
+  dx,
+  dy,
+  count,
+  { outer = DESIGN / 2, innerRatio = INNER / 126, rimSlack = 1.12 } = {}
+) {
   if (count <= 0) return null;
   const distance = Math.hypot(dx, dy);
   if (distance < outer * innerRatio || distance > outer * rimSlack) return null;
@@ -235,9 +357,13 @@ export const startAngle = (index, count) => -90 - 360 / count / 2 + (360 / count
 // A petal's outline: an annular sector with evenly rounded corners (RadialWheel's
 // PetalShape). The corner circles sit on the sector shrunk by the corner radius on every
 // side; the outline runs round them.
-export function petalPath(index, count, { inner = INNER, outer = OUTER, gap = GAP, corner = CORNER } = {}) {
-  const step = 360 / count;
-  const a0 = (startAngle(index, count) * Math.PI) / 180;
+export function petalPath(
+  index,
+  count,
+  { inner = INNER, outer = OUTER, gap = GAP, corner = CORNER, widen = 0 } = {}
+) {
+  const step = 360 / count + widen * 2;
+  const a0 = ((startAngle(index, count) - widen) * Math.PI) / 180;
   const a1 = a0 + (step * Math.PI) / 180;
   const span = a1 - a0;
   const angularLimit = span < 2 ? ((span * inner - gap) / (2 - span)) * 0.9 : Infinity;
@@ -245,7 +371,10 @@ export function petalPath(index, count, { inner = INNER, outer = OUTER, gap = GA
   const o = outer - r;
   const i = inner + r;
   const edge = gap / 2 + r;
-  const at = (radius, angle) => ({ x: Math.cos(angle) * radius, y: Math.sin(angle) * radius });
+  const at = (radius, angle) => ({
+    x: Math.cos(angle) * radius,
+    y: Math.sin(angle) * radius,
+  });
   const add = (p, q, k = 1) => ({ x: p.x + q.x * k, y: p.y + q.y * k });
   const unit = angle => ({ x: Math.cos(angle), y: Math.sin(angle) });
   const f = n => n.toFixed(2);
@@ -289,13 +418,14 @@ export function labelPoint(index, count, { inner = INNER, outer = OUTER } = {}) 
 // The lit petal leans a few points toward the pointer, like it's being pulled
 export function lean(pointer, anchor, limit = LEAN) {
   if (!pointer) return { x: 0, y: 0 };
-  const dx = (pointer.x - anchor.x) * 0.12;
-  const dy = (pointer.y - anchor.y) * 0.12;
+  const dx = (pointer.x - anchor.x) * 0.14;
+  const dy = (pointer.y - anchor.y) * 0.14;
   const length = Math.hypot(dx, dy);
   if (length <= limit) return { x: dx, y: dy };
   return { x: (dx / length) * limit, y: (dy / length) * limit };
 }
 
+// Like ByteCountFormatter's file style, which the wheel's centre uses
 export function formatSize(bytes) {
   if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
   if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(1)} MB`;

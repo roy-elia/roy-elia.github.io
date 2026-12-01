@@ -68,7 +68,7 @@ test('shift+tab wraps inside the dialog', async ({ page }) => {
 test('demo route', async ({ page }) => {
   const ok = await page.goto('/demo/iris');
   expect(ok.status()).toBe(200);
-  await expect(page.getByRole('button', { name: /^beach\.heic/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^aurora\.png/ })).toBeVisible();
   await page.getByRole('button', { name: 'Watch the real app' }).click();
   await expect(page.getByRole('list', { name: 'Chapters' })).toBeVisible();
   await expect(page.locator('video')).toHaveAttribute('poster', /iris-footage/);
@@ -92,7 +92,7 @@ test('Iris in the sheet: Esc closes the wheel first, then the sheet', async ({ p
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   // The demo is lazy-loaded: the desktop appears once it has loaded.
-  const file = dialog.getByRole('button', { name: /^beach\.heic/ });
+  const file = dialog.getByRole('button', { name: /^aurora\.png/ });
   await expect(file).toBeVisible({ timeout: 10000 });
   await file.focus();
   await page.keyboard.press('Enter');
