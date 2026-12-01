@@ -99,6 +99,34 @@ test('live mode runs the saved store pages in both frames', async ({ page }) => 
   );
 });
 
+// Started together, the live page's ~100 store images starved its first-screen still and
+// the screens stayed empty for seconds (WebKit, on a busy connection)
+test('a live page starts loading only once its first-screen still is in', async ({
+  page,
+}) => {
+  let foldServed = 0;
+  let liveRequested = 0;
+  await page.route(/\/media\/casa\/phoenix-floor-lamp-desktop-fold\.webp$/, async route => {
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    foldServed = Date.now();
+    await route.continue();
+  });
+  page.on('request', request => {
+    if (!liveRequested && /\/casa-live\/phoenix-floor-lamp\.html$/.test(request.url())) {
+      liveRequested = Date.now();
+    }
+  });
+  await page.goto('/demo/casa');
+  const poster = page.locator('[data-frame="laptop"] [data-loaded] > img[src$="-fold.webp"]');
+  await expect(poster).toHaveCount(1);
+  await expect
+    .poll(() => poster.evaluate(img => img.complete && img.naturalWidth > 0))
+    .toBe(true);
+  await expect(page.locator('[data-frame="laptop"] iframe')).toHaveCount(1);
+  await expect.poll(() => liveRequested).toBeGreaterThan(0);
+  expect(liveRequested).toBeGreaterThanOrEqual(foldServed);
+});
+
 test('watch mode plays both', async ({ page }) => {
   await page.goto('/demo/casa');
   await page.getByRole('button', { name: 'Watch' }).click();

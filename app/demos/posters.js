@@ -9,11 +9,18 @@ const posters = import.meta.glob('../assets/demo-*.jpg', { eager: true, import: 
 
 export const POSTER_SIZES = '100vw';
 
+// A demo whose device screen on the home page differs from the demo itself (Clipper: the
+// home laptop shows the real app, the demo is a guided recreation around a laptop) has a
+// poster of its own, demo-{id}-poster.jpg (+ -poster-large.jpg): the move would otherwise
+// show the home screen's still and then cut to a demo that looks nothing like it.
 export function posterFor({ id, device }) {
   const twoScreens = device === 'laptop-phone';
-  const src = posters[`../assets/demo-${id}${twoScreens ? '-laptop' : ''}.jpg`];
+  const own = !twoScreens && posters[`../assets/demo-${id}-poster.jpg`];
+  const src = own || posters[`../assets/demo-${id}${twoScreens ? '-laptop' : ''}.jpg`];
   if (!src) return null;
-  const large = twoScreens ? null : posters[`../assets/demo-${id}-large.jpg`];
+  const large = twoScreens
+    ? null
+    : posters[`../assets/demo-${id}${own ? '-poster' : ''}-large.jpg`];
   return { src, srcSet: large ? `${src} 1280w, ${large} 2560w` : undefined, sizes: POSTER_SIZES };
 }
 

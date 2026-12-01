@@ -82,6 +82,18 @@ if (typeof window !== 'undefined') {
 // its turn behind them: Esc took 5-8 s to close Casa. Stopping them the moment a close is
 // asked for drops their queued work. The frame marks the src to restore on a reopen, and
 // its demo shows the page's still in its place (see pdp-viewer.module.css).
+// Loads `url` into a frame without a new history entry. Setting src adds one to the tab's
+// joint history: the demo's own close (history.back) then stepped into it, and WebKit sent
+// the whole tab to about:blank when the next demo closed. Our frames are same-origin, so
+// location.replace is allowed; src is the fallback for one that is not.
+function replaceFrame(frame, url) {
+  try {
+    frame.contentWindow.location.replace(url);
+  } catch {
+    frame.src = url;
+  }
+}
+
 function stopEmbeddedPages(layer) {
   layer?.querySelectorAll('iframe[data-stop-on-close]').forEach(frame => {
     if (frame.dataset.stopped) return;
@@ -91,7 +103,7 @@ function stopEmbeddedPages(layer) {
     } catch {
       // Not ours to stop: the navigation below still replaces it
     }
-    frame.src = 'about:blank';
+    replaceFrame(frame, 'about:blank');
   });
 }
 
@@ -99,7 +111,7 @@ function stopEmbeddedPages(layer) {
 function resumeEmbeddedPages(layer) {
   layer?.querySelectorAll('iframe[data-stop-on-close][data-stopped]').forEach(frame => {
     delete frame.dataset.stopped;
-    frame.src = frame.dataset.stopOnClose;
+    replaceFrame(frame, frame.dataset.stopOnClose);
   });
 }
 
