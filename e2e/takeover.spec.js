@@ -241,10 +241,24 @@ test('a laptop demo that lands on its own frame is never squashed either', async
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/');
   const button = await settle(page, 'iris');
+  const device = await button.boundingBox();
   await button.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toHaveAttribute('data-path', 'expand');
   await page.waitForFunction(() => document.querySelector('[role=dialog]')?.__takeover);
+  // It starts on the 3D laptop: the frame's screen sits inside the device, not spilling past
+  // it (a frame measured while the layer was still scaled started ~1.7x too large)
+  const start = await dialog.evaluate(node => {
+    node.__takeover.seek(0);
+    const { x, y, width, height } = node
+      .querySelector('[data-frame="laptop"] [data-frame-screen]')
+      .getBoundingClientRect();
+    return { x, y, width, height };
+  });
+  expect(start.x).toBeGreaterThanOrEqual(device.x);
+  expect(start.y).toBeGreaterThanOrEqual(device.y);
+  expect(start.x + start.width).toBeLessThanOrEqual(device.x + device.width);
+  expect(start.y + start.height).toBeLessThanOrEqual(device.y + device.height);
   for (const p of [0.25, 0.5, 0.75]) {
     const { matrix, layer } = await dialog.evaluate((node, at) => {
       node.__takeover.seek(at);
@@ -254,14 +268,19 @@ test('a laptop demo that lands on its own frame is never squashed either', async
         layer: getComputedStyle(node).transform,
       };
     }, p);
-    // The layer stays put; the laptop frame moves with one scale on x and y and no skew (it may
-    // grow or shrink into place: on a phone the 3D laptop is larger than the demo's)
+    // The layer stays put; the laptop frame grows with one scale on x and y, no skew
     expect(layer).toBe('none');
-    expect(Math.abs(matrix.a - 1)).toBeGreaterThan(1e-3);
+    expect(matrix.a).toBeLessThan(1);
     expect(Math.abs(matrix.a - matrix.d)).toBeLessThan(1e-3);
     expect(matrix.b).toBe(0);
     expect(matrix.c).toBe(0);
   }
+  // ...and ends on the demo's own frame, untransformed
+  const end = await dialog.evaluate(node => {
+    node.__takeover.seek(1);
+    return node.querySelector('[data-frame="laptop"]').style.transform;
+  });
+  expect(end).toBe('none');
   await dialog.evaluate(node => node.__takeover.finish());
   await expect(dialog).toHaveAttribute('data-phase', 'open');
   await page.keyboard.press('Escape');
