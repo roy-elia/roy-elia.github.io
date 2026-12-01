@@ -83,13 +83,22 @@
   font-size: 14px;
   color: #fff;
   background: rgb(30 30 34 / 0.7);
-  opacity: 0.55;
   cursor: pointer;
   transition: opacity var(--durationS) ease;
+  /* Shown as full screen starts, then it gets out of the recording's way (its menu-bar clock):
+     the pointer over its corner or a keyboard focus brings it back, and Esc always works */
+  animation: exitFullAway 400ms ease 2.5s forwards;
 
   &:hover,
   &:focus-visible {
+    animation: none;
     opacity: 1;
+  }
+}
+
+@keyframes exitFullAway {
+  to {
+    opacity: 0;
   }
 }
 
