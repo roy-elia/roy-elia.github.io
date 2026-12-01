@@ -102,6 +102,11 @@ const playRetryDelay = 2000;
 const maxPlayRetries = 3;
 // The contact shadow is re-baked this long after the tilt stops moving
 const shadowSettleDelay = 150;
+// The contact shadow is drawn on a flat plane behind the devices. The canvas cuts that
+// plane off at its edges, which showed as a grey box on light pages, and the bake lags
+// the tilt, so the shadow trailed the devices as they moved. It stays off: the page's
+// own floor gradient (project-summary .floor) grounds the devices instead.
+const contactShadowEnabled = false;
 // The screen is seen at a slant at rest; full anisotropy keeps its text from smearing
 // along the tilt (16 is the most any GPU offers)
 const maxScreenAnisotropy = 16;
@@ -306,6 +311,7 @@ export const Model = forwardRef(function Model(
     scene.current.add(shadowGroup.current);
     shadowGroup.current.position.set(0, 0, -0.8);
     shadowGroup.current.rotateX(Math.PI / 2);
+    shadowGroup.current.visible = contactShadowEnabled;
 
     const renderTargetSize = 512;
     const planeWidth = 8;
@@ -391,11 +397,13 @@ export const Model = forwardRef(function Model(
     // Compile the contact shadow's shaders now, in the background where the browser
     // supports it (KHR_parallel_shader_compile), so the first frame that bakes the
     // shadow does not stop the page while they compile
-    const warmScene = new Scene();
-    [depthMaterial.current, horizontalBlurMaterial.current, verticalBlurMaterial.current].forEach(
-      material => warmScene.add(new Mesh(planeGeometry, material))
-    );
-    compileInBackground(renderer.current, warmScene, shadowCamera.current).catch(() => {});
+    if (contactShadowEnabled) {
+      const warmScene = new Scene();
+      [depthMaterial.current, horizontalBlurMaterial.current, verticalBlurMaterial.current].forEach(
+        material => warmScene.add(new Mesh(planeGeometry, material))
+      );
+      compileInBackground(renderer.current, warmScene, shadowCamera.current).catch(() => {});
+    }
     compileInBackground(renderer.current, scene.current, camera.current).catch(() => {});
 
     // Mid-dive the dive owns the rotation; the springs sit at 0 until it ends.
@@ -404,6 +412,7 @@ export const Model = forwardRef(function Model(
     const onRotationChange = () => {
       if (dive.current) return;
       renderFrame({ shadow: false });
+      if (!contactShadowEnabled) return;
       clearTimeout(shadowSettle.current);
       shadowSettle.current = setTimeout(() => {
         if (!dive.current) renderFrame();
@@ -474,7 +483,7 @@ export const Model = forwardRef(function Model(
     // This full pass also draws the newest video frames
     screenFrame.current?.cancel();
 
-    if (!shadow) {
+    if (!shadow || !contactShadowEnabled) {
       applyRotation();
       renderer.current.setRenderTarget(null);
       renderer.current.render(scene.current, camera.current);
