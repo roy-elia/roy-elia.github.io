@@ -58,6 +58,7 @@ import {
 } from '~/components/dive/dive-math';
 import { createFrameCoalescer } from './frame-coalescer';
 import { getPixelRatio } from './pixel-ratio';
+import { compileInBackground } from './compile';
 import { sharpenScreenMaterial } from './screen-material';
 import { createScreenVideo } from './screen-video';
 import { acquireSlot, onSlotFreed, releaseSlot } from './video-slots';
@@ -394,8 +395,8 @@ export const Model = forwardRef(function Model(
     [depthMaterial.current, horizontalBlurMaterial.current, verticalBlurMaterial.current].forEach(
       material => warmScene.add(new Mesh(planeGeometry, material))
     );
-    renderer.current.compileAsync(warmScene, shadowCamera.current).catch(() => {});
-    renderer.current.compileAsync(scene.current, camera.current).catch(() => {});
+    compileInBackground(renderer.current, warmScene, shadowCamera.current).catch(() => {});
+    compileInBackground(renderer.current, scene.current, camera.current).catch(() => {});
 
     // Mid-dive the dive owns the rotation; the springs sit at 0 until it ends.
     // A tilt frame reuses the baked contact shadow (it lies flat under the
@@ -1137,7 +1138,7 @@ const Device = ({
       // tens of ms just as the device scrolled in.
       await placeholderApplied;
       const scene = modelGroup.current.parent ?? modelGroup.current;
-      await renderer.current.compileAsync(gltf.scene, compileCamera, scene).catch(() => {});
+      await compileInBackground(renderer.current, gltf.scene, compileCamera, scene).catch(() => {});
       modelGroup.current.add(gltf.scene);
 
       const targetPosition = new Vector3(position.x, position.y, position.z);
@@ -1300,9 +1301,12 @@ const Device = ({
       material.map = screen.texture;
       const scene = modelGroup.current?.parent;
       if (!scene) return;
-      return renderer.current
-        .compileAsync(new Mesh(node.geometry, material), compileCamera, scene)
-        .catch(() => {});
+      return compileInBackground(
+        renderer.current,
+        new Mesh(node.geometry, material),
+        compileCamera,
+        scene
+      );
     };
 
     const onLoadedData = () => {
