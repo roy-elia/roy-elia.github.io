@@ -45,7 +45,11 @@ jobs:
         env:
           ONLY: ${{ inputs.only }}
       # The built site with WebGL off, where the recordings stand in
-      - run: SKIP_BUILD=1 node scripts/check-recorded-3d.mjs
+      # (the build above predates the new recordings: copy them in)
+      - run: |
+          mkdir -p build/client/media/3d
+          cp public/media/3d/* build/client/media/3d/
+          SKIP_BUILD=1 node scripts/check-recorded-3d.mjs
       # Contact sheets of the encoded recordings over grey, to check them by eye
       # (the run's 3d-previews download)
       - name: Previews
@@ -73,3 +77,11 @@ jobs:
           git commit -m "Record 3D for no-WebGL browsers${{ inputs.only && format(' ({0})', inputs.only) || '' }}" || exit 0
           git pull --rebase
           git push
+      # The previews, on a branch of their own (not merged anywhere)
+      - name: Publish previews
+        run: |
+          cd media-src/3d-preview
+          git init -q -b capture-previews
+          git add .
+          git -c user.name='github-actions[bot]' -c user.email='41898299+github-actions[bot]@users.noreply.github.com' commit -q -m "Previews for ${{ github.ref_name }} @ ${{ github.sha }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" capture-previews

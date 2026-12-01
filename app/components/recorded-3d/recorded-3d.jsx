@@ -1,5 +1,6 @@
 import { useReducedMotion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
+import { useInViewport } from '~/hooks';
 import { classes } from '~/utils/style';
 import recorded from '~/routes/home/recorded-3d.json';
 import styles from './recorded-3d.module.css';
@@ -64,12 +65,12 @@ function usePointerTilt(ref, enabled) {
   }, [ref, enabled]);
 }
 
-// The intro sphere: its loop, placed and clipped exactly as the 3D canvas would show it
+// The intro sphere: its loop, placed and clipped exactly as the 3D canvas would show it.
+// Ordinary opaque video blended into the page (see .sphere), so it plays smoothly
+// without a GPU and in every browser. No tilt: redrawing a window-sized video at an
+// angle on every pointer move is what made it stutter on a machine with no GPU.
 export function RecordedSphere({ theme }) {
-  const ref = useRef();
   const reduceMotion = useReducedMotion();
-  const canPlay = useCanPlayAlpha();
-  usePointerTilt(ref, !reduceMotion);
   const { crop, width, height } = recorded.sphere;
   const name = `sphere-${theme === 'dark' ? 'dark' : 'light'}`;
   const style = {
@@ -81,22 +82,8 @@ export function RecordedSphere({ theme }) {
 
   return (
     <div aria-hidden className={styles.sphere} style={style}>
-      <div className={styles.sphereTilt} ref={ref}>
-        {canPlay && !reduceMotion ? (
-          <video
-            key={name}
-            className={styles.media}
-            src={`${base}${name}.webm`}
-            poster={`${base}${name}.webp`}
-            width={width}
-            height={height}
-            autoPlay
-            loop
-            muted
-            playsInline
-            disablePictureInPicture
-          />
-        ) : (
+      <div className={styles.sphereBox}>
+        {reduceMotion ? (
           <img
             key={name}
             className={styles.media}
@@ -106,6 +93,22 @@ export function RecordedSphere({ theme }) {
             alt=""
             decoding="async"
           />
+        ) : (
+          <video
+            key={name}
+            className={styles.media}
+            poster={`${base}${name}.webp`}
+            width={width}
+            height={height}
+            autoPlay
+            loop
+            muted
+            playsInline
+            disablePictureInPicture
+          >
+            <source src={`${base}${name}.webm`} type='video/webm; codecs="vp9"' />
+            <source src={`${base}${name}.mp4`} type="video/mp4" />
+          </video>
         )}
       </div>
     </div>
@@ -121,7 +124,9 @@ export function RecordedDevice({ id, visible, alt, className }) {
   const canPlay = useCanPlayAlpha();
   const [started, setStarted] = useState(false);
   const { width, height } = recorded.devices[id];
-  usePointerTilt(ref, !reduceMotion && visible);
+  // Leans only while on screen: off screen, each pointer move would still redraw it
+  const inViewport = useInViewport(ref);
+  usePointerTilt(ref, !reduceMotion && visible && inViewport);
 
   useEffect(() => {
     if (!visible || started || !video.current) return;

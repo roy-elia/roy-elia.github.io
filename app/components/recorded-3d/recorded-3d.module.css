@@ -1,7 +1,12 @@
 /* The sphere's canvas is 130vh tall, and its camera (54deg, z 52) shows 2 x 26.49 world
    units of height: one unit is 130vh / 52.99. The recording is a crop around the sphere
    (--crop*, in units, from scripts/capture-3d.mjs), placed where the sphere sits at each
-   width (displacement-sphere.jsx) and clipped to where the canvas would end. */
+   width (displacement-sphere.jsx) and clipped to where the canvas would end.
+
+   The video is opaque, baked onto mid-grey: hard-light leaves grey as the page beneath
+   and darkens or lightens it elsewhere exactly as the transparent canvas would (the
+   light theme's 45% opacity is baked in too). The blend sits on this outermost element,
+   so it reaches the page and not an isolated group. */
 .sphere {
   --unit: calc(130vh / 52.99);
   --sphereX: 22;
@@ -14,6 +19,7 @@
   height: 130vh;
   overflow: hidden;
   pointer-events: none;
+  mix-blend-mode: hard-light;
   opacity: 0;
   animation: recordedSphereIn 1.4s var(--bezierFastoutSlowin) forwards;
 
@@ -30,30 +36,20 @@
     --sphereX: 14;
     --sphereY: 10;
   }
-
-  /* As the canvas: a soft backdrop under the heading on a light page */
-  [data-theme='light'] & {
-    --sphereOpacity: 0.45;
-  }
 }
 
 @keyframes recordedSphereIn {
   to {
-    opacity: var(--sphereOpacity, 1);
+    opacity: 1;
   }
 }
 
-.sphereTilt {
+.sphereBox {
   position: absolute;
   left: calc(50vw + (var(--sphereX) - var(--cropLeft)) * var(--unit));
   top: calc(65vh - (var(--sphereY) + var(--cropTop)) * var(--unit));
   width: calc(var(--cropWidth) * var(--unit));
   height: calc(var(--cropHeight) * var(--unit));
-  /* Turns about the sphere's centre */
-  transform-origin: calc(var(--cropLeft) * var(--unit)) calc(var(--cropTop) * var(--unit));
-  transform: perspective(240vh) rotateX(calc(var(--tiltY, 0) * -5deg))
-    rotateY(calc(var(--tiltX, 0) * 5deg));
-  transition: transform 1.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .media {
@@ -99,7 +95,6 @@
 }
 
 @media (--mediaReduceMotion) {
-  .sphereTilt,
   .deviceTilt {
     transform: none;
   }
