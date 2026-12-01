@@ -1428,7 +1428,7 @@ const Device = ({
       // the whole recording rather than whatever second it was paused at
       if (leftViewport.current) {
         leftViewport.current = false;
-        if (video.currentTime > 0) video.currentTime = 0;
+        screenVideo.restart();
       }
       const current = ++generation;
       const ok = await screenVideo.play();

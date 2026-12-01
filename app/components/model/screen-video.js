@@ -8,6 +8,9 @@ export const SCREEN_PLAYBACK_RATE = 0.7;
 // (two 4 MB Casa pages at once held the next sections' recordings back for seconds on a
 // phone), early enough to be ready (~14 s of real time at 0.7x)
 export const STANDBY_LEAD = 10;
+// The longest a clip's end waits for a standby still buffering the next clip, before it
+// loads that clip on screen instead
+export const PENDING_SWAP_MS = 4000;
 
 // H.264 first: Safari and iPhone take the first playable source and decode it in hardware
 const sourceList = clip =>
@@ -78,6 +81,9 @@ export function createScreenVideo({
   let standbyIndex = null;
   // The clip on screen ended before the standby had a frame: swap as soon as it has one
   let pendingSwap = false;
+  let pendingTimer;
+  // A clip whose sources failed in the standby: not fetched again until the next advance
+  let standbyFailedIndex = null;
   // Playlist clips that failed in a row: once every clip has, give up like a single clip
   let failedInRow = 0;
 
@@ -86,9 +92,10 @@ export function createScreenVideo({
   // rejects the pending play, so play() resolves false); a playlist skips to its next clip.
   const sourcesFailed = element => {
     if (element === standby) {
+      standbyFailedIndex = standbyIndex;
       standbyIndex = null;
       if (pendingSwap) {
-        pendingSwap = false;
+        clearPending();
         advance();
       }
       return;
@@ -132,7 +139,7 @@ export function createScreenVideo({
   const loadStandby = () => {
     if (!standby) return;
     const next = (clipIndex + 1) % clips.length;
-    if (standbyIndex === next) return;
+    if (standbyIndex === next || standbyFailedIndex === next) return;
     standbyIndex = next;
     load(standby, clips[next]);
     standby.preload = 'auto';
@@ -140,8 +147,13 @@ export function createScreenVideo({
   };
 
   // The buffered standby goes on screen, the finished element becomes standby
-  const swap = () => {
+  const clearPending = () => {
     pendingSwap = false;
+    clearTimeout(pendingTimer);
+  };
+
+  const swap = () => {
+    clearPending();
     const finished = active;
     active = standby;
     standby = finished;
@@ -158,13 +170,28 @@ export function createScreenVideo({
   function advance() {
     const nextIndex = (clipIndex + 1) % clips.length;
     clipIndex = nextIndex;
+    standbyFailedIndex = null;
     if (standbyIndex === nextIndex) {
-      if (standby.readyState >= 2) swap();
-      // Still buffering the same file: wait for it rather than download it twice
-      else pendingSwap = true;
+      if (standby.readyState >= 2) {
+        swap();
+        return;
+      }
+      // Still buffering the same file: wait for it rather than download it twice, but not
+      // forever (a browser may never buffer a hidden element): then load it on screen
+      pendingSwap = true;
+      pendingTimer = setTimeout(() => {
+        if (!pendingSwap) return;
+        clearPending();
+        standbyIndex = null;
+        loadOnScreen(nextIndex);
+      }, PENDING_SWAP_MS);
       return;
     }
-    load(active, clips[nextIndex]);
+    loadOnScreen(nextIndex);
+  }
+
+  function loadOnScreen(index) {
+    load(active, clips[index]);
     active.load();
     if (wanted) active.play().catch(() => {});
   }
@@ -210,6 +237,8 @@ export function createScreenVideo({
   const play = async () => {
     if (failed) return false;
     wanted = true;
+    // The clip on screen has ended and the next is about to swap in: the swap plays it
+    if (pendingSwap) return true;
     if (active.playbackRate !== playbackRate) active.playbackRate = playbackRate;
     try {
       await active.play();
@@ -225,6 +254,13 @@ export function createScreenVideo({
     cancelStandby();
   };
 
+  // Back to the start of the clip on screen (a screen scrolled back into view replays its
+  // flow from the beginning). Not while a swap is pending: the next clip starts at 0 anyway,
+  // and rewinding the ended one would flash its first frame first.
+  const restart = () => {
+    if (!pendingSwap && active.currentTime > 0) active.currentTime = 0;
+  };
+
   const onSwap = cb => {
     swapListeners.add(cb);
     return () => swapListeners.delete(cb);
@@ -232,6 +268,7 @@ export function createScreenVideo({
 
   const dispose = () => {
     swapListeners.clear();
+    clearPending();
     for (const element of elements) {
       for (const [type, cb] of listeners) element.removeEventListener(type, cb);
       element.pause();
@@ -252,6 +289,7 @@ export function createScreenVideo({
     texture,
     play,
     pause,
+    restart,
     onSwap,
     dispose,
   };

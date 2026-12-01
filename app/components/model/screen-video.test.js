@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LinearMipmapLinearFilter } from 'three';
-import { SCREEN_PLAYBACK_RATE, createScreenVideo } from './screen-video';
+import { PENDING_SWAP_MS, SCREEN_PLAYBACK_RATE, createScreenVideo } from './screen-video';
 
 // Vitest runs in node here: a minimal DOM with just what createScreenVideo touches
 class FakeElement {
@@ -269,6 +269,65 @@ describe('createScreenVideo', () => {
       first.children[1].dispatch('error');
       expect(first.paused).toBe(true);
       return expect(screen.play()).resolves.toBe(false);
+    });
+
+    it('does not fetch a standby clip again after its sources failed, until the next clip', () => {
+      const screen = createScreenVideo({ ...pages[0], playlist: pages });
+      const [first, standby] = screen.elements;
+      screen.play();
+      nearEnd(first);
+      const failedSource = standby.children[1];
+      failedSource.dispatch('error');
+      const children = standby.children;
+      nearEnd(first);
+      nearEnd(first);
+      expect(standby.children).toBe(children);
+      // At the end the failed clip is tried on screen (and skipped if it fails there too)
+      first.dispatch('ended');
+      expect(srcs(first)).toEqual(['/media/b.mp4', '/media/b.webm']);
+    });
+
+    it('play() during a pending swap waits for the swap, which plays the next clip', async () => {
+      const screen = createScreenVideo({ ...pages[0], playlist: pages });
+      const [first, second] = screen.elements;
+      screen.play();
+      nearEnd(first);
+      second.readyState = 1;
+      first.dispatch('ended');
+      // Scrolled away and back while the swap waits
+      screen.pause();
+      first.currentTime = 27;
+      screen.restart();
+      expect(first.currentTime).toBe(27);
+      await expect(screen.play()).resolves.toBe(true);
+      expect(first.paused).toBe(true);
+      second.readyState = 2;
+      second.dispatch('loadeddata');
+      expect(screen.video).toBe(second);
+      expect(second.paused).toBe(false);
+    });
+
+    it('gives up waiting on a standby that never buffers and loads the clip on screen', () => {
+      vi.useFakeTimers();
+      try {
+        const screen = createScreenVideo({ ...pages[0], playlist: pages });
+        const [first, second] = screen.elements;
+        screen.play();
+        nearEnd(first);
+        second.readyState = 1;
+        first.dispatch('ended');
+        expect(srcs(first)).toEqual(['/media/a.mp4', '/media/a.webm']);
+        vi.advanceTimersByTime(PENDING_SWAP_MS);
+        expect(screen.video).toBe(first);
+        expect(srcs(first)).toEqual(['/media/b.mp4', '/media/b.webm']);
+        expect(first.paused).toBe(false);
+        // The standby's late frame no longer swaps
+        second.readyState = 2;
+        second.dispatch('loadeddata');
+        expect(screen.video).toBe(first);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('a one-entry playlist is an ordinary loop with one element', () => {

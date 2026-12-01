@@ -76,12 +76,6 @@ if (typeof window !== 'undefined') {
 
 // Focus `element` after a close. Keyboard navigators get the usual ring; everyone else
 // gets focus back quietly (no ring) until the element loses focus or Tab is pressed
-// Pages a demo embeds that run on this page's own main thread: Casa's copies of the store,
-// which run the store's scripts and apps. While they load (several seconds in Safari) they
-// keep that thread busy, and every step of a close (the key, the router, the redraw) waits
-// its turn behind them: Esc took 5-8 s to close Casa. Stopping them the moment a close is
-// asked for drops their queued work. The frame marks the src to restore on a reopen, and
-// its demo shows the page's still in its place (see pdp-viewer.module.css).
 // Loads `url` into a frame without a new history entry. Setting src adds one to the tab's
 // joint history: the demo's own close (history.back) then stepped into it, and WebKit sent
 // the whole tab to about:blank when the next demo closed. Our frames are same-origin, so
@@ -94,6 +88,12 @@ function replaceFrame(frame, url) {
   }
 }
 
+// Pages a demo embeds that run on this page's own main thread: Casa's copies of the store,
+// which run the store's scripts and apps. While they load (several seconds in Safari) they
+// keep that thread busy, and every step of a close (the key, the router, the redraw) waits
+// its turn behind them: Esc took 5-8 s to close Casa. Stopping them the moment a close is
+// asked for drops their queued work. The frame marks the src to restore on a reopen, and
+// its demo shows the page's still in its place (see pdp-viewer.module.css).
 function stopEmbeddedPages(layer) {
   layer?.querySelectorAll('iframe[data-stop-on-close]').forEach(frame => {
     if (frame.dataset.stopped) return;
