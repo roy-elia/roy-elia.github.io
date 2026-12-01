@@ -198,6 +198,7 @@ describe('createScreenVideo', () => {
       const swaps = [];
       screen.onSwap(next => swaps.push(next));
       const [first, second] = screen.elements;
+      screen.play();
       nearEnd(first);
       second.readyState = 4;
       first.dispatch('ended');
@@ -222,10 +223,52 @@ describe('createScreenVideo', () => {
     it('without a ready standby, loads the next clip into the element on screen', () => {
       const screen = createScreenVideo({ ...pages[0], playlist: pages });
       const [first] = screen.elements;
+      screen.play();
       first.dispatch('ended');
       expect(screen.video).toBe(first);
       expect(srcs(first)).toEqual(['/media/b.mp4', '/media/b.webm']);
       expect(first.paused).toBe(false);
+    });
+
+    it('waits for a standby still buffering the next clip instead of loading it twice', () => {
+      const screen = createScreenVideo({ ...pages[0], playlist: pages });
+      const [first, second] = screen.elements;
+      screen.play();
+      nearEnd(first);
+      second.readyState = 1;
+      first.dispatch('ended');
+      expect(screen.video).toBe(first);
+      expect(srcs(first)).toEqual(['/media/a.mp4', '/media/a.webm']);
+      second.readyState = 2;
+      second.dispatch('loadeddata');
+      expect(screen.video).toBe(second);
+      expect(second.paused).toBe(false);
+    });
+
+    it('does not start the next clip when the screen was paused (out of view)', () => {
+      const screen = createScreenVideo({ ...pages[0], playlist: pages });
+      const [first, second] = screen.elements;
+      screen.play();
+      nearEnd(first);
+      second.readyState = 4;
+      screen.pause();
+      first.dispatch('ended');
+      expect(screen.video).toBe(second);
+      expect(second.paused).toBe(true);
+    });
+
+    it('skips a clip whose sources all fail, and gives up only when every clip has', () => {
+      const screen = createScreenVideo({ ...pages[0], playlist: pages });
+      const [first] = screen.elements;
+      screen.play();
+      first.dispatch('ended');
+      expect(srcs(first)).toEqual(['/media/b.mp4', '/media/b.webm']);
+      first.children[1].dispatch('error');
+      expect(srcs(first)).toEqual(['/media/c.mp4', '/media/c.webm']);
+      first.children[1].dispatch('error');
+      first.children[1].dispatch('error');
+      expect(first.paused).toBe(true);
+      return expect(screen.play()).resolves.toBe(false);
     });
 
     it('a one-entry playlist is an ordinary loop with one element', () => {

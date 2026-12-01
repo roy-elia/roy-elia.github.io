@@ -1334,7 +1334,8 @@ const Device = ({
         );
         material.map = screen.texture;
         videoShown.current = true;
-        video.dataset.shown = 'true';
+        // The element on screen now: a playlist may have swapped since the mount
+        screen.video.dataset.shown = 'true';
         if (stillFailed.current) fadeOutPlaceholder();
         else requestScreenRender();
       });
