@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 // The device frame is Casa's, so this laptop matches the other demos and the 3D laptop
 import frames from '../casa/pdp-viewer.module.css';
 import { FootagePlayer } from './footage-player';
@@ -50,14 +50,11 @@ export default function IrisDemo({ project }) {
   const [view, setView] = useState('try');
   const [kind, setKind] = useState('convert');
   const [round, setRound] = useState(0);
-  const [used, setUsed] = useState(false);
-  const onFirstUse = useCallback(() => setUsed(true), []);
   const links = project?.links ?? [];
 
   const reset = () => {
     setRound(value => value + 1);
     setKind('convert');
-    setUsed(false);
   };
 
   return (
@@ -111,9 +108,9 @@ export default function IrisDemo({ project }) {
                     wheelKind={kind}
                     onWheelKind={setKind}
                     reduced={reduced}
-                    onFirstUse={onFirstUse}
                   />
-                  <p className={styles.hint} data-hidden={used || undefined} aria-hidden={used || undefined}>
+                  {/* Stays up the whole time: the keys are the part a visitor forgets mid-drag */}
+                  <p className={styles.hint}>
                     Drag a file and hold ⇧, ⌘ or ⌃, or tap one
                   </p>
                 </div>
