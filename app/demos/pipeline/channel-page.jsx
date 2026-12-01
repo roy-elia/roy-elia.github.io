@@ -70,6 +70,11 @@ function ShortCard({ short, rank, current, isNew, onPlay }) {
             New
           </span>
         )}
+        {short.embeddable === false && (
+          <span className={styles.ytOnly} title="Plays on YouTube only">
+            ↗
+          </span>
+        )}
       </span>
       <span className={styles.cardTitle}>{short.title}</span>
       <span className={styles.cardViews}>{short.views} views</span>
@@ -154,6 +159,27 @@ function Shelf({ title, description, action, children }) {
   );
 }
 
+// A video whose owner allows playback only on YouTube: its thumbnail and a way there,
+// in place of an embed that would only say "Video unavailable"
+function YouTubeOnly({ item }) {
+  return (
+    <div className={styles.youtubeOnly}>
+      <Thumb id={item.id} wide={item.kind === 'video'} eager />
+      <div className={styles.youtubeOnlyText}>
+        <p>This one plays on YouTube only</p>
+        <a
+          className={styles.youtubeOnlyLink}
+          href={watchUrl(item)}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Watch on YouTube ↗
+        </a>
+      </div>
+    </div>
+  );
+}
+
 // The Shorts player that opens over the screen: the list it came from plays in order, up and
 // down step through it like the Shorts feed
 function Player({ queue, index, label, frame, onStep, onClose }) {
@@ -193,14 +219,18 @@ function Player({ queue, index, label, frame, onStep, onClose }) {
       </button>
       <div className={styles.stage} data-wide={wide || undefined}>
         <div className={styles.viewer}>
-          <iframe
-            key={item.id}
-            className={styles.frame}
-            src={embed(item.id)}
-            title={item.title}
-            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-            allowFullScreen
-          />
+          {item.embeddable === false ? (
+            <YouTubeOnly key={item.id} item={item} />
+          ) : (
+            <iframe
+              key={item.id}
+              className={styles.frame}
+              src={embed(item.id)}
+              title={item.title}
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+              allowFullScreen
+            />
+          )}
         </div>
         <div className={styles.viewerText}>
           <p className={styles.viewerRank}>
@@ -467,7 +497,9 @@ export function ChannelPage({ active = true, published = null }) {
               aria-label="Pinned"
             >
               <div className={styles.player}>
-                {featuredPlaying && active ? (
+                {featuredPlaying && active && featured.embeddable === false ? (
+                  <YouTubeOnly key={featured.id} item={featured} />
+                ) : featuredPlaying && active ? (
                   <iframe
                     key={featured.id}
                     className={styles.frame}
