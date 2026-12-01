@@ -25,7 +25,9 @@ const casaHome = device => {
 export const loops = {
   'casa-laptop': casaHome('laptop'),
   'casa-phone': casaHome('phone'),
-  // The phone plays the real Telegram review recording; the laptop shows a still
+  // The laptop scrolls the channel page and plays its most viewed Short
+  // (scripts/capture-pipeline-laptop.mjs); the phone plays the real Telegram review recording
+  'pipeline-laptop': clip('pipeline-laptop'),
   'pipeline-phone': {
     webm: '/media/pipeline-telegram-real.webm',
     mp4: '/media/pipeline-telegram-real.mp4',

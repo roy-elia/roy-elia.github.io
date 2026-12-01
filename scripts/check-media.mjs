@@ -1,5 +1,6 @@
 // Fails (exit 1) if any file in app/media.js is missing, over 2.5 MB, or not 8-12 s long.
-// The home page's whole-page passes (Casa, scripts/encode-media.mjs; Chronolex, scripts/capture-chronolex.mjs) may run 15-40 s, up to 4 MB.
+// The home page's whole-page passes (Casa, scripts/encode-media.mjs; Chronolex, scripts/capture-chronolex.mjs;
+// the Pipeline channel, scripts/capture-pipeline-laptop.mjs) may run 15-40 s, up to 4 MB.
 // Laptop loops must be at least 1920 px wide (the 3D screen spans ~1640 device px on a 2x display).
 import { execFileSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
@@ -11,9 +12,10 @@ import { createServer } from 'vite';
 const LIMIT = 2_621_440;
 const CASA_LIMIT = 4_194_304;
 const LAPTOP_LOOP_WIDTH = 1920;
-const isLaptopLoop = path => /^\/media\/(casa-laptop|mais|iris|clipper|casa-home\/.*-laptop)\./.test(path);
-// Whole-page passes: Casa's pages and Chronolex's (scripts/capture-chronolex.mjs)
-const isCasa = path => /^\/media\/(casa-(laptop|phone)|casa-home\/.*|mais)\./.test(path);
+const isLaptopLoop = path => /^\/media\/(casa-laptop|mais|iris|clipper|pipeline-laptop|casa-home\/.*-laptop)\./.test(path);
+// Whole-page passes: Casa's pages, Chronolex's (scripts/capture-chronolex.mjs) and the
+// Pipeline channel's (scripts/capture-pipeline-laptop.mjs)
+const isCasa = path => /^\/media\/(casa-(laptop|phone)|casa-home\/.*|mais|pipeline-laptop)\./.test(path);
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 
 // app/media.js imports JSON, which plain Node ESM cannot do without attributes, so load it through Vite.

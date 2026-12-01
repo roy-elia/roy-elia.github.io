@@ -12,6 +12,7 @@ import {
 } from 'react';
 import {
   AmbientLight,
+  Box3,
   Color,
   DirectionalLight,
   Group,
@@ -62,7 +63,6 @@ import { compileInBackground } from './compile';
 import { sharpenScreenMaterial } from './screen-material';
 import { createScreenVideo } from './screen-video';
 import { acquireSlot, onSlotFreed, releaseSlot } from './video-slots';
-import { throttle } from '~/utils/throttle';
 import styles from './model.module.css';
 
 const MeshType = {
@@ -80,6 +80,9 @@ const nearViewportOptions = { rootMargin: '50%' };
 const compileCamera = new PerspectiveCamera();
 // Module constant: inline options would recreate the observer on every render
 const inViewportOptions = { threshold: 0.2 };
+// A screen recording plays only once its device reaches the middle of the window
+// (the project has been scrolled to), not while it is still entering at an edge
+const playZoneOptions = { rootMargin: '-30% 0px -30% 0px' };
 
 // Above the navbar (--zIndex4): the dive owns the whole window. The demo that takes
 // over at the end of a dive must stack above this.
@@ -213,12 +216,18 @@ function placeFollower({ root, node, fit, sourceCamera, landing, rect, viewer })
 // Inline styles a dive sets on the container, restored as they were by endDive
 const divedStyleKeys = ['position', 'inset', 'left', 'top', 'width', 'height', 'zIndex'];
 
+// Responsive but critically damped: follows the mouse closely, never overshoots
 const rotationSpringConfig = {
-  stiffness: 40,
-  damping: 20,
-  mass: 1.4,
-  restSpeed: 0.001,
+  stiffness: 170,
+  damping: 26,
+  mass: 1,
+  restSpeed: 0.0005,
+  restDelta: 0.0005,
 };
+// The most the devices tilt toward the mouse (radians, about 7 degrees)
+const maxTilt = 0.12;
+// How far outside the devices' outline (px) the mouse still tilts them
+const tiltMargin = 24;
 
 export const Model = forwardRef(function Model(
   {
@@ -263,6 +272,7 @@ export const Model = forwardRef(function Model(
   const introDone = useRef([]);
   const isInViewport = useInViewport(container, false, inViewportOptions);
   const isNearViewport = useInViewport(container, true, nearViewportOptions);
+  const isInPlayZone = useInViewport(container, false, playZoneOptions);
   const sceneId = useId();
   const reduceMotion = useReducedMotion();
   const rotationX = useSpring(0, rotationSpringConfig);
@@ -468,8 +478,9 @@ export const Model = forwardRef(function Model(
     const state = dive.current;
     const x = state ? state.rotation.x * (1 - state.t) : rotationX.get();
     const y = state ? state.rotation.y * (1 - state.t) : rotationY.get();
-    modelGroup.current.rotation.x = x;
-    modelGroup.current.rotation.y = y;
+    // Never draw a non-finite tilt: it would put every screen at NaN
+    modelGroup.current.rotation.x = Number.isFinite(x) ? x : 0;
+    modelGroup.current.rotation.y = Number.isFinite(y) ? y : 0;
   }, [rotationX, rotationY]);
 
   // Handle render passes for a single frame. shadow: false reuses the last
@@ -543,30 +554,114 @@ export const Model = forwardRef(function Model(
 
   useEffect(() => () => screenFrame.current?.cancel(), []);
 
-  // Handle mouse move animation
+  // The devices' outline at rest (untilted), as fractions of the canvas box. Measured
+  // once every device has finished its reveal; a resize or a dive clears it.
+  const restOutline = useRef(null);
+  // Re-reads the mouse against the devices (set while the tilt listener is on)
+  const requestTilt = useRef(null);
+
+  const measureRestOutline = useCallback(() => {
+    const group = modelGroup.current;
+    if (!group || !camera.current || !canvas.current) return null;
+    if (!models.every((_, index) => introDone.current[index])) return null;
+    const { x, y } = group.rotation;
+    group.rotation.set(0, 0, 0);
+    scene.current.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(group);
+    group.rotation.x = x;
+    group.rotation.y = y;
+    scene.current.updateMatrixWorld(true);
+    if (box.isEmpty()) return null;
+    const corners = [];
+    for (const cx of [box.min.x, box.max.x])
+      for (const cy of [box.min.y, box.max.y])
+        for (const cz of [box.min.z, box.max.z]) corners.push(new Vector3(cx, cy, cz));
+    const rect = projectRect(corners, camera.current, { x: 0, y: 0, width: 1, height: 1 });
+    restOutline.current = rect;
+    return rect;
+  }, [models]);
+
+  // Tilt toward the mouse only while it is right next to the devices; anywhere else
+  // they face straight ahead. Read once per frame, so a fast mouse never queues work.
   useEffect(() => {
-    const onMouseMove = throttle(event => {
+    if (!isInViewport || reduceMotion) return;
+    let frame;
+    let pointer = null;
+    let lastTarget = { x: rotationX.get(), y: rotationY.get() };
+
+    const update = () => {
+      frame = undefined;
       // The dive holds the tilt; the mouse takes over again after endDive
       if (dive.current) return;
-      const { innerWidth, innerHeight } = window;
+      let targetX = 0;
+      let targetY = 0;
+      const outline = restOutline.current ?? measureRestOutline();
+      if (pointer && outline && canvas.current) {
+        const box = canvas.current.getBoundingClientRect();
+        const rect = {
+          x: box.x + outline.x * box.width,
+          y: box.y + outline.y * box.height,
+          width: outline.width * box.width,
+          height: outline.height * box.height,
+        };
+        const margin = tiltMargin;
+        const inside =
+          pointer.x >= rect.x - margin &&
+          pointer.x <= rect.x + rect.width + margin &&
+          pointer.y >= rect.y - margin &&
+          pointer.y <= rect.y + rect.height + margin;
+        if (inside) {
+          const nx = (pointer.x - (rect.x + rect.width / 2)) / (rect.width / 2 + margin);
+          const ny = (pointer.y - (rect.y + rect.height / 2)) / (rect.height / 2 + margin);
+          targetY = MathUtils.clamp(nx, -1, 1) * maxTilt;
+          targetX = MathUtils.clamp(ny, -1, 1) * maxTilt;
+        }
+      }
+      // A spring set again to the value it rests on can emit a NaN frame: set it only
+      // when the target moves
+      if (targetY !== lastTarget.y) rotationY.set(targetY);
+      if (targetX !== lastTarget.x) rotationX.set(targetX);
+      lastTarget = { x: targetX, y: targetY };
+    };
 
-      const position = {
-        x: (event.clientX - innerWidth / 2) / innerWidth,
-        y: (event.clientY - innerHeight / 2) / innerHeight,
-      };
+    const request = () => {
+      if (frame === undefined) frame = requestAnimationFrame(update);
+    };
+    const onMove = event => {
+      pointer = { x: event.clientX, y: event.clientY };
+      request();
+    };
+    const onLeave = () => {
+      pointer = null;
+      request();
+    };
+    const onResize = () => {
+      restOutline.current = null;
+    };
 
-      rotationY.set(position.x / 2);
-      rotationX.set(position.y / 2);
-    }, 100);
-
-    if (isInViewport && !reduceMotion) {
-      window.addEventListener('mousemove', onMouseMove);
-    }
+    requestTilt.current = request;
+    window.addEventListener('pointermove', onMove, { passive: true });
+    document.documentElement.addEventListener('pointerleave', onLeave);
+    window.addEventListener('blur', onLeave);
+    window.addEventListener('resize', onResize);
+    // Scrolling moves the devices under a still mouse
+    window.addEventListener('scroll', request, { passive: true });
 
     return () => {
-      window.removeEventListener('mousemove', onMouseMove);
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      if (requestTilt.current === request) requestTilt.current = null;
+      window.removeEventListener('pointermove', onMove);
+      document.documentElement.removeEventListener('pointerleave', onLeave);
+      window.removeEventListener('blur', onLeave);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', request);
+      // Out of view: settle straight, so it comes back facing forward
+      if (!dive.current) {
+        if (rotationX.get() !== 0) rotationX.set(0);
+        if (rotationY.get() !== 0) rotationY.set(0);
+      }
     };
-  }, [isInViewport, reduceMotion, rotationX, rotationY]);
+  }, [isInViewport, measureRestOutline, reduceMotion, rotationX, rotationY]);
 
   // ---- Dive ----
 
@@ -832,6 +927,9 @@ export const Model = forwardRef(function Model(
     // before t = 1 (a reverse close ends at 0) keeps it instead of snapping to 0
     rotationX.jump(state.rotation.x * (1 - state.t));
     rotationY.jump(state.rotation.y * (1 - state.t));
+    // Then settle toward wherever the mouse is now (straight, unless it is on them)
+    restOutline.current = null;
+    requestAnimationFrame(() => requestTilt.current?.());
 
     // Devices moved onto their frames go back where they stood
     state.moved?.forEach(({ root, start }) => {
@@ -942,7 +1040,7 @@ export const Model = forwardRef(function Model(
           requestScreenRender={requestScreenRender}
           container={container}
           sceneId={sceneId}
-          isInViewport={isInViewport}
+          isInPlayZone={isInPlayZone}
           isNearViewport={isNearViewport}
           index={index}
           screenNodes={screenNodes}
@@ -964,7 +1062,7 @@ const Device = ({
   requestScreenRender,
   container,
   sceneId,
-  isInViewport,
+  isInPlayZone,
   isNearViewport,
   index,
   screenNodes,
@@ -1388,9 +1486,6 @@ const Device = ({
     if (video.paused && video.readyState === 0) video.load();
   }, [screenVideo, isNearViewport]);
 
-  // Set when the screen scrolls out of view; the next play rewinds the clip
-  const leftViewport = useRef(false);
-
   // Play only while on screen, the tab is visible, the scene may render and a slot is free
   useEffect(() => {
     if (!screenVideo) return;
@@ -1409,7 +1504,7 @@ const Device = ({
     let retryTimer;
 
     const shouldPlay = () =>
-      isInViewport && !document.hidden && canRender(sceneId) && !failed;
+      isInPlayZone && !document.hidden && canRender(sceneId) && !failed;
 
     const cancelFrame = () => {
       if (frameHandle === undefined) return;
@@ -1445,12 +1540,7 @@ const Device = ({
     const start = async () => {
       if (playing || !shouldPlay() || !acquireSlot(slotId)) return;
       playing = true;
-      // Scrolled back into view: start the flow from its beginning, so the viewer sees
-      // the whole recording rather than whatever second it was paused at
-      if (leftViewport.current) {
-        leftViewport.current = false;
-        screenVideo.restart();
-      }
+      // Scrolled back to: the clip resumes from where it was paused
       const current = ++generation;
       const ok = await screenVideo.play();
 
@@ -1487,7 +1577,6 @@ const Device = ({
       else stop();
     };
 
-    if (!isInViewport) leftViewport.current = true;
     update();
     document.addEventListener('visibilitychange', update);
     const unsubscribeGate = subscribeRenderGate(update);
@@ -1509,7 +1598,7 @@ const Device = ({
       unsubscribeSwap?.();
       stop();
     };
-  }, [screenVideo, isInViewport, sceneId, index, requestScreenRender]);
+  }, [screenVideo, isInPlayZone, sceneId, index, requestScreenRender]);
 };
 
 export default Model;
