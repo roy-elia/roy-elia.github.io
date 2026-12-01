@@ -17,7 +17,7 @@ class FakeElement {
     this.listeners[type] = (this.listeners[type] ?? []).filter(l => l !== cb);
   }
   dispatch(type) {
-    (this.listeners[type] ?? []).forEach(cb => cb({ type }));
+    (this.listeners[type] ?? []).forEach(cb => cb({ type, target: this }));
   }
   setAttribute(name, value) {
     this.attributes[name] = String(value);
@@ -27,9 +27,14 @@ class FakeElement {
   }
   appendChild(child) {
     this.children.push(child);
+    child.parent = this;
     return child;
   }
-  remove() {}
+  remove() {
+    if (!this.parent) return;
+    this.parent.children = this.parent.children.filter(c => c !== this);
+    this.parent = null;
+  }
 }
 
 class FakeMediaElement extends FakeElement {
@@ -153,31 +158,55 @@ describe('createScreenVideo', () => {
     ];
     const srcs = video => video.children.map(s => s.src);
 
-    beforeEach(() => vi.stubGlobal('fetch', vi.fn(() => Promise.resolve())));
-
-    it('does not loop one clip, but moves to the next at its end and wraps to the first', () => {
-      const { video } = createScreenVideo({ ...pages[0], playlist: pages });
-      expect(video.loop).toBe(false);
-      expect(srcs(video)).toEqual(['/media/a.mp4', '/media/a.webm']);
-      video.dispatch('ended');
-      expect(srcs(video)).toEqual(['/media/b.mp4', '/media/b.webm']);
-      expect(video.paused).toBe(false);
-      video.dispatch('ended');
-      video.dispatch('ended');
-      expect(srcs(video)).toEqual(['/media/a.mp4', '/media/a.webm']);
+    it('loads the next clip into a hidden standby element once the first plays', () => {
+      const screen = createScreenVideo({ ...pages[0], playlist: pages });
+      expect(screen.elements).toHaveLength(2);
+      const [first, standby] = screen.elements;
+      expect(first.loop).toBe(false);
+      expect(srcs(first)).toEqual(['/media/a.mp4', '/media/a.webm']);
+      expect(srcs(standby)).toEqual([]);
+      first.dispatch('playing');
+      expect(srcs(standby)).toEqual(['/media/b.mp4', '/media/b.webm']);
+      expect(standby.preload).toBe('auto');
     });
 
-    it('fetches the next clip ahead once a clip plays, once per clip', () => {
-      const { video } = createScreenVideo({ ...pages[0], playlist: pages });
-      video.dispatch('playing');
-      video.dispatch('playing');
-      expect(fetch).toHaveBeenCalledTimes(1);
-      expect(fetch.mock.calls[0][0]).toBe('/media/b.mp4');
+    it('swaps to the buffered standby at the end, retargets the texture and wraps around', () => {
+      const screen = createScreenVideo({ ...pages[0], playlist: pages });
+      const swaps = [];
+      screen.onSwap(next => swaps.push(next));
+      const [first, second] = screen.elements;
+      first.dispatch('playing');
+      second.readyState = 4;
+      first.dispatch('ended');
+      expect(screen.video).toBe(second);
+      expect(screen.texture.image).toBe(second);
+      expect(second.paused).toBe(false);
+      expect(swaps).toEqual([second]);
+      // The finished element now buffers the clip after next
+      expect(srcs(first)).toEqual(['/media/c.mp4', '/media/c.webm']);
+      first.readyState = 4;
+      second.dispatch('ended');
+      expect(screen.video).toBe(first);
+      expect(srcs(second)).toEqual(['/media/a.mp4', '/media/a.webm']);
+      second.readyState = 4;
+      first.dispatch('ended');
+      expect(screen.video).toBe(second);
+      expect(srcs(second)).toEqual(['/media/a.mp4', '/media/a.webm']);
     });
 
-    it('a one-entry playlist is an ordinary loop', () => {
-      const { video } = createScreenVideo({ ...pages[0], playlist: [pages[0]] });
-      expect(video.loop).toBe(true);
+    it('without a ready standby, loads the next clip into the element on screen', () => {
+      const screen = createScreenVideo({ ...pages[0], playlist: pages });
+      const [first] = screen.elements;
+      first.dispatch('ended');
+      expect(screen.video).toBe(first);
+      expect(srcs(first)).toEqual(['/media/b.mp4', '/media/b.webm']);
+      expect(first.paused).toBe(false);
+    });
+
+    it('a one-entry playlist is an ordinary loop with one element', () => {
+      const screen = createScreenVideo({ ...pages[0], playlist: [pages[0]] });
+      expect(screen.video.loop).toBe(true);
+      expect(screen.elements).toHaveLength(1);
     });
   });
 });
