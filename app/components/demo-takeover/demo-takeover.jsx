@@ -122,6 +122,23 @@ function resumeEmbeddedPages(layer) {
   });
 }
 
+// Esc in full screen (the footage player) only leaves full screen, never the demo too. Chrome
+// leaves full screen as it hands the page that same Esc, so one just after an exit counts too
+let fullscreenExitAt = -Infinity;
+if (typeof document !== 'undefined') {
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) fullscreenExitAt = performance.now();
+  });
+}
+const escLeavesFullscreen = () => {
+  if (document.fullscreenElement) {
+    // Leave it here too, where the browser has not already
+    document.exitFullscreen?.().catch(() => {});
+    return true;
+  }
+  return performance.now() - fullscreenExitAt < 400;
+};
+
 function returnFocus(element) {
   if (keyboardNav) {
     element.focus({ preventScroll: true });
@@ -932,9 +949,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
 
   run.current.requestClose = requestClose;
 
-  // Esc in full screen (the footage player) only leaves full screen, never the demo too
   const escape = useCallback(() => {
-    if (!document.fullscreenElement) requestClose();
+    if (!escLeavesFullscreen()) requestClose();
   }, [requestClose]);
   useFocusTrap(layerRef, { active: phase !== 'closed', onEscape: escape });
 
@@ -946,7 +962,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       run.current.lastActivationAt = performance.now();
     };
     const onKeyDown = event => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (event.key !== 'Escape' || event.defaultPrevented || escLeavesFullscreen()) return;
       if (run.current.phase === 'closed') run.current.lastEscapeAt = performance.now();
       // startOpen has begun but the trap only listens after the next render: close here
       // (requestClose ignores the trap's second call for the same Esc)
