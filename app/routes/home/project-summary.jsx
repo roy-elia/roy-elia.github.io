@@ -4,6 +4,7 @@ import { DecoderText } from '~/components/decoder-text';
 import { Heading } from '~/components/heading';
 import { deviceModels } from '~/components/model/device-models';
 import { preloadDemo } from '~/demos';
+import { RecordedDevice, hasRecordedDevice } from '~/components/recorded-3d';
 import { SceneBoundary } from '~/components/scene-boundary';
 import { Section } from '~/components/section';
 import { Text } from '~/components/text';
@@ -328,7 +329,15 @@ export function ProjectSummary({
           {isHydrated && (visible || sceneMounted) && (
             <SceneBoundary
               onError={handleModelLoad}
-              fallback={renderStills(models, visible)}
+              fallback={
+                // Without WebGL: the recorded reveal of these same devices, or failing
+                // that, their screen stills in plain frames
+                hasRecordedDevice(id) ? (
+                  <RecordedDevice id={id} visible={visible} alt={model.alt} />
+                ) : (
+                  renderStills(models, visible)
+                )
+              }
             >
               <Suspense>
                 <Model

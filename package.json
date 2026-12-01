@@ -15,7 +15,8 @@
     "e2e": "playwright test",
     "media:capture": "node scripts/capture-casa.mjs && node scripts/capture-loops.mjs",
     "media:encode": "node scripts/encode-media.mjs",
-    "media:check": "node scripts/check-media.mjs"
+    "media:check": "node scripts/check-media.mjs",
+    "media:3d": "node scripts/capture-3d.mjs"
   },
   "dependencies": {
     "@fontsource/montserrat": "^5.3.0",

@@ -36,6 +36,14 @@ const springConfig = {
 // Its id with the render gate (no Model uses it)
 const SPHERE_SCENE = 'intro-sphere';
 
+// The camera and the sphere's place at full width. The no-WebGL recording
+// (scripts/capture-3d.mjs) widens the field of view from the same camera, which shows
+// more of the same picture without changing it, and pins the sphere here.
+export const SPHERE_CAMERA = { fov: 54, z: 52 };
+export const SPHERE_DESKTOP = { x: 22, y: 16 };
+// Set only by the capture script, before the page loads
+const capture = typeof window === 'undefined' ? null : window.__captureSphere ?? null;
+
 export const DisplacementSphere = props => {
   const { theme } = useTheme();
   const start = useRef(Date.now());
@@ -87,8 +95,13 @@ export const DisplacementSphere = props => {
     renderer.current.setPixelRatio(1);
     renderer.current.outputColorSpace = LinearSRGBColorSpace;
 
-    camera.current = new PerspectiveCamera(54, innerWidth / innerHeight, 0.1, 100);
-    camera.current.position.z = 52;
+    camera.current = new PerspectiveCamera(
+      capture?.fov ?? SPHERE_CAMERA.fov,
+      innerWidth / innerHeight,
+      0.1,
+      100
+    );
+    camera.current.position.z = SPHERE_CAMERA.z;
 
     scene.current = new Scene();
 
@@ -147,15 +160,18 @@ export const DisplacementSphere = props => {
       renderer.current.render(scene.current, camera.current);
     }
 
-    if (width <= media.mobile) {
+    if (capture) {
+      sphere.current.position.x = SPHERE_DESKTOP.x;
+      sphere.current.position.y = SPHERE_DESKTOP.y;
+    } else if (width <= media.mobile) {
       sphere.current.position.x = 14;
       sphere.current.position.y = 10;
     } else if (width <= media.tablet) {
       sphere.current.position.x = 18;
       sphere.current.position.y = 14;
     } else {
-      sphere.current.position.x = 22;
-      sphere.current.position.y = 16;
+      sphere.current.position.x = SPHERE_DESKTOP.x;
+      sphere.current.position.y = SPHERE_DESKTOP.y;
     }
   }, [reduceMotion, windowSize]);
 

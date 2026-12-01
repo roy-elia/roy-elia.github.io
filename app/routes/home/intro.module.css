@@ -6,6 +6,84 @@
   flex-direction: column;
 }
 
+/* The sphere for browsers with no WebGL at all: a GPU-blocklisted work laptop (Chrome
+   no longer falls back to software WebGL), remote browser isolation, a VM. There the
+   renderer throws, and the sphere used to just vanish. Drawn in CSS where the 3D one
+   sits: the scene's camera (54deg, z 52) over a canvas 1.3 window-heights tall puts the
+   sphere's radius (32) at about 78.5vh, centred 54vh right of the middle and 26vh
+   down; nearer the middle on smaller screens, as the sphere's own offsets are. */
+.sphereFallback {
+  --radius: 78.5vh;
+  --centreX: calc(50vw + 54vh);
+  --centreY: 26vh;
+  --sphereLight: oklch(96% 0.07 150);
+  --sphereMid: oklch(86% 0.19 145);
+  --sphereDeep: oklch(72% 0.22 143);
+  --sphereFar: oklch(62% 0.2 150);
+
+  position: absolute;
+  left: calc(var(--centreX) - var(--radius));
+  top: calc(var(--centreY) - var(--radius));
+  width: calc(var(--radius) * 2);
+  aspect-ratio: 1;
+  /* A little off round, as the displaced sphere is */
+  border-radius: 47% 53% 51% 49% / 52% 47% 53% 48%;
+  /* Soft patches of light and shade, no conic seam; the slow turn moves them around */
+  background:
+    radial-gradient(circle at 30% 30%, var(--sphereLight) 0%, transparent 36%),
+    radial-gradient(circle at 66% 24%, var(--sphereMid) 0%, transparent 40%),
+    radial-gradient(circle at 76% 72%, var(--sphereFar) 0%, transparent 46%),
+    radial-gradient(circle at 24% 76%, var(--sphereDeep) 0%, transparent 44%),
+    radial-gradient(circle at 50% 50%, var(--sphereLight) 0%, transparent 60%),
+    var(--sphereMid);
+  pointer-events: none;
+  opacity: 0;
+  /* Only a slow turn: these machines composite in software, so nothing repaints */
+  animation:
+    sphereFallbackIn 1.4s var(--bezierFastoutSlowin) forwards,
+    sphereFallbackTurn 120s linear infinite;
+
+  @media (--mediaTablet) {
+    --centreX: calc(50vw + 44vh);
+    --centreY: 31vh;
+  }
+
+  @media (--mediaMobile) {
+    --centreX: calc(50vw + 34vh);
+    --centreY: 40vh;
+  }
+
+  @media (--mediaReduceMotion) {
+    animation: sphereFallbackIn 1.4s var(--bezierFastoutSlowin) forwards;
+  }
+
+  /* Dark theme: the 3D sphere is lit mostly by its one light there, so it's deeper */
+  [data-theme='dark'] & {
+    --sphereLight: oklch(78% 0.16 148);
+    --sphereMid: oklch(52% 0.14 145);
+    --sphereDeep: oklch(36% 0.1 145);
+    --sphereFar: oklch(26% 0.06 150);
+    --sphereOpacity: 0.85;
+  }
+
+  /* As the canvas: a soft backdrop under the heading on a light page */
+  [data-theme='light'] & {
+    --sphereOpacity: 0.45;
+  }
+}
+
+@keyframes sphereFallbackIn {
+  to {
+    opacity: var(--sphereOpacity, 1);
+  }
+}
+
+@keyframes sphereFallbackTurn {
+  to {
+    rotate: 360deg;
+  }
+}
+
 .text {
   max-width: 1024px;
   width: 100%;

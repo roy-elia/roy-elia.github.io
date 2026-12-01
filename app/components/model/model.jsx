@@ -1241,7 +1241,13 @@ const Device = ({
   useEffect(() => {
     if (!loadDevice || loading.current) return;
     loading.current = loadDevice.start();
-    loading.current.catch(() => {});
+    loading.current
+      .then(() => {
+        // Counts devices ready to reveal: scripts/capture-3d.mjs waits on it
+        const element = container.current;
+        if (element) element.dataset.devicesReady = Number(element.dataset.devicesReady ?? 0) + 1;
+      })
+      .catch(() => {});
   }, [loadDevice]);
 
   useEffect(() => {

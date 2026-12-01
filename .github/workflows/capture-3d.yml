@@ -1,0 +1,75 @@
+name: Record 3D for no-WebGL browsers
+
+# Renders the intro sphere and the device reveals on software WebGL and commits the
+# recordings (public/media/3d, app/routes/home/recorded-3d.json) to the branch it ran on.
+# Run it again after changing a 3D scene.
+on:
+  # Also on a push that changes the recorder, from any branch but main: a manual run
+  # needs the workflow on main first
+  push:
+    branches: ['**', '!main']
+    paths:
+      [
+        scripts/capture-3d.mjs,
+        scripts/check-recorded-3d.mjs,
+        .github/workflows/capture-3d.yml,
+      ]
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Comma-separated takes (sphere-light, sphere-dark, project-1...); empty for all'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: capture-3d-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run media:3d
+        env:
+          ONLY: ${{ inputs.only }}
+      # The built site with WebGL off, where the recordings stand in
+      - run: SKIP_BUILD=1 node scripts/check-recorded-3d.mjs
+      # Contact sheets of the encoded recordings over grey, to check them by eye
+      # (the run's 3d-previews download)
+      - name: Previews
+        run: |
+          mkdir -p media-src/3d-preview
+          for f in public/media/3d/*.webm; do
+            n=$(basename "$f" .webm)
+            d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f")
+            r=$(python3 -c "print(6/float('$d'))")
+            wh=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=s=x:p=0 "$f")
+            ffmpeg -y -loglevel error -c:v libvpx-vp9 -i "$f" -f lavfi -i "color=c=0x808080:s=$wh" \
+              -filter_complex "[1][0]overlay=shortest=1,fps=$r,scale=360:-2,tile=6x1" \
+              -frames:v 1 "media-src/3d-preview/$n.png"
+          done
+          ls -la public/media/3d media-src/3d-preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 3d-previews
+          path: media-src/3d-preview
+      - name: Commit
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898299+github-actions[bot]@users.noreply.github.com'
+          git add public/media/3d app/routes/home/recorded-3d.json
+          git commit -m "Record 3D for no-WebGL browsers${{ inputs.only && format(' ({0})', inputs.only) || '' }}" || exit 0
+          git pull --rebase
+          git push

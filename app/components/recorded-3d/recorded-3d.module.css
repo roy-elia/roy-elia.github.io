@@ -1,0 +1,106 @@
+/* The sphere's canvas is 130vh tall, and its camera (54deg, z 52) shows 2 x 26.49 world
+   units of height: one unit is 130vh / 52.99. The recording is a crop around the sphere
+   (--crop*, in units, from scripts/capture-3d.mjs), placed where the sphere sits at each
+   width (displacement-sphere.jsx) and clipped to where the canvas would end. */
+.sphere {
+  --unit: calc(130vh / 52.99);
+  --sphereX: 22;
+  --sphereY: 16;
+
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 130vh;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  animation: recordedSphereIn 1.4s var(--bezierFastoutSlowin) forwards;
+
+  @supports (overflow: clip) {
+    overflow: clip;
+  }
+
+  @media (--mediaTablet) {
+    --sphereX: 18;
+    --sphereY: 14;
+  }
+
+  @media (--mediaMobile) {
+    --sphereX: 14;
+    --sphereY: 10;
+  }
+
+  /* As the canvas: a soft backdrop under the heading on a light page */
+  [data-theme='light'] & {
+    --sphereOpacity: 0.45;
+  }
+}
+
+@keyframes recordedSphereIn {
+  to {
+    opacity: var(--sphereOpacity, 1);
+  }
+}
+
+.sphereTilt {
+  position: absolute;
+  left: calc(50vw + (var(--sphereX) - var(--cropLeft)) * var(--unit));
+  top: calc(65vh - (var(--sphereY) + var(--cropTop)) * var(--unit));
+  width: calc(var(--cropWidth) * var(--unit));
+  height: calc(var(--cropHeight) * var(--unit));
+  /* Turns about the sphere's centre */
+  transform-origin: calc(var(--cropLeft) * var(--unit)) calc(var(--cropTop) * var(--unit));
+  transform: perspective(240vh) rotateX(calc(var(--tiltY, 0) * -5deg))
+    rotateY(calc(var(--tiltX, 0) * 5deg));
+  transition: transform 1.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.media {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* In the project's device box, where the 3D canvas would be */
+.device {
+  grid-area: 1 / 1;
+  position: relative;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 400ms ease;
+
+  &[data-visible='true'] {
+    opacity: 1;
+  }
+
+  /* A still has no reveal of its own: it rises in */
+  &[data-playing='false'] {
+    translate: 0 24px;
+    transition:
+      opacity 800ms ease 200ms,
+      translate 800ms var(--bezierFastoutSlowin) 200ms;
+
+    &[data-visible='true'] {
+      translate: 0 0;
+    }
+  }
+}
+
+/* The 3D scene turns up to about 14deg toward the pointer; a flat recording leaning
+   that far would read as a tilted picture, so it leans a little less */
+.deviceTilt {
+  position: absolute;
+  inset: 0;
+  transform: perspective(1600px) rotateX(calc(var(--tiltY, 0) * -6deg))
+    rotateY(calc(var(--tiltX, 0) * 9deg));
+  transition: transform 900ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (--mediaReduceMotion) {
+  .sphereTilt,
+  .deviceTilt {
+    transform: none;
+  }
+}
