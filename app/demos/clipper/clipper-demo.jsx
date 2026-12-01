@@ -41,7 +41,8 @@ export const focus = [
   { start: 40, x: 0, y: 0.2, w: 0.8 },
   // From 57 s: until then the shelf still shows the Launch board's cards on the far left
   { start: 57, x: 0.15, y: 0.15, w: 0.85 },
-  { start: 66, x: 0.38, y: 0.04, w: 0.62 },
+  // 66.5: the cursor leaves the shelf's Colour card about half a second into the chapter
+  { start: 66.5, x: 0.38, y: 0.04, w: 0.62 },
 ];
 
 function ModeSwitch({ real, onChange }) {
