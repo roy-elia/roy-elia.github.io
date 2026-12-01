@@ -9,5 +9,26 @@
     "width": 1380,
     "height": 886
   },
-  "devices": {}
+  "devices": {
+    "project-1": {
+      "width": 1400,
+      "height": 1166
+    },
+    "project-2": {
+      "width": 1400,
+      "height": 1168
+    },
+    "project-3": {
+      "width": 1400,
+      "height": 1168
+    },
+    "project-4": {
+      "width": 1400,
+      "height": 1168
+    },
+    "project-5": {
+      "width": 1400,
+      "height": 1168
+    }
+  }
 }
