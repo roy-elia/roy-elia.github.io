@@ -67,17 +67,20 @@ export default function ClipperDemo({ project, active = true }) {
       ) : (
         <>
           <div className={styles.stage}>
-            <ClipperDesktop active={active} />
-          </div>
-          <div className={frames.caption}>
-            {links.map(link => (
-              <a key={link.href} className={frames.link} href={link.href} target="_blank" rel="noreferrer">
-                {link.label} ↗
-              </a>
-            ))}
-            <p className={frames.note}>
-              An interactive recreation in HTML and CSS, modelled on the real Swift app.
-            </p>
+            {/* The links and note sit under the laptop, not under the laptop and Claude panel together */}
+            <ClipperDesktop
+              active={active}
+              footer={
+                <div className={`${frames.caption} ${styles.footer}`}>
+                  {links.map(link => (
+                    <a key={link.href} className={frames.link} href={link.href} target="_blank" rel="noreferrer">
+                      {link.label} ↗
+                    </a>
+                  ))}
+                  <p className={frames.note}>An interactive recreation in HTML and CSS, modelled on the real Swift app.</p>
+                </div>
+              }
+            />
           </div>
         </>
       )}

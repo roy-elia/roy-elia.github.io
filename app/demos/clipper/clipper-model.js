@@ -100,6 +100,10 @@ export function initialState(now = Date.now()) {
     boardColors: {},
     stack: [],
     pasted: [],
+    // Paste here.txt: one slot per field (Title, Link, Colour), what went past them, and the caret's field
+    slots: DOC_FIELDS.map(() => null),
+    extra: [],
+    cursor: 0,
     copied: [],
     panel: false,
     stackWindow: false,
@@ -206,9 +210,80 @@ export function headerColors(item, boardColors = {}) {
 }
 
 // What lands in "Paste here.txt": the first pastes fill Title, Link and Colour; later ones go on new lines
-export function docLines(pasted) {
-  const fields = DOC_FIELDS.map((label, i) => ({ label, item: pasted[i] ?? null }));
-  return { fields, extra: pasted.slice(DOC_FIELDS.length) };
+// What each line of Paste here.txt is for: the sample that belongs there, and the hint shown while it is empty
+export const FIELD_WANTS = [
+  { label: 'Title', key: 'text', hint: 'paste the first line here' },
+  { label: 'Link', key: 'link', hint: 'paste the link here' },
+  { label: 'Colour', key: 'color', hint: 'paste the colour here' },
+];
+
+// The document: one slot per field, then anything pasted past the last field
+export function docLines(state) {
+  const fields = DOC_FIELDS.map((label, i) => ({ label, item: state.slots[i] ?? null }));
+  return { fields, extra: state.extra };
+}
+
+// The field the caret moves to next: the first empty one, or past the fields (DOC_FIELDS.length)
+function nextEmpty(slots, from = 0) {
+  for (let i = from; i < DOC_FIELDS.length; i++) if (!slots[i]) return i;
+  for (let i = 0; i < from; i++) if (!slots[i]) return i;
+  return DOC_FIELDS.length;
+}
+
+// Puts a clip where the caret is (a filled field is replaced), then moves the caret to the next empty field
+function pasteInto(state, item) {
+  const entry = pasteEntry(state, item);
+  const pasted = [...state.pasted, entry];
+  if (state.cursor < DOC_FIELDS.length) {
+    const slots = state.slots.map((s, i) => (i === state.cursor ? entry : s));
+    return { pasted, slots, cursor: nextEmpty(slots, state.cursor + 1) };
+  }
+  return { pasted, extra: [...state.extra, entry] };
+}
+
+// The guided tour under the laptop. Each step is done when its check passes; the first open one is current.
+export const STEPS = [
+  { key: 'copy', label: 'Copy' },
+  { key: 'open', label: 'Open the shelf' },
+  { key: 'paste', label: 'Paste' },
+  { key: 'more', label: 'Link & colour' },
+  { key: 'secret', label: 'A secret' },
+  { key: 'board', label: 'Pinboard' },
+  { key: 'stack', label: 'Paste Stack' },
+  { key: 'claude', label: 'Ask Claude' },
+];
+
+const slotHas = (state, i) => state.slots[i]?.sampleKey === FIELD_WANTS[i].key;
+
+export function stepsDone(state, seen = {}) {
+  return {
+    copy: state.copied.includes('text'),
+    open: Boolean(seen.opened),
+    paste: slotHas(state, 0),
+    more: slotHas(state, 1) && slotHas(state, 2),
+    secret: Boolean(seen.secret),
+    board: state.items.some(i => i.pinboard),
+    stack: Boolean(seen.stackPasted),
+    claude: state.mcp.length > 0,
+  };
+}
+
+export function currentStep(state, seen = {}) {
+  const done = stepsDone(state, seen);
+  const index = STEPS.findIndex(step => !done[step.key]);
+  return { index, done, key: index === -1 ? null : STEPS[index].key };
+}
+
+// Which line of Copy from here.txt the current step asks for (it gets a pulsing Copy button)
+export function sampleToCopy(state, seen = {}) {
+  const { key } = currentStep(state, seen);
+  if (key === 'copy') return 'text';
+  if (key === 'more') {
+    if (!slotHas(state, 1) && !state.copied.includes('link')) return 'link';
+    if (!slotHas(state, 2) && !state.copied.includes('color')) return 'color';
+  }
+  if (key === 'secret' && !state.copied.includes('secret')) return 'secret';
+  return null;
 }
 
 // HistoryStore.addBoard: an empty name makes "Untitled" (or "Untitled 2", …)
@@ -265,16 +340,50 @@ export function callTool(state, name, args, now = Date.now()) {
 
 // The prompts the visitor can send "Claude"
 export const MCP_PROMPTS = [
-  { key: 'find', ask: 'Find the Apple design link I copied', tool: 'search', args: { query: 'apple', limit: 5 } },
   { key: 'latest', ask: 'What did I copy last?', tool: 'search', args: { limit: 1 } },
+  { key: 'find', ask: 'Find the Apple design link I copied', tool: 'search', args: { query: 'apple', limit: 5 } },
+  { key: 'secret', ask: 'What’s my API key?', tool: 'search', args: { query: 'API key', limit: 5 } },
   { key: 'boards', ask: 'Which pinboards do I have?', tool: 'list_pinboards', args: {} },
   {
     key: 'save',
-    ask: 'Save "Try Paste Stack for release notes" as a clip',
+    ask: 'Save “Try Paste Stack for release notes” as a clip',
     tool: 'create_item',
     args: { text: 'Try Paste Stack for release notes' },
   },
 ];
+
+const ago = (iso, now) => relative(Date.parse(iso), now);
+
+// Claude's reply in plain words, written from the tool's result (what a real model would say with it)
+export function answerFor(entry, before, now = Date.now()) {
+  const { prompt, result } = entry;
+  if (entry.isError) return 'That tool call failed.';
+  if (prompt.key === 'latest') {
+    const hit = result.items[0];
+    if (!hit) return 'Your history is empty: copy a line on the left first.';
+    const hidden = before.items[0]?.secret ? ' Your newest clip is a secret, so Clipper left it out.' : '';
+    return `Your latest clip is ${hit.kind === 'image' ? 'an image' : `a ${hit.kind}`}: “${hit.title}”, copied ${ago(hit.created_at, now)}.${hidden}`;
+  }
+  if (prompt.key === 'find') {
+    const hit = result.items.find(i => i.kind === 'link');
+    return hit
+      ? `Here it is: ${hit.title} (copied ${ago(hit.created_at, now)}).`
+      : 'I can’t find an Apple link in your clips. Copy the link on the left, then ask again.';
+  }
+  if (prompt.key === 'secret') {
+    const copied = before.items.some(i => i.secret);
+    return copied
+      ? 'I can’t see it. Clipper keeps your API key as a secret: masked on the shelf, and never sent through MCP.'
+      : 'Nothing came back. Copy the API key on the left and ask again: Clipper will still keep it from me.';
+  }
+  if (prompt.key === 'boards') {
+    const boards = result.pinboards;
+    if (!boards.length) return 'You have no pinboards yet. Open the shelf and click + to make one.';
+    return `You have ${boards.length === 1 ? 'one' : boards.length}: ${boards.map(b => `${b.name} (${b.count} ${b.count === 1 ? 'clip' : 'clips'})`).join(', ')}.`;
+  }
+  if (prompt.key === 'save') return `Saved. “${result.title}” is now the newest card on your shelf.`;
+  return '';
+}
 
 function moveToTop(items, item) {
   return [item, ...items.filter(i => i.id !== item.id)];
@@ -315,8 +424,18 @@ export function reducer(state, action) {
     case 'paste': {
       const item = state.items.find(i => i.id === action.id);
       if (!item) return state;
-      return { ...state, panel: false, pasted: [...state.pasted, pasteEntry(state, item)], toast: null };
+      const target = action.field ?? state.cursor;
+      return { ...state, panel: false, ...pasteInto({ ...state, cursor: target }, item), toast: null };
     }
+    // ⌘V in Paste here.txt: the newest clip, as a normal paste would
+    case 'paste-latest': {
+      const item = state.items[0];
+      if (!item) return state;
+      return { ...state, panel: false, ...pasteInto(state, item), toast: null };
+    }
+    // Clicking a line of Paste here.txt puts the caret on it
+    case 'cursor':
+      return { ...state, cursor: Math.max(0, Math.min(action.index, DOC_FIELDS.length)) };
     case 'add-board': {
       const name = boardName(action.name ?? '', state.boards);
       if (state.boards.includes(name)) return state;
@@ -364,7 +483,7 @@ export function reducer(state, action) {
         ...state,
         panel: false,
         stack: rest,
-        pasted: [...state.pasted, pasteEntry(state, item)],
+        ...pasteInto(state, item),
         hud: { text: item.secret ? 'Secret' : item.title, left: rest.length, at: now },
       };
     }
@@ -372,6 +491,7 @@ export function reducer(state, action) {
       const prompt = MCP_PROMPTS.find(p => p.key === action.key);
       const { state: next, result, isError } = callTool(state, prompt.tool, prompt.args, now);
       const entry = { id: `${prompt.key}-${state.mcp.length}`, prompt, result, isError: Boolean(isError) };
+      entry.answer = answerFor(entry, state, now);
       return { ...next, mcp: [...state.mcp, entry].slice(-3) };
     }
     case 'toast-clear':

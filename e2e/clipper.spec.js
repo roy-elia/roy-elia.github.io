@@ -50,3 +50,19 @@ test('the hotkey opens the panel and Esc closes it without closing the demo', as
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('clipper-desktop')).toHaveCount(0, { timeout: 15000 });
 });
+
+test('click a line of Paste here.txt and ⌘V pastes there; Claude never reads the secret', async ({ page }) => {
+  const desktop = await openClipper(page);
+  const notes = page.getByTestId('clipper-notes');
+
+  await desktop.getByRole('button', { name: 'Copy the link' }).click();
+  await notes.locator('[data-field="1"]').click();
+  await page.keyboard.press('ControlOrMeta+KeyV');
+  await expect(notes.locator('[data-field="1"]')).toContainText('developer.apple.com');
+  await expect(notes.locator('[data-field="0"]')).toContainText('paste the first line here');
+
+  await desktop.getByRole('button', { name: 'Copy the API key' }).click();
+  await page.getByRole('button', { name: 'What’s my API key?' }).click();
+  await expect(page.getByText(/can’t see it/)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Ask Claude about your clips' })).not.toContainText('sk-demo');
+});
