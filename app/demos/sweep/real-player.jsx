@@ -135,7 +135,11 @@ export function RealPlayer({ label, chapters, source, aside, accent, glow }) {
                 <span className={styles.number}>{String(i + 1).padStart(2, '0')}</span>
                 <span className={styles.chapterTitle}>{item.title}</span>
                 <span className={styles.bar} aria-hidden>
-                  <span style={{ transform: `scaleX(${i < index ? 1 : i === index ? progress : 0})` }} />
+                  <span
+                    style={{
+                      transform: `scaleX(${i < index ? 1 : i === index ? progress : 0})`,
+                    }}
+                  />
                 </span>
               </button>
             </li>
@@ -143,7 +147,11 @@ export function RealPlayer({ label, chapters, source, aside, accent, glow }) {
         </ol>
         <p className={styles.source}>{source}</p>
       </div>
-      {aside && <aside className={styles.aside}>{aside({ seek, chapterId: chapter.id, time })}</aside>}
+      {aside && (
+        <aside className={styles.aside}>
+          {aside({ seek, chapterId: chapter.id, time })}
+        </aside>
+      )}
     </div>
   );
 }
