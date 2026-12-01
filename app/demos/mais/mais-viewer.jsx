@@ -12,16 +12,24 @@ export const SLOW_MS = 8000;
 const DESKTOP_WIDTH = 1024;
 // The top of the site at 1024 x 640 (2x), shown until the frame loads (scripts/capture-chronolex.mjs)
 export const LIVE_STILL = '/media/mais-live.jpg';
+// The same in the site's phone layout, 390 x 844 at 3x, cropped at the bottom to the screen:
+// narrow screens frame the site at PHONE_WIDTH (scripts/capture-chronolex-phone.mjs)
+export const LIVE_STILL_PHONE = '/media/mais-live-phone.jpg';
 export const DEMO_URL = `${LIVE_URL}/#demo`;
 
 // The takeover imports this module before its zoom starts (preloadDemo), so the still is
 // decoded by the time the demo mounts: the laptop lands showing the same site the zoom's
-// poster showed, not an empty "Loading" screen
+// poster showed, not an empty "Loading" screen. Phones (the narrow layout below 768 px)
+// frame the site's phone layout, so they get its still; the middle band may use either.
 if (typeof window !== 'undefined') {
-  const still = new Image();
-  still.decoding = 'async';
-  still.src = LIVE_STILL;
-  still.decode?.().catch(() => {});
+  const narrow = window.matchMedia?.('(max-width: 767px)').matches ?? false;
+  const wide = window.innerWidth >= 640;
+  for (const src of [narrow && LIVE_STILL_PHONE, wide && LIVE_STILL].filter(Boolean)) {
+    const still = new Image();
+    still.decoding = 'async';
+    still.src = src;
+    still.decode?.().catch(() => {});
+  }
 }
 const PHONE_WIDTH = 390;
 const NARROW_SCREEN = 560;
@@ -108,8 +116,14 @@ function LiveSite({ status, onStatus, src, full }) {
   return (
     <div ref={boxRef} className={styles.live} data-status={status}>
       <div className={styles.poster} aria-hidden>
-        {fit && fit.width >= DESKTOP_WIDTH && (
-          <img className={styles.still} src={LIVE_STILL} alt="" decoding="async" />
+        {fit && (
+          <img
+            key={fit.width === PHONE_WIDTH ? 'phone' : 'desktop'}
+            className={styles.still}
+            src={fit.width === PHONE_WIDTH ? LIVE_STILL_PHONE : LIVE_STILL}
+            alt=""
+            decoding="async"
+          />
         )}
         <span className={styles.loading}>
           <span className={styles.spinner} />
