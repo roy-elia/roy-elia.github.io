@@ -7,29 +7,25 @@ import { IrisDesktop } from './iris-desktop';
 import { KINDS } from './wheel-data';
 import styles from './iris-demo.module.css';
 
-// Real footage: Iris's own views (the wheels and the Metadata tool), driven by its `--demo-record` mode and
-// captured from its window. Every result is a real file made by Iris's engine from sample files.
+// Real footage: a screen recording of Iris running on a clean Mac desktop, used live in Finder on sample
+// files. Chapter and caption times are seconds into media-src/footage/iris.mov.
 export const chapters = [
-  { start: 0, title: 'Six sample files', body: 'An image, a photo with a location, two PDFs, a video and a voice memo.' },
-  { start: 4.3, title: 'Convert an image', body: 'Hold ⇧ while dragging: the Convert wheel opens. Drop on WebP.' },
-  { start: 14.5, title: 'Strip metadata', body: 'Hold ⌘ for Tools. Metadata lists what the photo gives away, then strips it.' },
-  { start: 29.0, title: 'Merge PDFs', body: 'Drop two PDFs on Merge and get one five-page PDF.' },
-  { start: 39.4, title: 'Video to GIF', body: 'A video gets its own segments. GIF runs through the bundled ffmpeg.' },
-  { start: 51.0, title: 'Audio to MP3', body: 'Audio gets its own segments too: WAV to MP3.' },
-  { start: 60.4, title: 'Zip everything', body: 'Hold ⌃ for Actions: share, AirDrop, copy paths, or zip.' },
+  { start: 0, title: 'Drag a file', body: 'Pick up any file in Finder. Nothing happens until you hold a key.' },
+  { start: 9.5, title: 'Convert wheel', body: 'Hold ⇧ while dragging: the Convert wheel opens. Drop on WebP.' },
+  { start: 17.0, title: 'Three wheels', body: '⇧ Convert, ⌘ Tools, ⌃ Actions: switch keys mid-drag to switch wheels.' },
+  { start: 29.5, title: 'Strip metadata', body: 'Tools › Metadata shows what a photo gives away, and strips it.' },
+  { start: 40.0, title: 'Zip a folder', body: 'Select everything, hold ⌃, drop on Zip.' },
 ];
 
 export const captions = [
-  { start: 0, end: 4.3, text: 'Six sample files in a test folder.' },
-  { start: 4.3, end: 10.5, text: 'Drag the image and hold ⇧: the Convert wheel opens under it.' },
-  { start: 10.5, end: 14.5, text: 'Dropped on WebP: 405 KB became 17 KB.' },
-  { start: 14.5, end: 20.5, text: 'Hold ⌘ instead and the Tools wheel opens. Drop on Metadata.' },
-  { start: 20.5, end: 25.0, text: 'Iris’s Metadata tool reads the photo: location, camera, dates.' },
-  { start: 25.0, end: 29.0, text: 'Stripped: the copy keeps the picture and nothing else.' },
-  { start: 29.0, end: 39.4, text: 'Two PDFs at once: Tools offers Merge, and one five-page PDF comes out.' },
-  { start: 39.4, end: 51.0, text: 'Video to GIF, with progress while ffmpeg works.' },
-  { start: 51.0, end: 60.4, text: 'WAV to MP3: 706 KB became 194 KB.' },
-  { start: 60.4, end: 74, text: 'Hold ⌃ for Actions, which take any file: all six go into one zip.' },
+  { start: 0, end: 9.5, text: 'A real Finder window. Drag aurora.png.' },
+  { start: 9.5, end: 14.0, text: 'Hold ⇧: the Convert wheel opens under the pointer. Drop on WebP.' },
+  { start: 14.0, end: 17.0, text: 'Done: the WebP copy sits next to the original.' },
+  { start: 17.0, end: 29.5, text: 'Drag the photo and switch keys: ⇧, ⌘, ⌃, then back to ⌘ for Tools.' },
+  { start: 29.5, end: 35.0, text: 'Metadata lists the camera, the dates and the location.' },
+  { start: 35.0, end: 40.0, text: 'Strip All Metadata writes a clean copy.' },
+  { start: 40.0, end: 49.0, text: 'Select all, drag, hold ⌃ for Actions, drop on Zip.' },
+  { start: 49.0, end: 54.0, text: 'Archive.zip, with an undo if you change your mind.' },
 ];
 
 function useReducedMotion() {
@@ -97,7 +93,7 @@ export default function IrisDemo({ project }) {
         <div className={styles.real}>
           <FootagePlayer
             title="Iris"
-            label="Real app footage: Iris's own views and engine, scripted on sample files"
+            label="A screen recording of the real app on a Mac."
             clip={irisClip}
             chapters={chapters}
             captions={captions}
@@ -118,7 +114,7 @@ export default function IrisDemo({ project }) {
                     onFirstUse={onFirstUse}
                   />
                   <p className={styles.hint} data-hidden={used || undefined} aria-hidden={used || undefined}>
-                    Drag a file onto the desktop, or tap one
+                    Drag a file and hold ⇧, ⌘ or ⌃, or tap one
                   </p>
                 </div>
               </div>

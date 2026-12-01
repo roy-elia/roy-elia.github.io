@@ -1,5 +1,5 @@
-// Encodes the Iris and Clipper walkthroughs (media-src/footage/<id>.mov, recorded window-only by each app's
-// `--demo-record` mode) for the demo player. The player streams them as short parts, so each file stays under
+// Encodes the Iris and Clipper screen recordings (media-src/footage/<id>.mov: live takes of the real apps on a
+// clean desktop, trimmed; Iris's cropped to the top-left 2560×1600) for the demo player. The player streams them as short parts, so each file stays under
 // 1.5 MB at a sharp bitrate and only the part on screen downloads. Parts break at every chapter start, and long
 // chapters break again so no part runs over MAX_PART seconds.
 // Writes public/media/footage/<id>-<n>.webm (VP9) and .mp4 (H.264), and app/demos/iris/footage-parts.json.
@@ -21,8 +21,8 @@ const MAX_PART = 10.5;
 
 // Chapter starts, in seconds: the same numbers as the chapters in clipper-demo.jsx and iris-demo.jsx.
 const walkthroughs = {
-  clipper: { starts: [0, 5.4, 21.7, 30.0, 36.4, 44.3, 50.5], end: 70.8 },
-  iris: { starts: [0, 4.3, 14.5, 29.0, 39.4, 51.0, 60.4], end: 73.0 },
+  clipper: { starts: [0, 6.5, 11.5, 25.5, 40.0, 56.0, 66.0], end: 75.0 },
+  iris: { starts: [0, 9.5, 17.0, 29.5, 40.0], end: 53.5 },
 };
 
 const dir = (process.env.FFMPEG_DIR ?? '').replace(/([^/])$/, '$1/');

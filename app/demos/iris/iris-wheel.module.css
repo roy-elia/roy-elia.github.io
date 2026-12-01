@@ -2,6 +2,7 @@
    on the wheel's centre; the parent positions it with left/top at that centre. */
 
 .wheel {
+  /* The app's own opening spring (response 0.3, damping 0.66) overshoots a little */
   --spring: cubic-bezier(0.34, 1.5, 0.64, 1);
 
   position: absolute;
@@ -9,11 +10,13 @@
   width: var(--box);
   height: var(--box);
   margin: calc(var(--box) / -2) 0 0 calc(var(--box) / -2);
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif;
-  color: #fff;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial,
+    sans-serif;
+  color: #1d1d1f;
   opacity: 0;
-  transform: scale(0.4);
-  transition: transform 360ms var(--spring), opacity 180ms ease-out;
+  /* The app springs the wheel open from a third of its size */
+  transform: scale(0.3);
+  transition: transform 300ms var(--spring), opacity 160ms ease-out;
   will-change: transform;
   pointer-events: none;
 }
@@ -29,15 +32,15 @@
   transition: opacity 150ms ease;
 }
 
-/* Liquid Glass: the disc blurs and brightens what's behind it */
+/* Liquid Glass: the disc frosts and brightens what's behind it, with a soft drop shadow */
 .glass {
   position: absolute;
   inset: calc((var(--box) - var(--d)) / 2);
   border-radius: 50%;
-  backdrop-filter: blur(14px) saturate(1.5);
-  -webkit-backdrop-filter: blur(14px) saturate(1.5);
-  box-shadow: 0 calc(var(--d) * 0.06) calc(var(--d) * 0.14) rgb(14 10 36 / 0.35),
-    0 1px 2px rgb(14 10 36 / 0.25);
+  backdrop-filter: blur(18px) saturate(1.6) brightness(1.06);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6) brightness(1.06);
+  box-shadow: 0 calc(var(--d) * 0.04) calc(var(--d) * 0.12) rgb(40 32 90 / 0.16),
+    0 1px 3px rgb(40 32 90 / 0.12);
 }
 
 .art {
@@ -49,7 +52,8 @@
 }
 
 .petal {
-  transition: transform 340ms var(--spring);
+  /* The lean follows the pointer on a short interactive spring */
+  transition: transform 220ms cubic-bezier(0.25, 1.1, 0.4, 1);
 }
 
 .wheel[data-reduced] .petal {
@@ -62,7 +66,7 @@
 }
 
 .petalBase {
-  opacity: 0.82;
+  opacity: 0.78;
 }
 
 .petal[data-disabled] .petalBase {
@@ -75,7 +79,7 @@
 }
 
 .petal[data-hot] .petalHot {
-  opacity: 0.94;
+  opacity: 0.92;
 }
 
 .petal[data-hot] .sheen {
@@ -104,7 +108,7 @@
   border: 0;
   border-radius: 6px;
   background: none;
-  color: #fff;
+  color: #1d1d1f;
   font: inherit;
   font-size: var(--label);
   font-weight: 700;
@@ -113,7 +117,8 @@
   text-transform: uppercase;
   white-space: nowrap;
   transform: translate(-50%, -50%);
-  transition: left 340ms var(--spring), top 340ms var(--spring), color 120ms ease-out;
+  transition: left 220ms cubic-bezier(0.25, 1.1, 0.4, 1),
+    top 220ms cubic-bezier(0.25, 1.1, 0.4, 1), color 120ms ease-out;
   /* The parent hit-tests the whole petal; the button is for the keyboard */
   pointer-events: none;
   outline: none;
@@ -129,7 +134,7 @@
 }
 
 .label[aria-disabled='true'] {
-  color: rgb(255 255 255 / 0.35);
+  color: rgb(29 29 31 / 0.35);
 }
 
 .label:focus-visible {
@@ -166,6 +171,30 @@
 }
 
 .wheel[data-open] .pill {
+  opacity: 1;
+}
+
+.pill[data-hidden] {
+  visibility: hidden;
+}
+
+/* Click mode has no drag image, so the well shows what the wheel acts on */
+.thumb {
+  position: absolute;
+  inset: 22%;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transition: opacity 140ms ease-out 110ms;
+
+  & svg {
+    width: 100%;
+    height: 100%;
+    filter: drop-shadow(0 1px 2px rgb(30 20 70 / 0.25));
+  }
+}
+
+.wheel[data-open] .thumb {
   opacity: 1;
 }
 

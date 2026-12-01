@@ -1,12 +1,13 @@
-// State and logic for the interactive Clipper recreation. Names, wording and MCP behaviour follow
-// the real app (github.com/roy-elia/clipper): ShelfView.swift, PasteStack.swift, MCPHandler.swift.
+// State and logic for the interactive Clipper recreation. Names, wording and behaviour follow the real app's
+// bottom-shelf design (github.com/roy-elia/clipper, branch feat/demo-record): ShelfView.swift, DesignTokens.swift,
+// PasteStack.swift, HistoryStore.swift and MCPHandler.swift.
 
 export const PANEL_HOTKEY = '⇧⌘V';
 export const STACK_HOTKEY = '⇧⌘C';
 export const MCP_URL = 'http://127.0.0.1:47821/mcp';
 
 // HistoryStore.boardPalette, in the order new pinboards take them
-export const BOARD_COLORS = { Work: '#FF5F57', Ideas: '#FFB340' };
+export const BOARD_PALETTE = ['#FF5F57', '#FFB340', '#FFD84D', '#34C759', '#30B0C7', '#3D7BFF', '#AF52DE', '#FF6FAF'];
 
 // The 11 tools MCPHandler.tools lists
 export const MCP_TOOLS = [
@@ -23,35 +24,38 @@ export const MCP_TOOLS = [
   'remove_item_from_pinboard',
 ];
 
+// A card header takes the source app's icon colour (AppInfo.color), or its pinboard's colour
 export const APPS = {
-  'com.apple.Notes': { name: 'Notes', color: '#FFD84D' },
-  'com.apple.Safari': { name: 'Safari', color: '#3D7BFF' },
-  'com.apple.Preview': { name: 'Preview', color: '#8E8E93' },
-  'com.apple.DigitalColorMeter': { name: 'Digital Color Meter', color: '#AF52DE' },
-  'com.apple.Terminal': { name: 'Terminal', color: '#2C2C2E' },
-  'com.apple.dt.Xcode': { name: 'Xcode', color: '#30B0C7' },
-  'com.apple.finder': { name: 'Finder', color: '#3D9BFF' },
+  'com.apple.TextEdit': { name: 'TextEdit', color: '#33282A' },
+  'com.apple.Preview': { name: 'Preview', color: '#2F4A5C' },
+  'com.apple.finder': { name: 'Finder', color: '#1F6FB2' },
 };
 
-// What the visitor can copy, from the "Copy from here" window
+// What the visitor can copy: the lines of the "Copy from here.txt" window, as in the recording
 export const SAMPLES = [
-  {
-    key: 'text',
-    label: 'Text',
-    kind: 'text',
-    text: 'Ship the sticky cart today',
-    source: 'com.apple.Notes',
-  },
+  { key: 'text', label: 'text', kind: 'text', text: 'Ship the sticky cart today', source: 'com.apple.TextEdit' },
   {
     key: 'link',
-    label: 'Link',
+    label: 'link',
     kind: 'link',
-    text: 'https://developer.apple.com/documentation/swiftui',
-    source: 'com.apple.Safari',
+    text: 'https://developer.apple.com/design/human-interface-guidelines',
+    source: 'com.apple.TextEdit',
   },
-  { key: 'color', label: 'Colour', kind: 'color', text: '#3478F6', source: 'com.apple.DigitalColorMeter' },
-  { key: 'image', label: 'Image', kind: 'image', width: 120, height: 80, source: 'com.apple.Preview' },
+  { key: 'color', label: 'colour', kind: 'color', text: '#5E5CE6', source: 'com.apple.TextEdit' },
+  {
+    key: 'code',
+    label: 'code',
+    kind: 'text',
+    text: 'func greet(_ name: String) -> String { "Hi, \\(name)" }',
+    source: 'com.apple.TextEdit',
+  },
+  // SecretDetector catches the token shape: the clip is kept, masked and marked Hidden
+  { key: 'secret', label: 'API key', kind: 'text', text: 'sk-demo-4f9a1c2e7b3d8a6f0e5c9b2a', secret: true, source: 'com.apple.TextEdit' },
 ];
+
+// "Paste here.txt": the fields the recording fills, in order
+export const DOC_TITLE = 'Release notes';
+export const DOC_FIELDS = ['Title', 'Link', 'Colour'];
 
 // A UUID-shaped id, stable per number, so the MCP results read like the real ones
 export function makeId(n) {
@@ -89,20 +93,20 @@ export function initialState(now = Date.now()) {
   return {
     seq: 10,
     items: [
-      makeItem({ id: makeId(1), kind: 'text', text: 'sk-proj-demo', secret: true, source: 'com.apple.Terminal', created: now - 4 * min }),
-      makeItem({ id: makeId(2), kind: 'text', text: 'func hello() { print("hi") }', source: 'com.apple.dt.Xcode', pinboard: 'Work', created: now - 6 * min }),
-      makeItem({ id: makeId(3), kind: 'file', text: 'Report Q3.pdf\nnotes.txt', source: 'com.apple.finder', created: now - 9 * min }),
-      makeItem({ id: makeId(4), kind: 'text', text: 'The quick brown fox jumps over the lazy dog', source: 'com.apple.Notes', pinboard: 'Ideas', created: now - 12 * min }),
+      makeItem({ id: makeId(1), kind: 'image', source: 'com.apple.Preview', created: now - 6 * min, width: 120, height: 80 }),
+      makeItem({ id: makeId(2), kind: 'file', text: 'Report Q3.pdf\nnotes.txt', source: 'com.apple.finder', created: now - 9 * min }),
     ],
-    boards: ['Work', 'Ideas'],
+    boards: [],
+    boardColors: {},
     stack: [],
-    notes: [],
+    pasted: [],
     copied: [],
     panel: false,
     stackWindow: false,
     board: null,
     query: '',
     toast: null,
+    hud: null,
     mcp: [],
   };
 }
@@ -114,7 +118,7 @@ export function search(items, { query = '', kind = null, pinboard = null } = {})
     i =>
       (!kind || i.kind === kind) &&
       (!pinboard || i.pinboard === pinboard) &&
-      (!q || i.title.toLowerCase().includes(q) || (i.text ?? '').toLowerCase().includes(q))
+      (!q || (i.secret ? 'secret'.includes(q) : i.title.toLowerCase().includes(q) || (i.text ?? '').toLowerCase().includes(q)))
   );
 }
 
@@ -122,15 +126,20 @@ export function visibleItems(state) {
   return search(state.items, { query: state.query, pinboard: state.board });
 }
 
-// The muted detail on the right of a card's footer
+// The card header's label: ClipCard.title
+export function kindTitle(item) {
+  return item.secret ? 'Secret' : item.kind[0].toUpperCase() + item.kind.slice(1);
+}
+
+// The centred detail at the foot of a card
 export function detailFor(item) {
   if (item.secret) return 'Hidden';
   switch (item.kind) {
     case 'link':
       return new URL(item.text).hostname;
     case 'color': {
-      const n = parseInt(item.text.slice(1), 16);
-      return `sRGB ${(n >> 16) & 255} · ${(n >> 8) & 255} · ${n & 255}`;
+      const [r, g, b] = rgb(item.text);
+      return `sRGB ${r} · ${g} · ${b}`;
     }
     case 'image':
       return `${item.width} × ${item.height}`;
@@ -151,6 +160,68 @@ export function relative(created, now = Date.now()) {
   if (s < 60) return rtf.format(-Math.floor(s), 'second');
   if (s < 3600) return rtf.format(-Math.floor(s / 60), 'minute');
   return rtf.format(-Math.floor(s / 3600), 'hour');
+}
+
+export function rgb(hex) {
+  const n = parseInt(hex.replace('#', ''), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function luminance([r, g, b]) {
+  const lin = v => {
+    const d = v / 255;
+    return d <= 0.03928 ? d / 12.92 : ((d + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+// Contrast.bestLabelRatio: the better of white and the card's near-black ink (#121212)
+function bestLabelRatio(c) {
+  const L = luminance(c);
+  return Math.max(1.05 / (L + 0.05), (L + 0.05) / 0.0575);
+}
+
+// Palette.headerFill: darken in 4% steps (at most 24%) until white or near-black text reaches 4.5:1
+export function headerFill(hex) {
+  const c = rgb(hex);
+  let k = 0;
+  const at = t => c.map(v => Math.round(v * (1 - t)));
+  while (k < 0.24 - 1e-9 && bestLabelRatio(at(k)) < 4.5) k += 0.04;
+  return `#${at(k)
+    .map(v => v.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase()}`;
+}
+
+// AppInfo.ink: white or near-black, whichever reads better on the header
+export function headerInk(hex) {
+  const L = luminance(rgb(hex));
+  return 1.05 / (L + 0.05) >= (L + 0.05) / 0.0575 ? '#FFFFFF' : '#121212';
+}
+
+export function headerColors(item, boardColors = {}) {
+  const base = (item.pinboard && boardColors[item.pinboard]) || APPS[item.source]?.color || '#737373';
+  const fill = headerFill(base);
+  return { fill, ink: headerInk(fill) };
+}
+
+// What lands in "Paste here.txt": the first pastes fill Title, Link and Colour; later ones go on new lines
+export function docLines(pasted) {
+  const fields = DOC_FIELDS.map((label, i) => ({ label, item: pasted[i] ?? null }));
+  return { fields, extra: pasted.slice(DOC_FIELDS.length) };
+}
+
+// HistoryStore.addBoard: an empty name makes "Untitled" (or "Untitled 2", …)
+export function boardName(name, boards) {
+  const base = name.trim() || 'Untitled';
+  if (!boards.includes(base) || name.trim()) return base;
+  let n = 2;
+  while (boards.includes(`${base} ${n}`)) n++;
+  return `${base} ${n}`;
+}
+
+export function nextBoardColor(boards) {
+  return BOARD_PALETTE[boards.length % BOARD_PALETTE.length];
 }
 
 // MCPHandler.call's summary(): the same keys, sorted as JSONSerialization's .sortedKeys
@@ -194,19 +265,23 @@ export function callTool(state, name, args, now = Date.now()) {
 
 // The prompts the visitor can send "Claude"
 export const MCP_PROMPTS = [
-  { key: 'find', ask: 'Find the SwiftUI link I copied', tool: 'search', args: { query: 'swiftui', limit: 5 } },
+  { key: 'find', ask: 'Find the Apple design link I copied', tool: 'search', args: { query: 'apple', limit: 5 } },
   { key: 'latest', ask: 'What did I copy last?', tool: 'search', args: { limit: 1 } },
   { key: 'boards', ask: 'Which pinboards do I have?', tool: 'list_pinboards', args: {} },
   {
     key: 'save',
-    ask: 'Save "Try Paste Stack for release notes" to Ideas',
+    ask: 'Save "Try Paste Stack for release notes" as a clip',
     tool: 'create_item',
-    args: { text: 'Try Paste Stack for release notes', pinboard: 'Ideas' },
+    args: { text: 'Try Paste Stack for release notes' },
   },
 ];
 
 function moveToTop(items, item) {
   return [item, ...items.filter(i => i.id !== item.id)];
+}
+
+function pasteEntry(state, item) {
+  return { ...item, pasteId: `${item.id}-${state.pasted.length}` };
 }
 
 export function reducer(state, action) {
@@ -220,25 +295,19 @@ export function reducer(state, action) {
         return { ...state, items: moveToTop(state.items, { ...existing, created: now }), toast: { text: 'Copied', at: now } };
       }
       const seq = state.seq + 1;
-      const item = {
-        ...makeItem({ id: makeId(seq), ...sample, created: now }),
-        sampleKey: sample.key,
-      };
+      const item = { ...makeItem({ id: makeId(seq), ...sample, created: now }), sampleKey: sample.key };
       return {
         ...state,
         seq,
         items: [item, ...state.items],
         copied: [...state.copied, sample.key],
-        toast: { text: 'Copied', at: now },
+        toast: { text: sample.secret ? 'Copied, kept as a secret' : 'Copied', at: now },
       };
     }
-    case 'panel':
-      return {
-        ...state,
-        panel: action.open ?? !state.panel,
-        stackWindow: false,
-        query: action.open === false ? state.query : '',
-      };
+    case 'panel': {
+      const open = action.open ?? !state.panel;
+      return { ...state, panel: open, stackWindow: false, query: open ? '' : state.query };
+    }
     case 'board':
       return { ...state, board: action.board };
     case 'query':
@@ -246,17 +315,34 @@ export function reducer(state, action) {
     case 'paste': {
       const item = state.items.find(i => i.id === action.id);
       if (!item) return state;
+      return { ...state, panel: false, pasted: [...state.pasted, pasteEntry(state, item)], toast: null };
+    }
+    case 'add-board': {
+      const name = boardName(action.name ?? '', state.boards);
+      if (state.boards.includes(name)) return state;
       return {
         ...state,
-        panel: false,
-        notes: [...state.notes, { ...item, pasteId: `${item.id}-${state.notes.length}` }],
-        toast: null,
+        boards: [...state.boards, name],
+        boardColors: { ...state.boardColors, [name]: nextBoardColor(state.boards) },
       };
     }
     case 'pin': {
+      if (action.board && !state.boards.includes(action.board)) return state;
       const items = state.items.map(i => (i.id === action.id ? { ...i, pinboard: action.board } : i));
       return { ...state, items, toast: { text: action.board ? `Pinned to ${action.board}` : 'Unpinned', at: now } };
     }
+    case 'recopy': {
+      const item = state.items.find(i => i.id === action.id);
+      if (!item) return state;
+      return { ...state, items: moveToTop(state.items, { ...item, created: now }), toast: { text: 'Copied', at: now } };
+    }
+    case 'delete':
+      return {
+        ...state,
+        items: state.items.filter(i => i.id !== action.id),
+        stack: state.stack.filter(id => id !== action.id),
+        toast: { text: 'Deleted', at: now },
+      };
     case 'stack-add': {
       const item = state.items.find(i => i.id === action.id);
       if (!item) return state;
@@ -273,8 +359,14 @@ export function reducer(state, action) {
       if (!state.stack.length) return { ...state, stackWindow: true, panel: false };
       const [first, ...rest] = state.stack;
       const item = state.items.find(i => i.id === first);
-      const notes = item ? [...state.notes, { ...item, pasteId: `${item.id}-${state.notes.length}` }] : state.notes;
-      return { ...state, stack: rest, notes };
+      if (!item) return { ...state, stack: rest };
+      return {
+        ...state,
+        panel: false,
+        stack: rest,
+        pasted: [...state.pasted, pasteEntry(state, item)],
+        hud: { text: item.secret ? 'Secret' : item.title, left: rest.length, at: now },
+      };
     }
     case 'mcp': {
       const prompt = MCP_PROMPTS.find(p => p.key === action.key);
@@ -284,6 +376,8 @@ export function reducer(state, action) {
     }
     case 'toast-clear':
       return state.toast?.at === action.at ? { ...state, toast: null } : state;
+    case 'hud-clear':
+      return state.hud?.at === action.at ? { ...state, hud: null } : state;
     case 'reset':
       return initialState(now);
     default:

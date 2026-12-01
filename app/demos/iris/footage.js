@@ -1,5 +1,5 @@
-// The demo-player clips: full walkthroughs captured window-only from each app's own views by its
-// `--demo-record` mode (sample data only), at 2x and encoded 1920 px wide.
+// The demo-player clips: screen recordings of the real apps on a clean Mac desktop, driven live with
+// sample files and text (Iris's take cropped to the top-left of the screen), encoded 1920 px wide.
 // Each is played as short parts back to back (scripts/encode-footage.mjs writes them and footage-parts.json),
 // so every file stays under 1.5 MB and only the part on screen downloads.
 // width and height are video pixels: the footage plays at half that in CSS px.

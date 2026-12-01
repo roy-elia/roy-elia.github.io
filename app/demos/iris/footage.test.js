@@ -17,12 +17,12 @@ describe('footage player', () => {
     expect(formatTime(70.8)).toBe('1:10');
   });
 
-  for (const [name, clip, chapters, captions] of [
-    ['iris', irisClip, irisChapters, irisCaptions],
-    ['clipper', clipperClip, clipperChapters, clipperCaptions],
+  for (const [name, clip, chapters, captions, count] of [
+    ['iris', irisClip, irisChapters, irisCaptions, 5],
+    ['clipper', clipperClip, clipperChapters, clipperCaptions, 7],
   ]) {
-    it(`${name}: seven chapters and captions inside the clip, in order`, () => {
-      expect(chapters).toHaveLength(7);
+    it(`${name}: ${count} chapters and captions inside the clip, in order`, () => {
+      expect(chapters).toHaveLength(count);
       for (const list of [chapters, captions]) {
         expect(list[0].start).toBe(0);
         list.forEach((entry, i) => {
