@@ -66,6 +66,21 @@ try {
     }
   }
   await browser.close();
+
+  // The live 3D on software WebGL, to set beside the recordings
+  const live = await chromium.launch({
+    args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  });
+  for (const theme of ['light', 'dark']) {
+    const context = await live.newContext({ viewport: { width: 1440, height: 900 } });
+    await context.addInitScript(t => localStorage.setItem('theme-choice', t), theme);
+    const page = await context.newPage();
+    await page.goto(origin, { waitUntil: 'load' });
+    await pause(8000);
+    await page.screenshot({ path: `${out}webgl-${theme}-laptop-intro.png` });
+    await context.close();
+  }
+  await live.close();
 } finally {
   server.kill();
 }

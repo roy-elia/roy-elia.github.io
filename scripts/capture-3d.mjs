@@ -34,20 +34,27 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // The sphere, in world units around its centre: what any layout can show of it. Its top
 // is the canvas's top edge on a phone (16.5 above the centre there), its bottom the
-// canvas's bottom on a wide screen (42.5 below), and its sides its widest bulges.
+// canvas's bottom on a wide screen (42.5 below), its left its widest bulge, and its
+// right the window's edge on a 21:9 screen (26 right of the centre).
 const SPHERE = { camera: { fov: 54, z: 52 }, at: { x: 22, y: 16 } };
-const CROP = { left: 46, right: 46, top: 16.5, bottom: 42.5 };
-const SPHERE_FPS = 24;
-const LOOP_SECONDS = 12;
+const CROP = { left: 46, right: 30, top: 16.5, bottom: 42.5 };
+const SPHERE_FPS = 30;
+const LOOP_SECONDS = 10;
 // The loop's last seconds are blended into its first, so it never jumps
-const BLEND_SECONDS = 3;
-// Pixels per world unit in the recording (a 900 px tall laptop window shows ~22)
-const SPHERE_SCALE = 15;
+const BLEND_SECONDS = 2;
+// Pixels per world unit: the live canvas draws ~22 on a 900 px tall window (it renders
+// at 1x), ~24 on a 1080p laptop at 125%. Rendered a quarter larger, then scaled down.
+const SPHERE_SCALE = 24;
+const SPHERE_SUPERSAMPLE = 1.25;
+// Page backgrounds (theme.js), as sRGB 0-1, and the light theme's canvas opacity
+// (displacement-sphere.module.css)
+const PAGE = { light: 242 / 255, dark: 17 / 255 };
+const LIGHT_OPACITY = 0.45;
 
 const DEVICE_FPS = 30;
 const DEVICE_SECONDS = 3.6;
-// Widest recording of a device scene
-const DEVICE_MAX_WIDTH = 1400;
+// Widest recording of a device scene: the full canvas of the widest at 1440 px, 2x
+const DEVICE_MAX_WIDTH = 1900;
 
 async function waitForServer() {
   for (let i = 0; i < 120; i++) {
@@ -148,6 +155,86 @@ async function pauseClock(page) {
   }
 }
 
+// The sphere is opaque: each frame baked onto mid-grey, which the page's hard-light
+// blend leaves as the page itself, so it plays as ordinary video. Transparent VP9 decodes
+// two streams and composites every frame, which a machine without a GPU (the only one
+// that sees this) did slowly; and Safari draws VP9 alpha on black. Hard-light darkens
+// below grey and lightens above it, so the sphere's shadows and highlights both survive
+// (multiply or screen alone lose one): v solves hardLight(page, v) = the canvas composited
+// over the page, per channel in sRGB, as the browser blends.
+async function bake(dir, frames, theme) {
+  const P = PAGE[theme];
+  const opacity = theme === 'light' ? LIGHT_OPACITY : 1;
+  for (let i = 0; i < frames; i++) {
+    const n = String(i).padStart(4, '0');
+    const { data, info } = await sharp(`${dir}f${n}.png`)
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const out = Buffer.alloc(info.width * info.height * 3);
+    for (let p = 0, o = 0; p < data.length; p += 4, o += 3) {
+      const k = (data[p + 3] / 255) * opacity;
+      for (let c = 0; c < 3; c++) {
+        const target = P + k * (data[p + c] / 255 - P);
+        // At or below the page: multiply by 2v. Above it: screen with 2v - 1.
+        const v = target <= P ? target / (2 * P) : 0.5 + (0.5 * (target - P)) / (1 - P);
+        out[o + c] = Math.round(Math.min(1, Math.max(0, v)) * 255);
+      }
+    }
+    await sharp(out, { raw: { width: info.width, height: info.height, channels: 3 } })
+      .png({ compressionLevel: 1 })
+      .toFile(`${dir}b${n}.png`);
+  }
+}
+
+function encodeSphere(name, dir, fps) {
+  const input = [
+    '-y',
+    '-loglevel',
+    'error',
+    '-framerate',
+    String(fps),
+    '-i',
+    `${dir}b%04d.png`,
+  ];
+  execFileSync(ffmpeg, [
+    ...input,
+    '-c:v',
+    'libx264',
+    '-preset',
+    'slow',
+    '-crf',
+    '20',
+    '-pix_fmt',
+    'yuv420p',
+    '-profile:v',
+    'high',
+    '-movflags',
+    '+faststart',
+    '-an',
+    `${outDir}${name}.mp4`,
+  ]);
+  execFileSync(ffmpeg, [
+    ...input,
+    '-c:v',
+    'libvpx-vp9',
+    '-pix_fmt',
+    'yuv420p',
+    '-b:v',
+    '0',
+    '-crf',
+    '28',
+    '-row-mt',
+    '1',
+    '-deadline',
+    'good',
+    '-cpu-used',
+    '1',
+    '-an',
+    `${outDir}${name}.webm`,
+  ]);
+}
+
 function encode(name, dir, fps, { loop = false } = {}) {
   const webm = `${outDir}${name}.webm`;
   // VP9 keeps the alpha channel; auto-alt-ref must be off for it
@@ -166,7 +253,7 @@ function encode(name, dir, fps, { loop = false } = {}) {
     '-b:v',
     '0',
     '-crf',
-    loop ? '36' : '34',
+    loop ? '30' : '24',
     '-row-mt',
     '1',
     '-deadline',
@@ -183,7 +270,7 @@ function encode(name, dir, fps, { loop = false } = {}) {
 
 async function poster(name, file) {
   await sharp(file)
-    .webp({ quality: 82, alphaQuality: 90 })
+    .webp({ quality: 90, alphaQuality: 95 })
     .toFile(`${outDir}${name}.webp`);
 }
 
@@ -237,7 +324,7 @@ async function captureSphere(browser, theme) {
   const halfWidth = Math.max(SPHERE.at.x + CROP.right, CROP.left - SPHERE.at.x);
   const fov = (2 * Math.atan(halfHeight / SPHERE.camera.z) * 180) / Math.PI;
   // The canvas is 1.3 window heights tall (displacement-sphere.jsx)
-  const canvasHeight = Math.round(2 * halfHeight * SPHERE_SCALE * 1.4);
+  const canvasHeight = Math.round(2 * halfHeight * SPHERE_SCALE * SPHERE_SUPERSAMPLE);
   const unit = canvasHeight / (2 * halfHeight);
   const viewport = {
     width: Math.round(2 * halfWidth * unit),
@@ -289,8 +376,9 @@ async function captureSphere(browser, theme) {
   await page.context().close();
 
   await blendLoop(dir, loopFrames, blendFrames);
-  encode(name, dir, SPHERE_FPS, { loop: true });
-  await poster(name, `${dir}f0000.png`);
+  await bake(dir, loopFrames, theme);
+  encodeSphere(name, dir, SPHERE_FPS);
+  await sharp(`${dir}b0000.png`).webp({ quality: 88 }).toFile(`${outDir}${name}.webp`);
   return { width: crop.outWidth, height: crop.outHeight };
 }
 
