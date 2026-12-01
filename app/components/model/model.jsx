@@ -1333,6 +1333,12 @@ const Device = ({
           renderer.current.capabilities.getMaxAnisotropy()
         );
         material.map = screen.texture;
+        // A video map needs its own program: three decodes a video's sRGB in the shader
+        // (DECODE_VIDEO_TEXTURE), and only when the program is built. Swapped in under the
+        // still's program, the video drew without that decode, washed out (about 60% of its
+        // saturation, 70% of its contrast). warmVideoShader has compiled this program already,
+        // so the rebuild is a cache hit, not a stall.
+        material.needsUpdate = true;
         videoShown.current = true;
         // The element on screen now: a playlist may have swapped since the mount
         screen.video.dataset.shown = 'true';
