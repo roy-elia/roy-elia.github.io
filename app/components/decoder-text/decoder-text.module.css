@@ -20,6 +20,11 @@
   .soft {
     color: var(--accent);
     opacity: 0.6;
+
+    /* The light theme's deeper green needs more ink to read as a scramble */
+    :global([data-theme='light']) & {
+      opacity: 0.9;
+    }
   }
 
   .value {
