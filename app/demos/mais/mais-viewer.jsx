@@ -81,8 +81,8 @@ function LiveSite({ status, onStatus, src, full }) {
         box.clientWidth < NARROW_SCREEN
           ? PHONE_WIDTH
           : full
-            ? Math.max(DESKTOP_WIDTH, box.clientWidth)
-            : DESKTOP_WIDTH;
+          ? Math.max(DESKTOP_WIDTH, box.clientWidth)
+          : DESKTOP_WIDTH;
       const scale = box.clientWidth / width;
       if (scale > 0)
         setFit({ width, scale, height: Math.round(box.clientHeight / scale) });
@@ -106,10 +106,16 @@ function LiveSite({ status, onStatus, src, full }) {
   useEffect(() => {
     if (!hasFrame || typeof fetch !== 'function') return;
     const controller = new AbortController();
-    fetch(LIVE_URL, { mode: 'no-cors', cache: 'no-store', signal: controller.signal })
-      .then(() => {}, error => {
+    fetch(LIVE_URL, {
+      mode: 'no-cors',
+      cache: 'no-store',
+      signal: controller.signal,
+    }).then(
+      () => {},
+      error => {
         if (error?.name !== 'AbortError') report.current('unreachable');
-      });
+      }
+    );
     return () => controller.abort();
   }, [hasFrame]);
 
@@ -137,7 +143,9 @@ function LiveSite({ status, onStatus, src, full }) {
           title="Chronolex (live site)"
           width={fit.width}
           height={fit.height}
-          style={zoomSupported() ? { zoom: fit.scale } : { transform: `scale(${fit.scale})` }}
+          style={
+            zoomSupported() ? { zoom: fit.scale } : { transform: `scale(${fit.scale})` }
+          }
           onLoad={() => report.current('load')}
           onError={() => report.current('error')}
         />
@@ -181,8 +189,8 @@ function CopySample({ onGo, compact = false }) {
         {copied === true
           ? 'Copied · paste it in the demo box ↑'
           : copied === false
-            ? 'Type it in the demo box ↑'
-            : 'Copy & go to the demo box ↑'}
+          ? 'Type it in the demo box ↑'
+          : 'Copy & go to the demo box ↑'}
       </span>
     </button>
   );
@@ -195,7 +203,12 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
   const onStatus = event => setStatus(state => liveStatus(state, event));
   const fullButtonRef = useRef(null);
   const exitButtonRef = useRef(null);
-  const { full, enter: enterFull, exit: exitFull, ref: deviceRef } = useFullScreen({
+  const {
+    full,
+    enter: enterFull,
+    exit: exitFull,
+    ref: deviceRef,
+  } = useFullScreen({
     onEnter: () => exitButtonRef.current?.focus({ preventScroll: true }),
     onExit: () => fullButtonRef.current?.focus({ preventScroll: true }),
   });
@@ -265,6 +278,20 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
             </div>
           </div>
           <div className={styles.base} aria-hidden />
+          {full && (
+            // Tab out of the live site's frame lands here, not on the page behind (the
+            // frame's own keys never reach this page): back to the bar's first control.
+            // A focus guard, not content: focusable by design.
+            /* eslint-disable jsx-a11y/no-noninteractive-tabindex */
+            <span
+              tabIndex={0}
+              className={styles.focusGuard}
+              data-focus-guard
+              aria-hidden
+              onFocus={() => deviceRef.current?.querySelector('button')?.focus()}
+            />
+            /* eslint-enable jsx-a11y/no-noninteractive-tabindex */
+          )}
         </figure>
       ) : (
         <div className={styles.quick}>{QuickTry ? <QuickTry /> : null}</div>
@@ -329,7 +356,8 @@ function useFullScreen({ onEnter, onExit } = {}) {
 
   useEffect(() => {
     const sync = () => {
-      const on = !!document.fullscreenElement && document.fullscreenElement === ref.current;
+      const on =
+        !!document.fullscreenElement && document.fullscreenElement === ref.current;
       if (native.current && !on) {
         native.current = false;
         setFull(false);
@@ -360,7 +388,7 @@ function useFullScreen({ onEnter, onExit } = {}) {
       if (event.key !== 'Tab' || !el) return;
       event.stopImmediatePropagation();
       const items = [...el.querySelectorAll(FOCUSABLE)].filter(
-        item => item.getClientRects().length > 0
+        item => !item.hasAttribute('data-focus-guard') && item.getClientRects().length > 0
       );
       if (!items.length) return;
       const first = items[0];

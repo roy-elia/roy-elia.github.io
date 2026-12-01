@@ -234,6 +234,15 @@
   flex-shrink: 0;
 }
 
+/* Invisible, focusable: catches Tab out of the live frame in full screen */
+.focusGuard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 /* The base, seen edge on: a thin slab a little wider than the lid, with the thumb scoop */
 .base {
   position: relative;
