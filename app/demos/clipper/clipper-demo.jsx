@@ -38,7 +38,8 @@ export const focus = [
   { start: 11.5, x: 0, y: 0.06, w: 0.56 },
   // The whole screen: the token caught on the left, then a click into Paste here on the right
   { start: 22, x: 0, y: 0, w: 1 },
-  { start: 25.5, x: 0, y: 0.08, w: 0.92 },
+  // From 26 s, once the shelf is up: until then Paste here.txt still reaches the right edge
+  { start: 26, x: 0, y: 0.08, w: 0.92 },
   { start: 40, x: 0, y: 0.2, w: 0.8 },
   // From 57 s: until then the shelf still shows the Launch board's cards on the far left
   { start: 57, x: 0.15, y: 0.15, w: 0.85 },

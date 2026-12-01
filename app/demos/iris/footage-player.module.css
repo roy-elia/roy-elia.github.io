@@ -85,8 +85,12 @@
   background: rgb(30 30 34 / 0.7);
   cursor: pointer;
   transition: opacity var(--durationS) ease;
-  /* Shown as full screen starts, then it gets out of the recording's way (its menu-bar clock):
-     the pointer over its corner or a keyboard focus brings it back, and Esc always works */
+}
+
+/* Shown as full screen starts, then it gets out of the recording's way (its menu-bar clock):
+   the pointer over its corner or a keyboard focus brings it back, and Esc always works.
+   Specific enough to win over the demo sheet's own fade-in for the screen's children. */
+.screen[class][data-full] > .exitFull[class] {
   animation: exitFullAway 400ms ease 2.5s forwards;
 
   &:hover,
