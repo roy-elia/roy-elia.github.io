@@ -557,6 +557,17 @@ test('the pipeline demo: the bot’s review on the phone, the channel on the lap
   await expect(player).toContainText('2 of');
   await player.getByRole('button', { name: /Back to channel/ }).click();
   await expect(player).toHaveCount(0);
+  // A Short whose owner turned off embedding (#2 by views) goes to YouTube, never a dead embed
+  await laptop.getByRole('button', { name: 'Popular' }).click();
+  await laptop.locator('li button').nth(1).click();
+  await expect(player).toContainText('plays on YouTube only');
+  await expect(player.locator('iframe')).toHaveCount(0);
+  await expect(player.getByRole('link', { name: /Watch on YouTube/ }).first()).toHaveAttribute(
+    'href',
+    /youtube\.com\/shorts\/_8yxdsOK3uY/
+  );
+  await player.getByRole('button', { name: /Back to channel/ }).click();
+  await expect(player).toHaveCount(0);
   await expect(dialog).toHaveAttribute('data-phase', 'open');
   // Every tab has its own content
   for (const [name, text] of [

@@ -97,7 +97,7 @@ export const experience = [
   },
   {
     org: 'Casa Di Lumo',
-    title: 'Co-Founder & Technical Lead',
+    title: 'Co-Founder & Developer',
     dates: 'Aug 2022 – Present',
     bullets: [
       'Rebuilt casadilumo.com end to end as a custom Shopify Liquid theme: 131 product pages, every landing page and a sticky cart for 74% mobile traffic.',
