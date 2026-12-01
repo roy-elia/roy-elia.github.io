@@ -534,3 +534,51 @@
     transition-duration: 500ms;
   }
 }
+
+/* No-WebGL fallback: the project's screen stills in plain device frames */
+.stills {
+  grid-area: 1 / 1;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8%;
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity 600ms ease 200ms,
+    transform 600ms var(--bezierFastoutSlowin, ease) 200ms;
+
+  &[data-visible='true'] {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.still {
+  display: block;
+  height: auto;
+  border: 10px solid #111;
+  border-radius: 14px;
+  background: #111;
+  box-shadow: 0 24px 48px -16px rgb(0 0 0 / 0.35);
+
+  &[data-phone='false'] {
+    width: 62%;
+  }
+
+  &[data-phone='true'] {
+    width: 34%;
+    max-width: 260px;
+    border-width: 8px;
+    border-radius: 28px;
+  }
+
+  /* Laptop with a phone in front of its right edge, as in the 3D scene */
+  .stills[data-device='laptop-phone'] &[data-phone='true'] {
+    width: 18%;
+    margin-left: -8%;
+    margin-top: 10%;
+  }
+}
