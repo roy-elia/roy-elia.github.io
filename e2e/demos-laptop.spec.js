@@ -152,7 +152,7 @@ async function openQuickTry(page) {
   await page.goto('/demo/mais');
   // The demo is lazy-loaded; retry the click until it has hydrated.
   await expect(async () => {
-    await page.getByRole('button', { name: 'Quick try' }).click();
+    await page.getByRole('button', { name: 'Quick try', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Predict Year' })).toBeVisible({
       timeout: 500,
     });
@@ -182,12 +182,30 @@ test.describe('mais', () => {
     await expect(page.locator('iframe')).toHaveCount(1);
     await page.clock.fastForward(8500);
     await page.getByRole('button', { name: 'Use the quick try' }).click();
-    await expect(page.getByRole('button', { name: 'Quick try' })).toHaveAttribute(
+    await expect(page.getByRole('button', { name: 'Quick try', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true'
     );
     await expect(page.getByRole('button', { name: 'Predict Year' })).toBeVisible();
     await expect(page.locator('iframe')).toHaveCount(0);
+  });
+
+  test('mais keeps the still and offers the quick try when the live site is unreachable', async ({
+    page,
+  }) => {
+    // An aborted frame still fires load (on the browser's error page)
+    await page.route('https://mais-frontend-psi.vercel.app/**', r => r.abort());
+    await page.goto('/demo/mais');
+    await expect(page.getByRole('alert')).toContainText('didn’t load', { timeout: 15_000 });
+    await expect(page.locator('img[src*="mais-live.jpg"]')).toBeVisible();
+    await expect
+      .poll(() =>
+        page.locator('img[src*="mais-live.jpg"]').evaluate(img => {
+          const poster = img.parentElement;
+          return Number(getComputedStyle(poster).opacity);
+        })
+      )
+      .toBe(1);
   });
 
   test('mais fallback', async ({ page }) => {
