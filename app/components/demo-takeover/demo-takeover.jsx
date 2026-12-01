@@ -59,6 +59,28 @@ const tickMonitor = (monitor, now) => {
 
 const clamp01 = value => Math.min(1, Math.max(0, value));
 
+// Calls `go` once the page has drawn SMOOTH_FRAMES frames in a row on time, or after
+// SETTLE_MAX_MS whatever happens: the costly first frames of a transition run before its
+// clock starts. `cancelled` stops the wait.
+const SMOOTH_FRAMES = 2;
+const SMOOTH_GAP_MS = 24;
+const SETTLE_MAX_MS = 400;
+// A close is a response to Esc or a click: it may hold less long before it moves
+const CLOSE_SETTLE_MAX_MS = 250;
+const waitForSmoothFrames = (go, cancelled, maxMs = SETTLE_MAX_MS) => {
+  const start = performance.now();
+  let last = null;
+  let smooth = 0;
+  const step = now => {
+    if (cancelled()) return;
+    if (last !== null) smooth = now - last <= SMOOTH_GAP_MS ? smooth + 1 : 0;
+    last = now;
+    if (smooth >= SMOOTH_FRAMES || now - start >= maxMs) go(now);
+    else requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+};
+
 // Whether the visitor is moving focus with the keyboard. Only Tab counts: Esc (to close),
 // a shortcut or a modifier key is not keyboard navigation, and must not bring back a ring
 // after a demo that was opened and used with the mouse closes
@@ -656,7 +678,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       ]);
 
       let waits = 0;
-      const begin = frameStart => {
+      const begin = () => {
           const live = run.current;
           if (live.seq !== seq || live.phase !== 'opening') return;
           if (live.path === 'dive') {
@@ -679,21 +701,32 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
             live.landing = target?.landing ?? null;
             live.handle.beginDive(target ?? {});
             live.diving = true;
-            // The monitor's clock starts at this frame, before beginDive: its resize to
-            // the window and first full-window draw make the dive's costliest frame
-            // Test probe only: noDrop keeps the dive on a loaded test machine, for tests
-            // about the dive itself rather than the slow-device fade
-            if (!window.__takeoverProbe?.noDrop) {
-              live.monitor = createFrameMonitor();
-              tickMonitor(live.monitor, frameStart);
-            }
+            // Frame 0 of the dive looks exactly like the device at rest. Its one-off costs
+            // (the canvas resized to the window, the demo's layout and first raster) land
+            // here, before the move's clock starts, so they never show as a jump mid-move
+            // or make the monitor give up on a device that keeps up fine afterwards.
+            draw(0);
           }
           // Test probe only: hold at the start so a test can step through the move
           if (window.__takeoverProbe?.hold) {
             exposeProbe();
             return;
           }
-          tween(1, finishOpen);
+          if (live.path !== 'dive') {
+            tween(1, finishOpen);
+            return;
+          }
+          waitForSmoothFrames(frameNow => {
+            const settled = run.current;
+            if (settled.seq !== seq || settled.phase !== 'opening' || settled.path !== 'dive') return;
+            // Test probe only: noDrop keeps the dive on a loaded test machine, for tests
+            // about the dive itself rather than the slow-device fade
+            if (!window.__takeoverProbe?.noDrop) {
+              settled.monitor = createFrameMonitor();
+              tickMonitor(settled.monitor, frameNow);
+            }
+            tween(1, finishOpen);
+          }, () => run.current.seq !== seq);
       };
       ready.then(() => requestAnimationFrame(begin));
 
@@ -707,6 +740,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       }
     },
     [
+      draw,
       dropToFade,
       exposeProbe,
       finishOpen,
@@ -790,7 +824,23 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       if (layerRef.current) layerRef.current.dataset.probeHeld = 'close';
       return;
     }
-    tween(0, finishClose, wasOpen && run.current.path === 'expand' ? CLOSE_MS : undefined);
+    const duration = wasOpen && run.current.path === 'expand' ? CLOSE_MS : undefined;
+    if (!wasOpen) {
+      tween(0, finishClose, duration);
+      return;
+    }
+    // The demo sits whole on screen while the canvas lands back in its slot; the shrink
+    // starts once the page draws smoothly again, so that work never shows as a stutter
+    const seq = state.seq;
+    waitForSmoothFrames(
+      () => {
+        const live = run.current;
+        if (live.seq !== seq || live.phase !== 'closing') return;
+        tween(0, finishClose, duration);
+      },
+      () => run.current.seq !== seq,
+      CLOSE_SETTLE_MAX_MS
+    );
   };
 
   // The URL drives open and closed: a click, Back, Forward or a /?demo= link

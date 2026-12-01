@@ -143,11 +143,21 @@
       left: 0;
     }
 
-    /* Preview sits left of the text on alternate rows: bleed off the left edge, not into the text */
+    /* Preview sits left of the text on alternate rows: bleed off the left edge, not into the text.
+       On laptop-sized windows that edge is under the side nav, so the scene is a little smaller
+       and starts clear of it */
     .summary[data-alternate='true'] & {
       left: -14%;
 
+      @media (--mediaLaptop) {
+        --width: 155%;
+
+        left: -3%;
+      }
+
       @media (--mediaTablet) {
+        --width: 140%;
+
         left: 0;
       }
     }
@@ -185,15 +195,26 @@
     top: 6%;
     left: 14%;
 
-    /* Left of the text on alternate rows: the phone must stay clear of the title */
+    /* Left of the text on alternate rows: the phone must stay clear of the title, and on
+       laptop-sized windows the laptop must stay clear of the side nav */
     .summary[data-alternate='true'] & {
       left: -10%;
 
+      @media (--mediaLaptop) {
+        --width: 155%;
+
+        left: 14%;
+      }
+
       @media (--mediaTablet) {
+        --width: 140%;
+
         left: 0;
       }
 
       @media (--mediaMobile) {
+        --width: 120%;
+
         left: 6%;
       }
     }
