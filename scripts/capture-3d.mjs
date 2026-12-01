@@ -9,8 +9,10 @@
 //
 //   npm run media:3d            builds the site first
 //   SKIP_BUILD=1 ONLY=sphere-light,project-2 npm run media:3d
+//
+// A take already in public/media/3d is kept; REDO=1 records every take again.
 import { spawn, execSync, execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import sharp from 'sharp';
@@ -23,6 +25,8 @@ const manifestPath = fileURLToPath(new URL('../app/routes/home/recorded-3d.json'
 const port = process.env.CAPTURE_PORT || '4996';
 const origin = `http://localhost:${port}`;
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
+const wanted = name =>
+  (!only || only.includes(name)) && (process.env.REDO || !existsSync(`${outDir}${name}.webm`));
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // The sphere, in world units around its centre: what any layout can show of it. Its top
@@ -318,7 +322,7 @@ try {
 
   for (const theme of ['light', 'dark']) {
     const name = `sphere-${theme}`;
-    if (only && !only.includes(name)) continue;
+    if (!wanted(name)) continue;
     const size = await captureSphere(browser, theme);
     manifest.sphere.width = size.width;
     manifest.sphere.height = size.height;
@@ -327,12 +331,15 @@ try {
   const sections = await (async () => {
     const page = await browser.newPage();
     await page.goto(origin, { waitUntil: 'load' });
+    // The sections render on the client
+    await page.waitForSelector('section[id^="project-"]', { state: 'attached', timeout: 60_000 });
     const ids = await page.$$eval('section[id^="project-"]', els => els.map(el => el.id));
     await page.close();
     return ids;
   })();
+  console.log('project sections:', sections.join(', '));
   for (const id of sections) {
-    if (only && !only.includes(id)) continue;
+    if (!wanted(id)) continue;
     const size = await captureDevice(browser, id);
     manifest.devices[id] = size;
   }
