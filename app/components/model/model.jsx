@@ -91,9 +91,30 @@ const diveZIndex = 'var(--zIndex5, 64)';
 const frameTime = () =>
   typeof document === 'undefined' ? null : document.timeline?.currentTime ?? null;
 const sizeScratch = new Vector2();
+// Puts the canvas's top-left corner on a whole device pixel. The page lays the canvas out
+// at fractional positions (a centred column, a scroll offset), and at 3x Chrome does not
+// snap it: the compositor resamples the whole drawing bilinearly, so a 1 px checkerboard
+// reaches the screen flat grey and the screens' small text goes soft (phone only: at 2x the
+// canvas is snapped). A margin, not a transform, moves it: a fractional translate is
+// resampled the same way. Whole CSS px are whole device px at any integer ratio.
+function snapToPixelGrid(element) {
+  if (!element?.isConnected) return;
+  const { style } = element;
+  const ratio = window.devicePixelRatio || 1;
+  const snap = value =>
+    Number.isInteger(ratio) ? Math.round(value) : Math.round(value * ratio) / ratio;
+  const { x, y } = element.getBoundingClientRect();
+  const left = x - (parseFloat(style.marginLeft) || 0);
+  const top = y - (parseFloat(style.marginTop) || 0);
+  const marginLeft = `${snap(left) - left}px`;
+  const marginTop = `${snap(top) - top}px`;
+  if (style.marginLeft !== marginLeft) style.marginLeft = marginLeft;
+  if (style.marginTop !== marginTop) style.marginTop = marginTop;
+}
 // Resizes the drawing buffer only when its size changes: setSize reallocates (and
 // clears) the buffer even when nothing changed
 function sizeRenderer(renderer, width, height) {
+  snapToPixelGrid(renderer.domElement);
   const ratio = getPixelRatio(width, height);
   const size = renderer.getSize(sizeScratch);
   if (renderer.getPixelRatio() === ratio && size.x === width && size.y === height) return;
@@ -1013,7 +1034,19 @@ export const Model = forwardRef(function Model(
     window.addEventListener('resize', handleResize);
     handleResize();
 
+    // A scroll by a fraction of a CSS px (a phone scrolls in device px) or a layout shift
+    // above moves the canvas off the pixel grid again: re-snap once the page is still
+    let snapTimer;
+    const snapCanvas = () => snapToPixelGrid(canvas.current);
+    const onScroll = () => {
+      clearTimeout(snapTimer);
+      snapTimer = setTimeout(snapCanvas, 150);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+
     return () => {
+      clearTimeout(snapTimer);
+      window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', handleResize);
     };
   }, [drawDive, fitDiveViewport, renderFrame]);
