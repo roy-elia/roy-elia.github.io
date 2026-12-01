@@ -1,4 +1,4 @@
-import { Cache, Texture, TextureLoader } from 'three';
+import { Cache, Texture, TextureLoader, WebGLRenderer } from 'three';
 import { DRACOLoader, GLTFLoader } from 'three-stdlib';
 
 // Enable caching for all loaders
@@ -108,4 +108,21 @@ export const getChild = (name, object) => {
   });
 
   return node;
+};
+
+/**
+ * Creates a WebGLRenderer that prefers the GPU but can fall back to the CPU.
+ * The first try keeps failIfMajorPerformanceCaveat, so machines with a GPU behave as
+ * before. Where the browser can only render in software (remote browser isolation,
+ * VMs, GPU-blocklisted laptops) that try throws "Error creating WebGL context", so
+ * retry once without it and let the browser draw on the CPU. If that fails too, the
+ * error is thrown and the SceneBoundary around the scene hides it.
+ */
+export const createRenderer = options => {
+  try {
+    return new WebGLRenderer({ ...options, failIfMajorPerformanceCaveat: true });
+  } catch (error) {
+    console.warn('No GPU WebGL context, retrying with software rendering:', error?.message);
+    return new WebGLRenderer({ ...options, failIfMajorPerformanceCaveat: false });
+  }
 };
