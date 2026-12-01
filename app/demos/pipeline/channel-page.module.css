@@ -965,6 +965,62 @@
   }
 }
 
+/* A video the owner allows on YouTube only: dimmed thumbnail, a note and the way there */
+.youtubeOnly {
+  position: absolute;
+  inset: 0;
+
+  .thumb {
+    filter: brightness(0.35) blur(2px);
+  }
+}
+
+.youtubeOnlyText {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1cqi;
+  padding: 1.6cqi;
+  text-align: center;
+
+  p {
+    margin: 0;
+    font-weight: 600;
+  }
+}
+
+.youtubeOnlyLink {
+  padding: 0.7cqi 1.6cqi;
+  border-radius: 999px;
+  color: #0f0f0f;
+  background: var(--text);
+  font-size: 0.9em;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+
+  &:hover {
+    background: #d9d9d9;
+  }
+}
+
+.ytOnly {
+  position: absolute;
+  top: 0.6cqi;
+  right: 0.6cqi;
+  display: grid;
+  place-items: center;
+  width: 2.4cqi;
+  height: 2.4cqi;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.65);
+  font-size: 0.85em;
+  font-weight: 700;
+}
+
 /* The pop-up when a Short is published from the phone; it rides the screen's bottom edge */
 .noticeRegion {
   position: sticky;
