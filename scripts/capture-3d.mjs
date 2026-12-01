@@ -79,7 +79,7 @@ async function newPage(browser, { theme, viewport, deviceScaleFactor = 1, sphere
   );
   const page = await context.newPage();
   page.on('console', message => {
-    if (message.type() === 'error') console.log(`  page: ${message.text()}`);
+    if (['error', 'warning'].includes(message.type())) console.log(`  page: ${message.text()}`);
   });
   await page.clock.install();
   return page;
@@ -260,11 +260,19 @@ async function captureDevice(browser, sectionId) {
   await page.waitForSelector(section, { state: 'attached', timeout: 60_000 });
 
   // Just below the fold: near enough to load the scene, not yet in view to reveal it
+  // At least a pixel down: scenes start loading on the page's first scroll
   await page.evaluate(id => {
-    const el = document.getElementById(id);
-    window.scrollTo(0, el.offsetTop - window.innerHeight * 1.15);
+    const top = document.getElementById(id).getBoundingClientRect().top + window.scrollY;
+    window.scrollTo(0, Math.max(1, top - window.innerHeight * 1.15));
   }, sectionId);
-  await page.waitForSelector(selector, { state: 'attached', timeout: 120_000 });
+  try {
+    await page.waitForSelector(selector, { state: 'attached', timeout: 120_000 });
+  } catch (error) {
+    mkdirSync(`${root}media-src/3d-preview/`, { recursive: true });
+    await page.screenshot({ path: `${root}media-src/3d-preview/${sectionId}-failed.png` });
+    console.log(`${sectionId}: no canvas; scrollY`, await page.evaluate(() => window.scrollY));
+    throw error;
+  }
   await page.waitForFunction(
     s => Number(document.querySelector(s)?.parentElement?.dataset.devicesReady ?? 0) > 0,
     selector,
