@@ -122,6 +122,13 @@
   visibility: hidden;
 }
 
+/* The still stays under the live demo while that fades in, then goes: without it the
+   screen's own background (Iris: flat purple) flashed between the still and the demo */
+.takeover[data-still][data-phase='open'] [data-frame-screen] {
+  background: var(--frame-still) center / cover no-repeat;
+  animation: stillGone 1ms linear 300ms both;
+}
+
 .takeover[data-still][data-phase='open'] [data-frame-screen] > * {
   /* The short delay lets the live demo's first paint happen while it is still transparent,
      so the fade itself runs on the compositor without a stall */
@@ -137,6 +144,12 @@
 @keyframes stillOut {
   from {
     opacity: 0;
+  }
+}
+
+@keyframes stillGone {
+  to {
+    background-image: none;
   }
 }
 
