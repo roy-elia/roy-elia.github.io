@@ -39,7 +39,8 @@ const fail = message => {
 const files = [];
 for (const entry of [...Object.values(media.loops), ...Object.values(media.real)]) {
   const { playlist, ...clip } = entry;
-  files.push(...Object.values(clip));
+  // Paths only: flags such as ownMenuBar ride along in the same object
+  files.push(...Object.values(clip).filter(value => typeof value === 'string'));
   // Casa's home playlist: every page's laptop and phone pass
   for (const item of playlist ?? []) files.push(...Object.values(item));
 }

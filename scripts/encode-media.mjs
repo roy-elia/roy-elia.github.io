@@ -81,7 +81,9 @@ function filterFor(segments, [w, h], fps) {
   const parts = segments.map(
     (s, i) =>
       `[${i}:v]trim=start=${s.start}:duration=${s.length},setpts=PTS-STARTPTS,` +
-      `scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},fps=${fps}[v${i}]`
+      `scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h},fps=${fps},` +
+      // Again after fps: a variable-rate source's last frame can be held long, and fps pads it out
+      `trim=duration=${s.length}[v${i}]`
   );
   const joined = segments.map((_, i) => `[v${i}]`).join('');
   return [...parts, `${joined}concat=n=${segments.length}:v=1:a=0[v]`].join(';');
@@ -135,7 +137,8 @@ const realIds = ['iris', 'clipper', 'pipeline-telegram'];
 // Home loops cut from the live walkthrough (media-src/footage/<id>.mov) when it exists:
 // seconds into it. Iris: lisbon-trip.jpg dragged, Convert wheel, Tools and Actions wheels,
 // Metadata panel opening, so the laptop shows the real app before the demo opens.
-const footageLoopStart = { iris: 17.5 };
+// Clipper: the shelf open, Color and Link cards dragged onto the Launch pinboard, then that board.
+const footageLoopStart = { iris: 17.5, clipper: 43 };
 // Real clips that are not a demo loop: shown inside a demo, never replacing its loop
 const realOnly = { 'pipeline-telegram': PHONE };
 const done = [];
