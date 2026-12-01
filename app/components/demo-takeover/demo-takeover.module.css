@@ -26,11 +26,35 @@
 }
 
 .title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
   margin: 0;
   color: var(--textTitle);
+  white-space: nowrap;
+}
+
+/* The name alone truncates, so the icon beside it is never clipped */
+.titleText {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+/* The app's icon before its name: a web icon at 22 px, a Mac icon (with its own margin) at 30 */
+.logo {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+
+  &[data-mac] {
+    width: 30px;
+    height: 30px;
+    margin: -4px -4px -4px -3px;
+    border-radius: 0;
+  }
 }
 
 .actions {
@@ -86,4 +110,50 @@
 /* A closing demo shows no focus ring: Esc on the close button would otherwise ring it */
 .takeover[data-phase='closing'] :focus-visible {
   outline: none;
+}
+
+/* A laptop demo on the move: its screen shows the device's still and the live demo stays
+   hidden (not painted), then fades in once the demo has landed */
+.takeover[data-still]:is([data-phase='opening'], [data-phase='closing']) [data-frame-screen] {
+  background: var(--frame-still) center / cover no-repeat;
+}
+
+.takeover[data-still][data-phase='opening'] [data-frame-screen] > * {
+  visibility: hidden;
+}
+
+.takeover[data-still][data-phase='open'] [data-frame-screen] > * {
+  /* The short delay lets the live demo's first paint happen while it is still transparent,
+     so the fade itself runs on the compositor without a stall */
+  animation: stillOut 180ms ease-out 80ms both;
+}
+
+/* Closing: the live demo gives way to the still at once, so the frame shrinks onto the 3D
+   laptop showing the same image it does, never two different screens on top of each other */
+.takeover[data-still][data-phase='closing'] [data-frame-screen] > * {
+  animation: stillIn 90ms ease-in both;
+}
+
+@keyframes stillOut {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes stillIn {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .takeover[data-still]:is([data-phase='open'], [data-phase='closing']) [data-frame-screen] > * {
+    animation: none;
+  }
+}
+
+/* The frames move by transform each frame of a dive or a close: on their own layer, the
+   compositor moves them without repainting the demo inside */
+.takeover:not([data-phase='open']) [data-frame] {
+  will-change: transform;
 }

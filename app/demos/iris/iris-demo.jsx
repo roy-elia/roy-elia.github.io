@@ -28,6 +28,18 @@ export const captions = [
   { start: 49.0, end: 54.0, text: 'Archive.zip, with an undo if you change your mind.' },
 ];
 
+// Where the player zooms, from these times on: the top-left x and y and the width, as shares of
+// the frame (the height follows the frame's own shape). The Finder window and its wheels sit in
+// the top-left three quarters; the Zip drag at 43-48 s spills out to the right, so it shows whole.
+export const focus = [
+  { start: 0, x: 0, y: 0, w: 0.75 },
+  // The Metadata window reaches further down: its Cancel and Save Copy row
+  { start: 29.5, x: 0, y: 0, w: 0.82 },
+  { start: 40, x: 0, y: 0, w: 0.75 },
+  { start: 43, x: 0, y: 0, w: 1 },
+  { start: 48.5, x: 0, y: 0, w: 0.75 },
+];
+
 function useReducedMotion() {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
@@ -94,6 +106,7 @@ export default function IrisDemo({ project }) {
             clip={irisClip}
             chapters={chapters}
             captions={captions}
+            focus={focus}
             links={links}
           />
         </div>
