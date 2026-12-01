@@ -29,7 +29,6 @@ import {
   Vector2,
   Vector3,
   WebGLRenderTarget,
-  WebGLRenderer,
 } from 'three';
 import { HorizontalBlurShader, VerticalBlurShader } from 'three-stdlib';
 import { resolveSrcFromSrcSet } from '~/utils/image';
@@ -40,6 +39,7 @@ import {
   loadScreenTexture,
   modelLoader,
   removeLights,
+  createRenderer,
 } from '~/utils/three';
 import { ModelAnimationType } from './device-models';
 import {
@@ -273,14 +273,13 @@ export const Model = forwardRef(function Model(
   useEffect(() => {
     const { clientWidth, clientHeight } = container.current;
 
-    renderer.current = new WebGLRenderer({
+    renderer.current = createRenderer({
       canvas: canvas.current,
       alpha: true,
       // The devices are mostly long thin edges (bezels, the island, keys): without MSAA
       // they stair-step, worst on 1x screens
       antialias: true,
       powerPreference: 'high-performance',
-      failIfMajorPerformanceCaveat: true,
     });
 
     sizeRenderer(renderer.current, clientWidth, clientHeight);

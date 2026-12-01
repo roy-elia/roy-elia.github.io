@@ -19,11 +19,10 @@ import {
   SphereGeometry,
   UniformsUtils,
   Vector2,
-  WebGLRenderer,
 } from 'three';
 import { media } from '~/utils/style';
 import { throttle } from '~/utils/throttle';
-import { cleanRenderer, cleanScene, removeLights } from '~/utils/three';
+import { cleanRenderer, cleanScene, removeLights, createRenderer } from '~/utils/three';
 import fragmentShader from './displacement-sphere-fragment.glsl?raw';
 import vertexShader from './displacement-sphere-vertex.glsl?raw';
 import styles from './displacement-sphere.module.css';
@@ -75,12 +74,11 @@ export const DisplacementSphere = props => {
   useEffect(() => {
     const { innerWidth, innerHeight } = window;
     mouse.current = new Vector2(0.8, 0.5);
-    renderer.current = new WebGLRenderer({
+    renderer.current = createRenderer({
       canvas: canvasRef.current,
       antialias: false,
       alpha: true,
       powerPreference: 'high-performance',
-      failIfMajorPerformanceCaveat: true,
     });
     renderer.current.setSize(innerWidth, innerHeight);
     // Phones get a slightly lighter mesh, but the same full-resolution canvas: at half
