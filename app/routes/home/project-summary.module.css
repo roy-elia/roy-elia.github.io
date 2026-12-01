@@ -479,8 +479,8 @@
   /* Centred by layout, not translate: -50%. The word starts empty and grows as it
      decodes, and Safari resolves a percentage translate once, when its transition
      starts: the word sat right of centre, cut off by the window's edge on phones, then
-     jumped back when the slide-in ended. A flex row centres an overflowing word on both
-     sides, at every width it passes through. */
+     jumped back when the slide-in ended. Here a flex row centres a box the width of the
+     finished word (.categoryWord), so the word never moves sideways. */
   --categoryCentre: 50%;
 
   position: absolute;
@@ -530,6 +530,27 @@
     color: color-mix(in lab, var(--text) 46%, transparent);
   }
 }
+
+/* A word box the width of the finished word, whatever the decode draws */
+.categoryWord {
+  display: grid;
+}
+
+.categorySizer,
+.categoryDecoder {
+  grid-area: 1 / 1;
+}
+
+.categorySizer {
+  visibility: hidden;
+}
+
+/* No width of its own: glyphs wider than the letters they become spill right of the
+   box instead of widening it, which re-centred the word and slid the letters left */
+.categoryDecoder {
+  width: 0;
+}
+
 
 
 /* Hover or keyboard focus on the device: the light under it widens. Nothing above the

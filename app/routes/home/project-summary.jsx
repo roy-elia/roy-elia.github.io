@@ -269,7 +269,18 @@ export function ProjectSummary({
         data-visible={visible}
         data-device={model.type}
       >
-        <DecoderText text={category} start={visible} delay={500} />
+        {/* The finished word, invisible, sizes the box; the decode is drawn from its left
+            edge and adds no width, so the box is centred where the word ends up from the
+            first frame, and each letter lands where it stays */}
+        <span className={styles.categoryWord}>
+          <span className={styles.categorySizer}>{category}</span>
+          <DecoderText
+            className={styles.categoryDecoder}
+            text={category}
+            start={visible}
+            delay={500}
+          />
+        </span>
       </span>
     );
   }
