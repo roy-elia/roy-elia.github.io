@@ -60,7 +60,10 @@ export function ProjectSummary({
   // The laptop's still is also what the dive zooms to fill the window, so pick the
   // candidate for the full window width, not the resting screen's (40vw picked the
   // 1280 px still at 1440 @2x, then the dive stretched it to 2880 px)
-  const laptopSizes = '100vw';
+  // On a phone, though, 100vw at 3x picked the 2560 px still for a 1320 px window: four
+  // times the pixels to fetch and decode, and the laptop sat black while they came in.
+  // 90vw keeps it on the 1280 px still there, near the window's own width.
+  const laptopSizes = `(max-width: ${media.mobile}px) 90vw, 100vw`;
   const nearViewport = useInViewport(sectionRef, true, nearViewportOptions);
   const sceneBoxRef = useRef();
   // Height too: a short window hides the side nav
@@ -266,7 +269,18 @@ export function ProjectSummary({
         data-visible={visible}
         data-device={model.type}
       >
-        <DecoderText text={category} start={visible} delay={500} />
+        {/* The finished word, invisible, sizes the box; the decode is drawn from its left
+            edge and adds no width, so the box is centred where the word ends up from the
+            first frame, and each letter lands where it stays */}
+        <span className={styles.categoryWord}>
+          <span className={styles.categorySizer}>{category}</span>
+          <DecoderText
+            className={styles.categoryDecoder}
+            text={category}
+            start={visible}
+            delay={500}
+          />
+        </span>
       </span>
     );
   }

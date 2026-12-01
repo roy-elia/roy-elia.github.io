@@ -476,11 +476,21 @@
    overlaps its foot, so it reads as part of the scene rather than a label on it. Solid,
    quiet ink, legible at a glance; it decodes in with the section. */
 .category {
+  /* Centred by layout, not translate: -50%. The word starts empty and grows as it
+     decodes, and Safari resolves a percentage translate once, when its transition
+     starts: the word sat right of centre, cut off by the window's edge on phones, then
+     jumped back when the slide-in ended. Here a flex row centres a box the width of the
+     finished word (.categoryWord), so the word never moves sideways. */
+  --categoryCentre: 50%;
+
   position: absolute;
   z-index: 0;
-  left: 50%;
+  left: calc(var(--categoryCentre) - 50%);
+  width: 100%;
   top: 5%;
-  translate: -50% 24px;
+  display: flex;
+  justify-content: center;
+  translate: 0 24px;
   color: color-mix(in lab, var(--text) 16%, transparent);
   font-size: clamp(64px, 8.4vw, 148px);
   font-weight: var(--fontWeightBold);
@@ -497,20 +507,22 @@
 
   &[data-visible='true'] {
     opacity: 1;
-    translate: -50% 0;
+    translate: 0 0;
   }
 
   /* Centred over the laptop, which sits left of the phone in the pair */
   &[data-device='laptop-phone'] {
-    left: 42%;
+    --categoryCentre: 42%;
   }
 
   @media (--mediaReduceMotion) {
-    translate: -50% 0;
+    translate: 0 0;
   }
 
+  /* Small enough that the longest word (Commerce), and its wider scramble glyphs, fit
+     inside a 320 px window */
   @media (--mediaMobile) {
-    font-size: clamp(48px, 16vw, 80px);
+    font-size: clamp(40px, 13vw, 72px);
   }
 
   /* Light mode: dark enough to read at a glance (over 3:1, the large-text minimum) */
@@ -518,6 +530,27 @@
     color: color-mix(in lab, var(--text) 46%, transparent);
   }
 }
+
+/* A word box the width of the finished word, whatever the decode draws */
+.categoryWord {
+  display: grid;
+}
+
+.categorySizer,
+.categoryDecoder {
+  grid-area: 1 / 1;
+}
+
+.categorySizer {
+  visibility: hidden;
+}
+
+/* No width of its own: glyphs wider than the letters they become spill right of the
+   box instead of widening it, which re-centred the word and slid the letters left */
+.categoryDecoder {
+  width: 0;
+}
+
 
 
 /* Hover or keyboard focus on the device: the light under it widens. Nothing above the
