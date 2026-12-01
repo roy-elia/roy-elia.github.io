@@ -511,7 +511,7 @@ test('the Iris recreation has one "watch the real app" toggle, its own', async (
   await device(page, 'iris').scrollIntoViewIfNeeded();
   await device(page, 'iris').click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('button', { name: /^beach\.heic/ })).toBeVisible({ timeout: 10000 });
+  await expect(dialog.getByRole('button', { name: /^aurora\.png/ })).toBeVisible({ timeout: 10000 });
   await expect(dialog.getByRole('button', { name: 'Watch the real app' })).toHaveCount(1);
 });
 
