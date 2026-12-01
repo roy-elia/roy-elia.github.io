@@ -36,7 +36,8 @@ export const focus = [
   { start: 0, x: 0, y: 0.06, w: 0.56 },
   { start: 6.5, x: 0, y: 0, w: 1 },
   { start: 11.5, x: 0, y: 0.06, w: 0.56 },
-  { start: 22, x: 0, y: 0, w: 0.72 },
+  // The whole screen: the token caught on the left, then a click into Paste here on the right
+  { start: 22, x: 0, y: 0, w: 1 },
   { start: 25.5, x: 0, y: 0.08, w: 0.92 },
   { start: 40, x: 0, y: 0.2, w: 0.8 },
   // From 57 s: until then the shelf still shows the Launch board's cards on the far left
