@@ -271,6 +271,36 @@ export function ProjectSummary({
     );
   }
 
+  // Shown only where WebGL can't start at all (remote browser isolation, some locked-down
+  // work machines): the screen stills the 3D devices would wear, in simple frames, so the
+  // project is still visible. Everywhere else the 3D scene renders as before.
+  function renderStills(models, visible) {
+    return (
+      <div className={styles.stills} data-device={model.type} data-visible={visible}>
+        {models.map(({ texture, width, height }, i) => {
+          const isPhone = width < height;
+          // The phone scene shows the same still twice: one handset is enough here
+          if (model.type === 'phone' && i > 0) return null;
+          return (
+            <img
+              key={i}
+              className={styles.still}
+              data-phone={isPhone}
+              src={texture.srcSet.split(' ')[0]}
+              srcSet={texture.srcSet}
+              sizes={texture.sizes}
+              width={width}
+              height={height}
+              alt={i === 0 ? model.alt : ''}
+              loading="lazy"
+              decoding="async"
+            />
+          );
+        })}
+      </div>
+    );
+  }
+
   function renderScene(visible) {
     const { cameraPosition, showDelay, models } = getSceneProps();
     return (
@@ -282,7 +312,10 @@ export function ProjectSummary({
             <Loader center className={styles.loader} data-visible={visible} />
           )}
           {isHydrated && (visible || sceneMounted) && (
-            <SceneBoundary onError={handleModelLoad}>
+            <SceneBoundary
+              onError={handleModelLoad}
+              fallback={renderStills(models, visible)}
+            >
               <Suspense>
                 <Model
                   alt={model.alt}
