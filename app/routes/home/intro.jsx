@@ -90,7 +90,7 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
         {({ visible, status }) => (
           <>
             {isHydrated && sphereReady && (
-              <SceneBoundary>
+              <SceneBoundary fallback={<div aria-hidden className={styles.sphereFallback} />}>
                 <Suspense>
                   <DisplacementSphere />
                 </Suspense>
