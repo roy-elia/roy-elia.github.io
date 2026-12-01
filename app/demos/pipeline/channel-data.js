@@ -28,9 +28,19 @@ export function formatViews(count) {
   return String(count);
 }
 
+// Owner turned off playback on other sites for these: they open on YouTube instead
+const blocked = new Set(listing.blocked ?? []);
+
 const item = (id, kind = 'short') => {
   const [title, count] = listing.items[id];
-  return { id, title, count, views: formatViews(count), kind };
+  return {
+    id,
+    title,
+    count,
+    views: formatViews(count),
+    kind,
+    embeddable: !blocked.has(id),
+  };
 };
 const byViews = list => [...list].sort((a, b) => b.count - a.count);
 

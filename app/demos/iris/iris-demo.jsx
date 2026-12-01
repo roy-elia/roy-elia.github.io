@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 // The device frame is Casa's, so this laptop matches the other demos and the 3D laptop
 import frames from '../casa/pdp-viewer.module.css';
 import { FootagePlayer } from './footage-player';
@@ -7,19 +7,25 @@ import { IrisDesktop } from './iris-desktop';
 import { KINDS } from './wheel-data';
 import styles from './iris-demo.module.css';
 
-// Real footage: Iris's own views, rendered by the app and captured from its window
+// Real footage: a screen recording of Iris running on a clean Mac desktop, used live in Finder on sample
+// files. Chapter and caption times are seconds into media-src/footage/iris.mov.
 export const chapters = [
-  { start: 0, title: 'Drop a file', body: 'Drag a sample photo, beach.heic, across the desktop.' },
-  { start: 2.7, title: 'Pick a tool on the wheel', body: 'Hold the modifier: the wheel opens under the pointer.' },
-  { start: 5.6, title: 'Done', body: 'Iris converts the file and saves beach.jpg beside it.' },
+  { start: 0, title: 'Drag a file', body: 'Pick up any file in Finder. Nothing happens until you hold a key.' },
+  { start: 9.5, title: 'Convert wheel', body: 'Hold ⇧ while dragging: the Convert wheel opens. Drop on WebP.' },
+  { start: 17.0, title: 'Three wheels', body: '⇧ Convert, ⌘ Tools, ⌃ Actions: switch keys mid-drag to switch wheels.' },
+  { start: 29.5, title: 'Strip metadata', body: 'Tools › Metadata shows what a photo gives away, and strips it.' },
+  { start: 40.0, title: 'Zip a folder', body: 'Select everything, hold ⌃, drop on Zip.' },
 ];
 
 export const captions = [
-  { start: 0, end: 2.7, text: 'Pick up a file and drag it.' },
-  { start: 2.7, end: 3.4, text: 'Hold the modifier key: the Convert wheel opens under the pointer.' },
-  { start: 3.4, end: 5.6, text: 'Slide over a segment to light it: PNG, PDF, JPEG.' },
-  { start: 5.6, end: 7.1, text: 'Let go on JPEG: the conversion runs, with progress at the top of the screen.' },
-  { start: 7.1, end: 11, text: 'Saved: a real beach.jpg, written next to the original.' },
+  { start: 0, end: 9.5, text: 'A real Finder window. Drag aurora.png.' },
+  { start: 9.5, end: 14.0, text: 'Hold ⇧: the Convert wheel opens under the pointer. Drop on WebP.' },
+  { start: 14.0, end: 17.0, text: 'Done: the WebP copy sits next to the original.' },
+  { start: 17.0, end: 29.5, text: 'Drag the photo and switch keys: ⇧, ⌘, ⌃, then back to ⌘ for Tools.' },
+  { start: 29.5, end: 35.0, text: 'Metadata lists the camera, the dates and the location.' },
+  { start: 35.0, end: 40.0, text: 'Strip All Metadata writes a clean copy.' },
+  { start: 40.0, end: 49.0, text: 'Select all, drag, hold ⌃ for Actions, drop on Zip.' },
+  { start: 49.0, end: 54.0, text: 'Archive.zip, with an undo if you change your mind.' },
 ];
 
 function useReducedMotion() {
@@ -44,14 +50,11 @@ export default function IrisDemo({ project }) {
   const [view, setView] = useState('try');
   const [kind, setKind] = useState('convert');
   const [round, setRound] = useState(0);
-  const [used, setUsed] = useState(false);
-  const onFirstUse = useCallback(() => setUsed(true), []);
   const links = project?.links ?? [];
 
   const reset = () => {
     setRound(value => value + 1);
     setKind('convert');
-    setUsed(false);
   };
 
   return (
@@ -87,7 +90,7 @@ export default function IrisDemo({ project }) {
         <div className={styles.real}>
           <FootagePlayer
             title="Iris"
-            label="Real app footage: Iris's own windows, scripted with a sample file"
+            label="A screen recording of the real app on a Mac."
             clip={irisClip}
             chapters={chapters}
             captions={captions}
@@ -105,10 +108,10 @@ export default function IrisDemo({ project }) {
                     wheelKind={kind}
                     onWheelKind={setKind}
                     reduced={reduced}
-                    onFirstUse={onFirstUse}
                   />
-                  <p className={styles.hint} data-hidden={used || undefined} aria-hidden={used || undefined}>
-                    Drag a file onto the desktop, or tap one
+                  {/* Stays up the whole time: the keys are the part a visitor forgets mid-drag */}
+                  <p className={styles.hint}>
+                    Drag a file and hold ⇧, ⌘ or ⌃, or tap one
                   </p>
                 </div>
               </div>

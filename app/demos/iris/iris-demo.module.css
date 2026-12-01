@@ -38,10 +38,6 @@
   transition: opacity 240ms ease;
 }
 
-.hint[data-hidden] {
-  opacity: 0;
-}
-
 .reset {
   padding: 0;
   border: 0;

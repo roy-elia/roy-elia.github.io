@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BOARD_PALETTE,
+  boardName,
+  detailFor,
+  docLines,
+  headerColors,
+  headerFill,
+  headerInk,
+  initialState,
+  reducer,
+  relative,
+  visibleItems,
+} from './clipper-model';
+
+const at = 1_700_000_000_000;
+const run = (state, ...actions) => actions.reduce((s, a) => reducer(s, { now: at, ...a }), state);
+
+describe('clipper model', () => {
+  it('copies samples newest first, and a repeat copy moves the clip to the top', () => {
+    let s = run(initialState(at), { type: 'copy', key: 'text' }, { type: 'copy', key: 'link' });
+    expect(s.items[0].kind).toBe('link');
+    s = run(s, { type: 'copy', key: 'text' });
+    expect(s.items[0].title).toBe('Ship the sticky cart today');
+    expect(s.items.filter(i => i.sampleKey === 'text')).toHaveLength(1);
+  });
+
+  it('keeps the API key as a masked secret that search cannot read', () => {
+    const s = run(initialState(at), { type: 'copy', key: 'secret' }, { type: 'query', query: '4f9a' });
+    expect(s.items[0].secret).toBe(true);
+    expect(detailFor(s.items[0])).toBe('Hidden');
+    expect(visibleItems(s)).toHaveLength(0);
+  });
+
+  it('describes each kind the way the shelf cards do', () => {
+    const s = run(initialState(at), { type: 'copy', key: 'color' }, { type: 'copy', key: 'link' });
+    expect(detailFor(s.items[1])).toBe('sRGB 94 · 92 · 230');
+    expect(detailFor(s.items[0])).toBe('developer.apple.com');
+    expect(relative(at - 5_000, at)).toBe('now');
+    expect(relative(at - 24_000, at)).toBe('24 seconds ago');
+  });
+
+  it('creates pinboards in palette order and pins a clip to one', () => {
+    let s = run(initialState(at), { type: 'copy', key: 'color' }, { type: 'add-board', name: 'Launch' }, { type: 'add-board', name: '' });
+    expect(s.boards).toEqual(['Launch', 'Untitled']);
+    expect(s.boardColors).toEqual({ Launch: BOARD_PALETTE[0], Untitled: BOARD_PALETTE[1] });
+    s = run(s, { type: 'pin', id: s.items[0].id, board: 'Launch' }, { type: 'board', board: 'Launch' });
+    expect(visibleItems(s).map(i => i.kind)).toEqual(['color']);
+    expect(headerColors(s.items[0], s.boardColors).fill).toBe('#FF5F57');
+    expect(boardName('', ['Untitled'])).toBe('Untitled 2');
+  });
+
+  it('pastes the stack in order into Title, Link and Colour', () => {
+    let s = run(initialState(at), { type: 'copy', key: 'text' }, { type: 'copy', key: 'link' }, { type: 'copy', key: 'color' });
+    const [color, link, text] = s.items;
+    s = run(s, { type: 'paste', id: text.id }, { type: 'stack-add', id: link.id }, { type: 'stack-add', id: color.id });
+    s = run(s, { type: 'stack-next' });
+    expect(s.hud).toMatchObject({ left: 1 });
+    s = run(s, { type: 'stack-next' });
+    const { fields } = docLines(s.pasted);
+    expect(fields.map(f => f.item?.text)).toEqual([text.text, link.text, color.text]);
+    expect(s.stack).toEqual([]);
+  });
+
+  it('keeps header text at 4.5:1', () => {
+    for (const hex of [...BOARD_PALETTE, '#33282A', '#1F6FB2']) {
+      const fill = headerFill(hex);
+      expect(['#FFFFFF', '#121212']).toContain(headerInk(fill));
+    }
+    expect(headerInk(headerFill('#FF5F57'))).toBe('#121212');
+  });
+});

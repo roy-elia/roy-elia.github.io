@@ -1,12 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { fileKind, itemsFor, outputName, pages, petalPath, segmentAt } from './wheel-data';
+import {
+  fileKind,
+  itemsFor,
+  outputName,
+  outputNames,
+  pages,
+  petalPath,
+  segmentAt,
+  selectionKind,
+  strippedName,
+} from './wheel-data';
 
 const titles = items => items.map(item => item.title);
 
 describe('wheel data', () => {
   it('pages the image Convert wheel like the app: the common formats first', () => {
     const [first, second] = pages(itemsFor('convert', 'image'));
-    expect(titles(first)).toEqual(['PNG', 'PDF', 'JPEG', 'HEIC', 'AVIF', 'TIFF', 'WebP', 'GIF']);
+    expect(titles(first)).toEqual([
+      'PNG',
+      'PDF',
+      'JPEG',
+      'HEIC',
+      'AVIF',
+      'TIFF',
+      'WebP',
+      'GIF',
+    ]);
     expect(titles(second)).toEqual(['BMP', 'ICO', 'ICNS', 'JP2', 'TGA', 'EXR', 'Text']);
   });
 
@@ -28,9 +47,46 @@ describe('wheel data', () => {
     expect(outputName(jpeg, 'beach.heic')).toBe('beach.jpg');
     expect(outputName(jpeg, 'beach.heic', ['beach.jpg'])).toBe('beach (1).jpg');
     const compress = itemsFor('tools', 'image').find(item => item.title === 'Compress');
-    expect(outputName(compress, 'beach.heic')).toBe('beach-compressed.heic');
+    expect(outputName(compress, 'beach.heic')).toBe('beach compressed.heic');
     const annotate = itemsFor('tools', 'image').find(item => item.title === 'Annotate');
     expect(outputName(annotate, 'beach.heic')).toBeNull();
+  });
+
+  it('matches the recorded Tools and Actions wheels', () => {
+    expect(titles(pages(itemsFor('tools', 'image'))[0])).toEqual([
+      'Compress',
+      'Metadata',
+      'Annotate',
+      'Redact',
+      'Crop',
+      'Add BG',
+      'Resize',
+      'Adjust',
+    ]);
+    expect(titles(pages(itemsFor('actions', 'image'))[0])).toEqual([
+      'AirDrop',
+      'Share',
+      'Float',
+      'Copy',
+      'Move',
+      'Copy Path',
+      'Zip',
+      'Terminal',
+    ]);
+  });
+
+  it('zips a selection into one Archive.zip, and greys out one-file tools', () => {
+    const zip = itemsFor('actions', 'image').find(item => item.title === 'Zip');
+    expect(outputNames(zip, ['a.png', 'b.pdf'])).toEqual(['Archive.zip']);
+    expect(outputNames(zip, ['a.png'])).toEqual(['a.zip']);
+    const webp = itemsFor('convert', 'image').find(item => item.title === 'WebP');
+    expect(outputNames(webp, ['a.png', 'b.jpg'])).toEqual(['a.webp', 'b.webp']);
+    const tools = itemsFor('tools', 'image', 2);
+    expect(tools.find(item => item.title === 'Annotate').disabled).toBeTruthy();
+    expect(tools.find(item => item.title === 'Collage').disabled).toBeFalsy();
+    expect(selectionKind(['a.png', 'b.jpg'])).toBe('image');
+    expect(selectionKind(['a.png', 'b.pdf'])).toBe('other');
+    expect(strippedName('lisbon-trip.jpg')).toBe('lisbon-trip no-metadata.jpg');
   });
 
   it('tells kinds apart by extension', () => {
@@ -44,7 +100,7 @@ describe('wheel data', () => {
   it('draws every petal as a closed path', () => {
     for (const count of [3, 7, 8]) {
       for (let i = 0; i < count; i++) {
-        const d = petalPath(i, count);
+        const d = petalPath(i, count, { widen: i === 0 ? 2 : 0 });
         expect(d).toMatch(/^M .* Z$/);
         expect(d).not.toMatch(/NaN/);
       }

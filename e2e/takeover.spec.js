@@ -511,7 +511,7 @@ test('the Iris recreation has one "watch the real app" toggle, its own', async (
   await device(page, 'iris').scrollIntoViewIfNeeded();
   await device(page, 'iris').click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('button', { name: /^beach\.heic/ })).toBeVisible({ timeout: 10000 });
+  await expect(dialog.getByRole('button', { name: /^aurora\.png/ })).toBeVisible({ timeout: 10000 });
   await expect(dialog.getByRole('button', { name: 'Watch the real app' })).toHaveCount(1);
 });
 
@@ -555,6 +555,17 @@ test('the pipeline demo: the bot’s review on the phone, the channel on the lap
   await expect(player.locator('iframe')).not.toHaveAttribute('src', /E2w-7TV9j4E/);
   await player.getByRole('button', { name: 'Next' }).click();
   await expect(player).toContainText('2 of');
+  await player.getByRole('button', { name: /Back to channel/ }).click();
+  await expect(player).toHaveCount(0);
+  // A Short whose owner turned off embedding (#2 by views) goes to YouTube, never a dead embed
+  await laptop.getByRole('button', { name: 'Popular' }).click();
+  await laptop.locator('li button').nth(1).click();
+  await expect(player).toContainText('plays on YouTube only');
+  await expect(player.locator('iframe')).toHaveCount(0);
+  await expect(player.getByRole('link', { name: /Watch on YouTube/ }).first()).toHaveAttribute(
+    'href',
+    /youtube\.com\/shorts\/_8yxdsOK3uY/
+  );
   await player.getByRole('button', { name: /Back to channel/ }).click();
   await expect(player).toHaveCount(0);
   await expect(dialog).toHaveAttribute('data-phase', 'open');

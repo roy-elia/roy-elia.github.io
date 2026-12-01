@@ -2,77 +2,84 @@ import { useState } from 'react';
 import { FootagePlayer } from '~/demos/iris/footage-player';
 import { clipperClip } from '~/demos/iris/footage';
 import { ClipperDesktop } from './clipper-desktop';
+// The view toggle, caption and links are the shared demo frame's (Casa's), as in Iris
+import frames from '../casa/pdp-viewer.module.css';
 import styles from './clipper-desktop.module.css';
 
-// Real footage: Clipper's own panel, rendered by the app over sample clips and captured from its window
+// Real footage: a screen recording of Clipper running on a clean Mac desktop, used live with TextEdit and
+// sample text. Chapter and caption times are seconds into media-src/footage/clipper.mov.
 export const chapters = [
-  { start: 0, title: 'Copy something', body: 'Select a line of sample text and press ⌘C.' },
-  { start: 3.0, title: 'Open Clipper', body: 'Press ⇧⌘V. The new clip is first in the history.' },
-  { start: 5.0, title: 'Search and paste', body: 'Type a few letters, then press Return to paste.' },
+  { start: 0, title: 'Copy as usual', body: 'Nothing new to learn: ⌘C in any app, and Clipper keeps it.' },
+  { start: 6.5, title: 'Open the shelf', body: 'Press ⇧⌘V: the shelf rises from the bottom. Type to search, Return pastes.' },
+  { start: 11.5, title: 'Copy anything', body: 'A link, a colour, code and a token. Secrets are masked and hidden.' },
+  { start: 25.5, title: 'A card for each kind', body: 'Every clip gets a card in its own style, newest first.' },
+  { start: 40.0, title: 'Pinboards', body: 'Make a board, drag the clips you reuse onto its tab.' },
+  { start: 56.0, title: 'Paste Stack', body: 'Right-click to queue clips for a form you fill in often.' },
+  { start: 66.0, title: 'Paste in order', body: '⌥⌘V pastes the next clip in the stack, one field at a time.' },
 ];
 
 export const captions = [
-  { start: 0, end: 3.0, text: 'Copy a line of text, as you would in any app.' },
-  { start: 3.0, end: 5.0, text: 'Open Clipper: what you just copied is at the top, with your history below.' },
-  { start: 5.0, end: 7.6, text: 'Type "cart": the cards filter as you type.' },
-  { start: 7.6, end: 11, text: 'Press Return: the clip is pasted where you were typing.' },
+  { start: 0, end: 6.5, text: 'A real Mac, real TextEdit: copy the first line with ⌘C.' },
+  { start: 6.5, end: 11.5, text: 'Press ⇧⌘V, type "ship", press Return: it pastes after Title.' },
+  { start: 11.5, end: 22.0, text: 'Copy a link, a colour, some code and an API token.' },
+  { start: 22.0, end: 25.5, text: 'The token is caught as a secret: masked, and hidden from the shelf.' },
+  { start: 25.5, end: 40.0, text: 'Back on the shelf, each kind has its own card.' },
+  { start: 40.0, end: 52.0, text: 'Add a "Launch" pinboard, then drag the colour and the link onto it.' },
+  { start: 52.0, end: 56.0, text: 'The board keeps them, whatever you copy next.' },
+  { start: 56.0, end: 66.0, text: 'Right-click › Add to Paste Stack: the link, then the colour.' },
+  { start: 66.0, end: 75.0, text: '⌥⌘V pastes the link into Link, then the colour into Colour.' },
 ];
 
 function ModeSwitch({ real, onChange }) {
   return (
-    <div className={styles.modes} role="group" aria-label="Demo mode">
-      <button type="button" className={styles.mode} aria-pressed={!real} onClick={() => onChange(false)}>
+    <div className={frames.modes} role="group" aria-label="View">
+      <button type="button" className={frames.mode} aria-pressed={!real} onClick={() => onChange(false)}>
         Try it
       </button>
-      <button type="button" className={styles.mode} aria-pressed={real} onClick={() => onChange(true)}>
+      <button type="button" className={frames.mode} aria-pressed={real} onClick={() => onChange(true)}>
         Watch the real app
       </button>
     </div>
   );
 }
 
-// An interactive recreation of Clipper in HTML and CSS, with the real app's footage one click away
+// An interactive recreation of Clipper in HTML and CSS, with the real app's footage one click away.
+// The frame (view toggle on top, caption and links underneath) is the other demos'.
 export default function ClipperDemo({ project, active = true }) {
   const [real, setReal] = useState(false);
+  const links = project?.links ?? [];
 
-  if (real) {
-    return (
-      <div className={styles.realShell}>
-        <div className={styles.realSwitch}>
-          <ModeSwitch real onChange={setReal} />
-        </div>
+  return (
+    <div className={frames.viewer}>
+      <div className={frames.controls}>
+        <ModeSwitch real={real} onChange={setReal} />
+      </div>
+
+      {real ? (
         <FootagePlayer
           title="Clipper"
-          label="Real app footage: Clipper's own panel, scripted with sample clips"
+          label="A screen recording of the real app on a Mac."
           clip={clipperClip}
           chapters={chapters}
           captions={captions}
-          links={project?.links}
+          links={links}
         />
-      </div>
-    );
-  }
-
-  return (
-    <div className={styles.stage}>
-      <header className={styles.header}>
-        <h2 className={styles.title}>Clipper</h2>
-        <p className={styles.label}>
-          <span className={styles.dot} aria-hidden="true" />
-          Interactive recreation in HTML and CSS, modelled on the real Swift app
-        </p>
-        <ModeSwitch real={false} onChange={setReal} />
-      </header>
-      <ClipperDesktop active={active} />
-      {project?.links?.length > 0 && (
-        <p className={styles.links}>
-          {project.links.map(link => (
-            <a key={link.href} href={link.href} target="_blank" rel="noreferrer">
-              {link.label}
-              <span aria-hidden="true"> ↗</span>
-            </a>
-          ))}
-        </p>
+      ) : (
+        <>
+          <div className={styles.stage}>
+            <ClipperDesktop active={active} />
+          </div>
+          <div className={frames.caption}>
+            {links.map(link => (
+              <a key={link.href} className={frames.link} href={link.href} target="_blank" rel="noreferrer">
+                {link.label} ↗
+              </a>
+            ))}
+            <p className={frames.note}>
+              An interactive recreation in HTML and CSS, modelled on the real Swift app.
+            </p>
+          </div>
+        </>
       )}
     </div>
   );

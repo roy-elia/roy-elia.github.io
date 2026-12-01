@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+// The laptop frame and caption are Casa's, so the footage sits in the same device as the other demos
+import frames from '../casa/pdp-viewer.module.css';
 import styles from './footage-player.module.css';
 
 // Index of the last entry whose start is at or before `time`.
@@ -12,7 +14,7 @@ export function activeIndex(entries, time) {
 
 export function formatTime(seconds) {
   const s = Math.max(0, Math.floor(seconds));
-  return `0:${String(s).padStart(2, '0')}`;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
 function useReducedMotion() {
@@ -33,6 +35,8 @@ function useReducedMotion() {
  * Plays a real recording of one of Roy's Mac apps at its native size, with chapter markers
  * to jump between steps and captions synced to the footage.
  * clip: { webm, mp4, poster, width, height, duration } in video pixels (2x) and seconds.
+ * A long clip may instead list `parts`: [{ start, duration, webm, mp4 }], short files played back to back
+ * as one timeline, so each stays small and only the part on screen downloads.
  */
 export function FootagePlayer({ title, label, clip, chapters, captions, links = [] }) {
   const video = useRef(null);
@@ -41,6 +45,41 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [started, setStarted] = useState(false);
+  const parts = useMemo(
+    () => clip.parts ?? [{ start: 0, duration: clip.duration, webm: clip.webm, mp4: clip.mp4 }],
+    [clip]
+  );
+  const multi = parts.length > 1;
+  // The part loaded in the video element; its start turns the element's time into the clip's time.
+  const part = useRef(0);
+  const now = el => parts[part.current].start + el.currentTime;
+
+  // Loads part `index` (unless it is loaded already), seeks to `offset` seconds into it, and plays if asked.
+  const load = useCallback(
+    (index, offset, play) => {
+      const el = video.current;
+      if (!el) return;
+      const next = parts[index];
+      // Keep the format the browser picked from the <source> list for the first part
+      const current = el.currentSrc;
+      const mp4 = current ? current.endsWith('.mp4') : !el.canPlayType('video/webm; codecs="vp9"');
+      const src = mp4 ? next.mp4 : next.webm;
+      const go = () => {
+        el.currentTime = offset;
+        setTime(next.start + offset);
+        if (play) el.play()?.catch(() => {});
+      };
+      part.current = index;
+      if (current && new URL(current).pathname === src) {
+        if (el.readyState >= 1) go();
+        else el.addEventListener('loadedmetadata', go, { once: true });
+        return;
+      }
+      el.addEventListener('loadedmetadata', go, { once: true });
+      el.src = src;
+    },
+    [parts]
+  );
 
   // Autoplay (muted, looping) unless the visitor prefers reduced motion.
   useEffect(() => {
@@ -51,11 +90,20 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
     else el.play()?.catch(() => {});
   }, [reduced]);
 
+  // Parts play back to back, and the last one loops to the first.
+  useEffect(() => {
+    const el = video.current;
+    if (!el || !multi) return;
+    const onEnded = () => load((part.current + 1) % parts.length, 0, true);
+    el.addEventListener('ended', onEnded);
+    return () => el.removeEventListener('ended', onEnded);
+  }, [load, multi, parts.length]);
+
   useEffect(() => {
     const el = video.current;
     if (!el) return;
     const tick = () => {
-      setTime(el.currentTime);
+      setTime(now(el));
       frame.current = requestAnimationFrame(tick);
     };
     const onPlay = () => {
@@ -67,9 +115,9 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
     const onPause = () => {
       setPlaying(false);
       cancelAnimationFrame(frame.current);
-      setTime(el.currentTime);
+      setTime(now(el));
     };
-    const onSeeked = () => setTime(el.currentTime);
+    const onSeeked = () => setTime(now(el));
     el.addEventListener('play', onPlay);
     el.addEventListener('pause', onPause);
     el.addEventListener('seeked', onSeeked);
@@ -89,141 +137,144 @@ export function FootagePlayer({ title, label, clip, chapters, captions, links = 
     else el.pause();
   }, []);
 
-  const jump = useCallback(start => {
-    const el = video.current;
-    if (!el) return;
-    el.currentTime = start;
-    setTime(start);
-    el.play()?.catch(() => {});
-  }, []);
+  const jump = useCallback(
+    start => {
+      const index = activeIndex(parts, start);
+      load(index, start - parts[index].start, true);
+    },
+    [load, parts]
+  );
 
   const chapter = activeIndex(chapters, time);
+
+  // Where the chapters scroll sideways (phones), keep the one playing in view.
+  const list = useRef(null);
+  useEffect(() => {
+    const el = list.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    const item = el.children[chapter];
+    if (!item) return;
+    const left = el.scrollLeft + item.getBoundingClientRect().left - el.getBoundingClientRect().left;
+    el.scrollTo({ left, behavior: reduced ? 'auto' : 'smooth' });
+  }, [chapter, reduced]);
   const caption = captions[activeIndex(captions, time)];
   const showCaption = caption && time < (caption.end ?? Infinity);
   const duration = clip.duration;
 
   return (
-    <div className={styles.stage}>
-      <header className={styles.header}>
-        <h2 className={styles.title}>{title}</h2>
-        <p className={styles.label}>
-          <span className={styles.dot} aria-hidden />
-          {label}
-        </p>
-      </header>
-
+    <div className={styles.player}>
       <div className={styles.main}>
-        <figure
-          className={styles.figure}
-          // Never wider than the footage at 1:1 on a 2x screen, so it stays crisp.
-          style={{ '--native-width': `${clip.width / 2}px`, '--ratio': `${clip.width} / ${clip.height}` }}
-        >
-          <div className={styles.screen}>
-            <video
-              ref={video}
-              className={styles.video}
-              poster={clip.poster}
-              width={clip.width / 2}
-              height={clip.height / 2}
-              muted
-              loop
-              playsInline
-              preload={reduced ? 'metadata' : 'auto'}
-              aria-label={`${title} screen recording`}
-              onClick={toggle}
-            >
-              <source src={clip.webm} type="video/webm" />
-              <source src={clip.mp4} type="video/mp4" />
-            </video>
-            {!playing && (
-              <button
-                type="button"
-                className={styles.bigPlay}
-                onClick={toggle}
-                aria-label={started ? 'Play' : `Play the ${title} recording`}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden>
-                  <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />
-                </svg>
-              </button>
-            )}
-          </div>
-          <figcaption className={styles.caption} aria-live="off">
-            <span key={showCaption ? caption.text : ''} className={styles.captionText}>
-              {showCaption ? caption.text : ' '}
-            </span>
-          </figcaption>
-          <div className={styles.controls}>
-            <button
-              type="button"
-              className={styles.playButton}
-              onClick={toggle}
-              aria-label={playing ? 'Pause' : 'Play'}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden>
-                {playing ? (
-                  <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" />
-                ) : (
-                  <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />
-                )}
-              </svg>
-            </button>
-            <div className={styles.track} aria-hidden>
-              {chapters.map((c, i) => {
-                const end = chapters[i + 1]?.start ?? duration;
-                const fill = Math.min(Math.max((time - c.start) / (end - c.start), 0), 1);
-                return (
+        <div className={`${frames.stage} ${styles.stage}`}>
+          <figure className={frames.device} data-frame="laptop">
+            <div className={frames.bezel}>
+              <div className={`${frames.screen} ${styles.screen}`}>
+                <video
+                  ref={video}
+                  className={styles.video}
+                  poster={clip.poster}
+                  width={clip.width / 2}
+                  height={clip.height / 2}
+                  muted
+                  loop={!multi}
+                  playsInline
+                  preload={reduced ? 'metadata' : 'auto'}
+                  aria-label={`${title} screen recording`}
+                  onClick={toggle}
+                >
+                  <source src={parts[0].webm} type="video/webm" />
+                  <source src={parts[0].mp4} type="video/mp4" />
+                </video>
+                {!playing && (
                   <button
                     type="button"
-                    tabIndex={-1}
-                    key={c.title}
-                    className={styles.segment}
-                    style={{ flexGrow: end - c.start }}
-                    onClick={() => jump(c.start)}
+                    className={styles.bigPlay}
+                    onClick={toggle}
+                    aria-label={started ? 'Play' : `Play the ${title} recording`}
                   >
-                    <span className={styles.segmentFill} style={{ transform: `scaleX(${fill})` }} />
+                    <svg viewBox="0 0 24 24" aria-hidden>
+                      <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />
+                    </svg>
                   </button>
-                );
-              })}
+                )}
+              </div>
             </div>
-            <span className={styles.time}>
-              {formatTime(time)} / {formatTime(duration)}
-            </span>
-          </div>
-        </figure>
+            <div className={frames.base} aria-hidden />
+          </figure>
+        </div>
 
-        <aside className={styles.side}>
-          <ol className={styles.chapters} aria-label="Chapters">
-            {chapters.map((c, i) => (
-              <li key={c.title}>
-                <button
-                  type="button"
-                  className={styles.chapter}
-                  data-active={i === chapter || undefined}
-                  aria-current={i === chapter ? 'step' : undefined}
-                  onClick={() => jump(c.start)}
-                >
-                  <span className={styles.chapterNumber}>{i + 1}</span>
-                  <span className={styles.chapterText}>
-                    <span className={styles.chapterTitle}>{c.title}</span>
-                    <span className={styles.chapterBody}>{c.body}</span>
-                  </span>
-                  <span className={styles.chapterTime}>{formatTime(c.start)}</span>
-                </button>
-              </li>
-            ))}
-          </ol>
-          {links.length > 0 && (
-            <p className={styles.links}>
-              {links.map(link => (
-                <a key={link.href} href={link.href} target="_blank" rel="noreferrer">
-                  {link.label}
-                  <span aria-hidden> ↗</span>
-                </a>
-              ))}
-            </p>
-          )}
-        </aside>
+        <ol ref={list} className={styles.chapters} aria-label="Chapters">
+          {chapters.map((c, i) => (
+            <li key={c.title}>
+              <button
+                type="button"
+                className={styles.chapter}
+                data-active={i === chapter || undefined}
+                aria-current={i === chapter ? 'step' : undefined}
+                onClick={() => jump(c.start)}
+              >
+                <span className={styles.chapterNumber}>{i + 1}</span>
+                <span className={styles.chapterTitle}>{c.title}</span>
+                <span className={styles.chapterTime}>{formatTime(c.start)}</span>
+                <span className={styles.chapterBody}>
+                  <span>{c.body}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      <div className={styles.transport}>
+        <button
+          type="button"
+          className={styles.playButton}
+          onClick={toggle}
+          aria-label={playing ? 'Pause' : 'Play'}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden>
+            {playing ? (
+              <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" />
+            ) : (
+              <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />
+            )}
+          </svg>
+        </button>
+        <div className={styles.track} aria-hidden>
+          {chapters.map((c, i) => {
+            const end = chapters[i + 1]?.start ?? duration;
+            const fill = Math.min(Math.max((time - c.start) / (end - c.start), 0), 1);
+            return (
+              <button
+                type="button"
+                tabIndex={-1}
+                key={c.title}
+                className={styles.segment}
+                style={{ flexGrow: end - c.start }}
+                onClick={() => jump(c.start)}
+              >
+                <span className={styles.segmentFill} style={{ transform: `scaleX(${fill})` }} />
+              </button>
+            );
+          })}
+        </div>
+        <span className={styles.time}>
+          {formatTime(time)} / {formatTime(duration)}
+        </span>
+      </div>
+
+      <p className={`${frames.name} ${styles.subtitle}`} aria-live="off">
+        <span key={showCaption ? caption.text : ''} className={styles.subtitleText}>
+          {showCaption ? caption.text : '\u00a0'}
+        </span>
+      </p>
+
+      <div className={`${frames.caption} ${styles.footer}`}>
+        {links.map(link => (
+          <a key={link.href} className={frames.link} href={link.href} target="_blank" rel="noreferrer">
+            {link.label} ↗
+          </a>
+        ))}
+        <p className={`${frames.note} ${styles.note}`}>{label}</p>
       </div>
     </div>
   );

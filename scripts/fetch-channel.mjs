@@ -81,6 +81,22 @@ const meta = found(data, 'contentMetadataViewModel')[0]
   ?.metadataRows?.flatMap(row => row.metadataParts.map(part => part.text?.content))
   .filter(Boolean);
 
+// Videos whose owner (or a rights claim) turned off playback on other sites: YouTube's
+// oEmbed answers 401 for them, and the page sends them to YouTube instead of embedding
+const blocked = [];
+const ids = Object.keys(items);
+for (let start = 0; start < ids.length; start += 16) {
+  await Promise.all(
+    ids.slice(start, start + 16).map(async id => {
+      const answer = await fetch(
+        `https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v=${id}`
+      );
+      if (answer.status === 401 || answer.status === 403) blocked.push(id);
+    })
+  );
+}
+blocked.sort();
+
 const asOf = new Date().toLocaleDateString('en-US', {
   month: 'short',
   day: 'numeric',
@@ -88,8 +104,8 @@ const asOf = new Date().toLocaleDateString('en-US', {
 });
 writeFileSync(
   OUT,
-  `${JSON.stringify({ asOf, meta, shorts, videos, playlists, posts, items })}\n`
+  `${JSON.stringify({ asOf, meta, shorts, videos, playlists, posts, items, blocked })}\n`
 );
 console.log(
-  `${shorts.length} Shorts, ${videos.length} videos, ${playlists.length} playlists, ${posts.length} posts -> ${OUT}`
+  `${shorts.length} Shorts, ${videos.length} videos, ${playlists.length} playlists, ${posts.length} posts, ${blocked.length} not embeddable -> ${OUT}`
 );

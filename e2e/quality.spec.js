@@ -46,7 +46,7 @@ test('mobile demo usable', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/demo/iris');
   // The recreation's laptop fits the phone, then the real footage is one tap away
-  await expectFits([page.locator('[data-frame-screen]'), page.getByRole('button', { name: /^beach\.heic/ })]);
+  await expectFits([page.locator('[data-frame-screen]'), page.getByRole('button', { name: /^aurora\.png/ })]);
   await page.getByRole('button', { name: 'Watch the real app' }).click();
   await expectChaptersUsable(page);
   const width = await page.evaluate(() => document.documentElement.scrollWidth);

@@ -1266,12 +1266,22 @@ const Device = ({
     const { video } = screen;
     let disposed = false;
 
-    // In the DOM but visually hidden: Safari will not decode a display:none video
-    video.className = styles.screenVideo;
-    video.setAttribute('aria-hidden', 'true');
-    video.tabIndex = -1;
+    // In the DOM but visually hidden: Safari will not decode a display:none video.
+    // A playlist has a second (standby) element; data-screen marks the one on screen.
+    for (const element of screen.elements) {
+      element.className = styles.screenVideo;
+      element.setAttribute('aria-hidden', 'true');
+      element.tabIndex = -1;
+      container.current.appendChild(element);
+    }
     if (model.video.id) video.dataset.screen = model.video.id;
-    container.current.appendChild(video);
+    const unsubscribeSwap = screen.onSwap((next, previous) => {
+      if (!previous.dataset.screen) return;
+      next.dataset.screen = previous.dataset.screen;
+      if (previous.dataset.shown) next.dataset.shown = previous.dataset.shown;
+      delete previous.dataset.screen;
+      delete previous.dataset.shown;
+    });
 
     // Keep the still until the video has a frame to show, and never swap
     // before the still itself is in (it would overwrite the video)
@@ -1319,6 +1329,7 @@ const Device = ({
     return () => {
       disposed = true;
       video.removeEventListener('loadeddata', onLoadedData);
+      unsubscribeSwap();
       screen.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1341,7 +1352,8 @@ const Device = ({
   useEffect(() => {
     if (!screenVideo) return;
 
-    const { video } = screenVideo;
+    // The element on screen: a playlist swaps it at each clip's end (screen-video.js)
+    let video = screenVideo.video;
     const slotId = `${sceneId}:${index}`;
     const hasVideoFrameCallback = 'requestVideoFrameCallback' in video;
     let generation = 0;
@@ -1349,6 +1361,7 @@ const Device = ({
     let failed = false;
     let cancelled = false;
     let frameHandle;
+    let frameElement;
     let retries = 0;
     let retryTimer;
 
@@ -1357,7 +1370,7 @@ const Device = ({
 
     const cancelFrame = () => {
       if (frameHandle === undefined) return;
-      if (hasVideoFrameCallback) video.cancelVideoFrameCallback(frameHandle);
+      if (hasVideoFrameCallback) frameElement.cancelVideoFrameCallback(frameHandle);
       else cancelAnimationFrame(frameHandle);
       frameHandle = undefined;
     };
@@ -1369,6 +1382,7 @@ const Device = ({
         if (videoShown.current) requestScreenRender();
         scheduleFrame(current);
       };
+      frameElement = video;
       frameHandle = hasVideoFrameCallback
         ? video.requestVideoFrameCallback(onFrame)
         : requestAnimationFrame(onFrame);
@@ -1433,6 +1447,13 @@ const Device = ({
     document.addEventListener('visibilitychange', update);
     const unsubscribeGate = subscribeRenderGate(update);
     const unsubscribeSlots = onSlotFreed(update);
+    // Follow a playlist's swap: draw on the new element's frames
+    const unsubscribeSwap = screenVideo.onSwap?.(next => {
+      video = next;
+      if (!playing) return;
+      cancelFrame();
+      scheduleFrame(generation);
+    });
 
     return () => {
       cancelled = true;
@@ -1440,6 +1461,7 @@ const Device = ({
       document.removeEventListener('visibilitychange', update);
       unsubscribeGate();
       unsubscribeSlots();
+      unsubscribeSwap?.();
       stop();
     };
   }, [screenVideo, isInViewport, sceneId, index, requestScreenRender]);
