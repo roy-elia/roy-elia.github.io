@@ -197,11 +197,9 @@ function ClipCard({ item, now, boardColors, index, selected, dragging, menuOpen,
 }
 
 // A right-click menu in the macOS style: the real card menu, trimmed to what the recreation can do
+const SHELF_MENU = '__shelf';
+
 function ClipMenu({ item, boards, boardColors, position, onAction, onClose }) {
-  const ref = useRef();
-  useEffect(() => {
-    ref.current?.querySelector('[role=menuitem]')?.focus({ preventScroll: true });
-  }, []);
   const entries = [
     { key: 'paste', label: 'Paste to TextEdit', hint: '↩' },
     { key: 'paste', label: 'Paste as Plain Text', hint: '⌥↩', id: 'plain' },
@@ -216,6 +214,27 @@ function ClipMenu({ item, boards, boardColors, position, onAction, onClose }) {
     'sep',
     { key: 'delete', label: 'Delete' },
   ];
+  return <MenuList entries={entries} label="Clip actions" position={position} onAction={onAction} onClose={onClose} />;
+}
+
+// The shelf's own ⋯ menu, top right: what the real app's menu offers that the recreation can run
+function ShelfMenu({ hasStack, position, onAction, onClose }) {
+  const entries = [
+    { key: 'new-board', label: 'New Pinboard…' },
+    { key: 'stack-window', label: hasStack ? 'Show Paste Stack' : 'Open Paste Stack', hint: '⇧⌘C' },
+    'sep',
+    { key: 'clear-history', label: 'Clear History…' },
+    'sep',
+    { key: 'reset', label: 'Start the Demo Over' },
+  ];
+  return <MenuList entries={entries} label="Clipper options" position={position} onAction={onAction} onClose={onClose} />;
+}
+
+function MenuList({ entries, label, position, onAction, onClose }) {
+  const ref = useRef();
+  useEffect(() => {
+    ref.current?.querySelector('[role=menuitem]')?.focus({ preventScroll: true });
+  }, []);
   const onKeyDown = event => {
     const items = [...ref.current.querySelectorAll('[role=menuitem]')];
     const at = items.indexOf(document.activeElement);
@@ -236,7 +255,7 @@ function ClipMenu({ item, boards, boardColors, position, onAction, onClose }) {
       className={styles.menu}
       role="menu"
       tabIndex={-1}
-      aria-label="Clip actions"
+      aria-label={label}
       onKeyDown={onKeyDown}
       style={{ left: position.left, bottom: position.bottom }}
     >
@@ -409,8 +428,13 @@ function instruction(state, seen) {
     case 'copy':
       return 'Click Copy next to “Ship the sticky cart today”. On a real Mac this is just ⌘C: Clipper keeps everything you copy.';
     case 'open':
-      return `Now open Clipper’s shelf: press ${PANEL_HOTKEY}, or click the clip icon in the menu bar (top right).`;
+      // If Clipper itself runs on the visitor's Mac, it takes ⇧⌘V before the browser sees it: ⌃⇧V always reaches the demo
+      return `Now open Clipper’s shelf: press ${PANEL_HOTKEY} (or ⌃⇧V), or click the clip icon in the menu bar (top right).`;
     case 'paste': {
+      // Clear History can take the clip away again: copy it back first
+      if (!state.items.some(i => i.sampleKey === FIELD_WANTS[0].key)) {
+        return 'Copy “Ship the sticky cart today” again (Clear History removed it), then paste it after Title:.';
+      }
       if (state.slots[0]) return 'Title: has a different clip. Click “Title:” in Paste here.txt, then paste the first line again.';
       return shelf
         ? 'Click the “Ship the sticky cart today” card (or drag it onto Title:). It pastes after Title:.'
@@ -419,7 +443,7 @@ function instruction(state, seen) {
     case 'more': {
       const missing = FIELD_WANTS.slice(1).find((want, i) => state.slots[i + 1]?.sampleKey !== want.key);
       const name = missing.key === 'link' ? 'link' : 'colour';
-      if (!state.copied.includes(missing.key)) return `Copy the ${name} on the left, then paste it after ${missing.label}:.`;
+      if (!state.copied.includes(missing.key) || !state.items.some(i => i.sampleKey === missing.key)) return `Copy the ${name} on the left, then paste it after ${missing.label}:.`;
       return shelf
         ? `Click the ${name === 'link' ? 'Link' : 'Color'} card, or drag it onto ${missing.label}: in Paste here.txt.`
         : `Click “${missing.label}:” in Paste here.txt and press ⌘V (or ${openFirst} and click its card).`;
@@ -429,7 +453,7 @@ function instruction(state, seen) {
       return `Now ${openFirst}: the key is a locked Secret card, masked ••••, and Claude can’t read it.`;
     case 'board':
       return shelf
-        ? 'Click + next to Clipboard and name a pinboard, then drag a card onto its tab.'
+        ? 'Click + next to Clipboard, type a name like “Launch” and press Return. Then drag a card onto the new tab, or right-click it › Pin to Launch.'
         : `Pinboards keep the clips you reuse: ${openFirst} and click +.`;
     case 'stack':
       if (!state.stack.length) {
@@ -481,6 +505,8 @@ export function ClipperDesktop({ active = true, footer = null }) {
   const [drag, setDrag] = useState(null); // { id, x, y, dx, dy, w, target }
   const [seen, setSeen] = useState({ opened: false, stacked: false, secret: false, stackPasted: false });
   const [docFocused, setDocFocused] = useState(false);
+  // The shelf's trash (Clear History) asks first, as the real app does; pinned clips stay
+  const [confirmClear, setConfirmClear] = useState(false);
   const notesRef = useRef();
   const reduced = useReducedMotion();
   const root = useRef();
@@ -561,7 +587,10 @@ export function ClipperDesktop({ active = true, footer = null }) {
     setMenu(current => {
       if (current && refocus) {
         requestAnimationFrame(() =>
-          root.current?.querySelector(`[data-card-id="${current.id}"]`)?.focus({ preventScroll: true })
+          (
+            root.current?.querySelector(`[data-card-id="${current.id}"]`) ??
+            root.current?.querySelector(`[data-more-for="${current.id}"]`)
+          )?.focus({ preventScroll: true })
         );
       }
       return null;
@@ -596,6 +625,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
       } else if (event.key === 'Escape') {
         if (drag) setDrag(null);
         else if (menuFor) closeMenu();
+        else if (confirmClear) setConfirmClear(false);
         else if (adding) cancelNewBoard();
         else if (state.panel) dispatch({ type: 'panel', open: false });
         else if (state.stackWindow) {
@@ -607,7 +637,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
     };
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [active, drag, menuFor, adding, docFocused, state.panel, state.stackWindow, closeMenu, cancelNewBoard]);
+  }, [active, drag, menuFor, confirmClear, adding, docFocused, state.panel, state.stackWindow, closeMenu, cancelNewBoard]);
 
   // A click outside the open menu closes it
   useEffect(() => {
@@ -751,6 +781,14 @@ export function ClipperDesktop({ active = true, footer = null }) {
     else closeMenu();
   };
 
+  const onShelfAction = key => {
+    setMenu(null);
+    if (key === 'new-board') setAdding(true);
+    else if (key === 'stack-window') dispatch({ type: 'stack-window', open: true });
+    else if (key === 'clear-history') setConfirmClear(true);
+    else if (key === 'reset') reset();
+  };
+
   const submitBoard = () => {
     dispatch({ type: 'add-board', name: newBoard });
     cancelNewBoard();
@@ -758,6 +796,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
 
   const reset = () => {
     setMenu(null);
+    setConfirmClear(false);
     setAdding(false);
     setNewBoard('');
     setDrag(null);
@@ -882,9 +921,8 @@ export function ClipperDesktop({ active = true, footer = null }) {
                     data-focused={docFocused || undefined}
                     data-drop={drag?.drop === 'doc' || undefined}
                     role="textbox"
-                    aria-readonly="true"
                     aria-multiline="true"
-                    aria-label="Paste here.txt. Click a line, then press Command V to paste."
+                    aria-label="Paste here.txt. Click a line, then type, or press Command V to paste."
                     tabIndex={0}
                     onFocus={() => setDocFocused(true)}
                     onBlur={() => setDocFocused(false)}
@@ -894,8 +932,13 @@ export function ClipperDesktop({ active = true, footer = null }) {
                       focusDoc();
                     }}
                     onKeyDown={event => {
-                      if (event.key === 'ArrowDown') dispatch({ type: 'cursor', index: state.cursor + 1 });
-                      else if (event.key === 'ArrowUp') dispatch({ type: 'cursor', index: state.cursor - 1 });
+                      const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
+                      if (event.key === 'ArrowDown' || (plain && event.key === 'Enter')) {
+                        dispatch({ type: 'cursor', index: state.cursor + 1 });
+                      } else if (event.key === 'ArrowUp') dispatch({ type: 'cursor', index: state.cursor - 1 });
+                      else if (plain && event.key === 'Backspace') dispatch({ type: 'type', back: true });
+                      // Any printable character is typed on the caret's line, like TextEdit
+                      else if (plain && event.key.length === 1) dispatch({ type: 'type', text: event.key });
                       else return;
                       event.preventDefault();
                     }}
@@ -921,8 +964,9 @@ export function ClipperDesktop({ active = true, footer = null }) {
                           }}
                         >
                           {field.label}: <DocValue item={field.item} />
+                          {state.typed[i] && <span className={styles.typed}>{state.typed[i]}</span>}
                           {state.cursor === i && <span className={styles.caret} aria-hidden="true" />}
-                          {!field.item && (
+                          {!field.item && !state.typed[i] && (
                             <span className={styles.placeholder} aria-hidden="true">
                               {want.hint}
                               {state.cursor === i && docFocused && <kbd className={styles.placeKbd}>⌘V</kbd>}
@@ -934,14 +978,28 @@ export function ClipperDesktop({ active = true, footer = null }) {
                     {doc.extra.map((item, i) => (
                       <p key={item.pasteId} className={styles.docLine}>
                         <DocValue item={item} />
+                        {i === doc.extra.length - 1 && state.typed[doc.fields.length] && (
+                          <span className={styles.typed}>{state.typed[doc.fields.length]}</span>
+                        )}
                         {i === doc.extra.length - 1 && state.cursor >= doc.fields.length && (
                           <span className={styles.caret} aria-hidden="true" />
                         )}
                       </p>
                     ))}
-                    {!doc.extra.length && state.cursor >= doc.fields.length && (
-                      <p className={styles.docLine}>
-                        <span className={styles.caret} aria-hidden="true" />
+                    {!doc.extra.length && (state.cursor >= doc.fields.length || state.typed[doc.fields.length]) && (
+                      // The line past the fields: click under them to put the caret here
+                      // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+                      <p
+                        className={styles.docLine}
+                        onMouseDown={event => {
+                          event.preventDefault();
+                          focusDoc(doc.fields.length);
+                        }}
+                      >
+                        {state.typed[doc.fields.length] && (
+                          <span className={styles.typed}>{state.typed[doc.fields.length]}</span>
+                        )}
+                        {state.cursor >= doc.fields.length && <span className={styles.caret} aria-hidden="true" />}
                       </p>
                     )}
                   </div>
@@ -1060,12 +1118,34 @@ export function ClipperDesktop({ active = true, footer = null }) {
                         </button>
                       )}
                       <span className={styles.count}>{items.length === 1 ? '1 clip' : `${items.length} clips`}</span>
-                      <span className={`${styles.iconButton} ${styles.idle} ${styles.wideOnly}`} aria-hidden="true" title="Clear history">
+                      <button
+                        type="button"
+                        className={styles.iconButton}
+                        aria-label="Clear history"
+                        title="Clear history (pinned clips stay)"
+                        onClick={() => {
+                          setMenu(null);
+                          setConfirmClear(true);
+                        }}
+                      >
                         <Icon name="trash" />
-                      </span>
-                      <span className={`${styles.iconButton} ${styles.idle} ${styles.wideOnly}`} aria-hidden="true" title="More">
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.iconButton}
+                        aria-label="More options"
+                        title="More options"
+                        aria-haspopup="menu"
+                        aria-expanded={menuFor === SHELF_MENU}
+                        data-more-for={SHELF_MENU}
+                        onClick={event => {
+                          if (menuFor === SHELF_MENU) return setMenu(null);
+                          const r = event.currentTarget.getBoundingClientRect();
+                          openMenu(SHELF_MENU, { x: r.right - 236, y: r.top });
+                        }}
+                      >
                         <Icon name="more" />
-                      </span>
+                      </button>
                     </div>
                   </div>
 
@@ -1114,6 +1194,44 @@ export function ClipperDesktop({ active = true, footer = null }) {
                       </p>
                     </div>
                   )}
+                </div>
+              )}
+
+              {menuFor === SHELF_MENU && (
+                <ShelfMenu
+                  hasStack={state.stack.length > 0}
+                  position={menu}
+                  onAction={onShelfAction}
+                  onClose={closeMenu}
+                />
+              )}
+
+              {confirmClear && (
+                <div className={styles.confirm} role="alertdialog" aria-label="Clear history?" aria-describedby="clipper-clear-note">
+                  <p className={styles.confirmTitle}>Clear history?</p>
+                  <p id="clipper-clear-note" className={styles.confirmNote}>
+                    {items.some(i => i.pinboard)
+                      ? 'Every clip not on a pinboard is removed. Pinned clips stay.'
+                      : 'Every clip is removed. Pin a clip to a pinboard first to keep it.'}
+                  </p>
+                  <div className={styles.confirmButtons}>
+                    <button type="button" className={styles.confirmCancel} onClick={() => setConfirmClear(false)}>
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.confirmClear}
+                      // eslint-disable-next-line jsx-a11y/no-autofocus
+                      autoFocus
+                      onClick={() => {
+                        setConfirmClear(false);
+                        setFocusIndex(0);
+                        dispatch({ type: 'clear-history' });
+                      }}
+                    >
+                      Clear
+                    </button>
+                  </div>
                 </div>
               )}
 

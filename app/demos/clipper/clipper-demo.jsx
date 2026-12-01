@@ -63,6 +63,7 @@ export default function ClipperDemo({ project, active = true }) {
           chapters={chapters}
           captions={captions}
           links={links}
+          layout="wide"
         />
       ) : (
         <>

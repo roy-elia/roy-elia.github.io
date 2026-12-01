@@ -104,6 +104,8 @@ export function initialState(now = Date.now()) {
     slots: DOC_FIELDS.map(() => null),
     extra: [],
     cursor: 0,
+    // Text typed by hand, per line: 0-2 after each field, DOC_FIELDS.length on the line past them
+    typed: {},
     copied: [],
     panel: false,
     stackWindow: false,
@@ -278,9 +280,12 @@ export function currentStep(state, seen = {}) {
 export function sampleToCopy(state, seen = {}) {
   const { key } = currentStep(state, seen);
   if (key === 'copy') return 'text';
+  // A clip not on the shelf (never copied, or removed by Clear History) is the one to copy
+  const gone = k => !state.copied.includes(k) || !state.items.some(i => i.sampleKey === k);
+  if (key === 'paste' && !slotHas(state, 0) && gone('text')) return 'text';
   if (key === 'more') {
-    if (!slotHas(state, 1) && !state.copied.includes('link')) return 'link';
-    if (!slotHas(state, 2) && !state.copied.includes('color')) return 'color';
+    if (!slotHas(state, 1) && gone('link')) return 'link';
+    if (!slotHas(state, 2) && gone('color')) return 'color';
   }
   if (key === 'secret' && !state.copied.includes('secret')) return 'secret';
   return null;
@@ -433,6 +438,13 @@ export function reducer(state, action) {
       if (!item) return state;
       return { ...state, panel: false, ...pasteInto(state, item), toast: null };
     }
+    // Typing in Paste here.txt: a character goes on the caret's line, Backspace takes the last one off
+    case 'type': {
+      const line = state.cursor;
+      const current = state.typed?.[line] ?? '';
+      const text = action.back ? current.slice(0, -1) : (current + action.text).slice(0, 80);
+      return { ...state, typed: { ...state.typed, [line]: text } };
+    }
     // Clicking a line of Paste here.txt puts the caret on it
     case 'cursor':
       return { ...state, cursor: Math.max(0, Math.min(action.index, DOC_FIELDS.length)) };
@@ -462,6 +474,18 @@ export function reducer(state, action) {
         stack: state.stack.filter(id => id !== action.id),
         toast: { text: 'Deleted', at: now },
       };
+    // The shelf's Clear History: clips on a pinboard stay, the rest go
+    case 'clear-history': {
+      const items = state.items.filter(i => i.pinboard);
+      const kept = new Set(items.map(i => i.id));
+      const removed = state.items.length - items.length;
+      return {
+        ...state,
+        items,
+        stack: state.stack.filter(id => kept.has(id)),
+        toast: { text: removed ? `Cleared ${removed} ${removed === 1 ? 'clip' : 'clips'}` : 'Nothing to clear', at: now },
+      };
+    }
     case 'stack-add': {
       const item = state.items.find(i => i.id === action.id);
       if (!item) return state;

@@ -103,3 +103,27 @@ describe('clipper model', () => {
     expect(headerInk(headerFill('#FF5F57'))).toBe('#121212');
   });
 });
+
+describe('shelf controls and typing', () => {
+  it('Clear History keeps pinned clips and drops the rest from the stack too', () => {
+    let s = initialState(0);
+    s = reducer(s, { type: 'add-board', name: 'Launch' });
+    const [first, second] = s.items;
+    s = reducer(s, { type: 'pin', id: first.id, board: 'Launch' });
+    s = reducer(s, { type: 'stack-add', id: first.id });
+    s = reducer(s, { type: 'stack-add', id: second.id });
+    s = reducer(s, { type: 'clear-history' });
+    expect(s.items.map(i => i.id)).toEqual([first.id]);
+    expect(s.stack).toEqual([first.id]);
+    expect(s.toast.text).toBe('Cleared 1 clip');
+  });
+
+  it('types on the caret line and backspaces', () => {
+    let s = initialState(0);
+    s = reducer(s, { type: 'cursor', index: 1 });
+    s = reducer(s, { type: 'type', text: 'h' });
+    s = reducer(s, { type: 'type', text: 'i' });
+    s = reducer(s, { type: 'type', back: true });
+    expect(s.typed).toEqual({ 1: 'h' });
+  });
+});
