@@ -19,6 +19,32 @@ test('plays only while visible', async ({ page }) => {
   await expect.poll(() => isPaused(page)).toBe(true);
 });
 
+test('waits until scrolled to, then resumes where it paused', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#intro')).toBeVisible();
+  const project = page.locator('#project-3');
+  const time = () => page.locator(iris).evaluate(v => v.currentTime);
+  // Only the top of the project peeks in at the bottom edge: not reached yet
+  await project.evaluate(el => {
+    const top = el.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo(0, top - window.innerHeight * 0.92);
+  });
+  await page.waitForTimeout(1500);
+  expect(await isPaused(page)).toBe(true);
+  // Reached: centred in the window
+  await project.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await expect.poll(() => isPaused(page), { timeout: 8000 }).toBe(false);
+  await expect.poll(time, { timeout: 8000 }).toBeGreaterThan(1);
+  // Scrolled past
+  await page.locator('footer').scrollIntoViewIfNeeded();
+  await expect.poll(() => isPaused(page)).toBe(true);
+  const pausedAt = await time();
+  // Back again: carries on from the same moment, not from the start
+  await project.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await expect.poll(() => isPaused(page), { timeout: 8000 }).toBe(false);
+  expect(await time()).toBeGreaterThanOrEqual(pausedAt - 0.1);
+});
+
 test('never more than two playing', async ({ page }) => {
   // About ten stops, each waiting for its videos to settle: on a loaded machine
   // a stop can take a few seconds (model load, first decode), so allow for all of them

@@ -9,6 +9,8 @@ import { classes, cssProps, numToMs } from '~/utils/style';
 import styles from './image.module.css';
 
 const NEAR_VIEWPORT = { rootMargin: '100% 0px' };
+// A video plays once about 40% of it shows, and pauses when it leaves
+const VIDEO_VISIBLE = { threshold: 0.4 };
 
 export const Image = ({
   className,
@@ -25,7 +27,12 @@ export const Image = ({
   const { theme } = useTheme();
   const containerRef = useRef();
   const src = baseSrc || srcSet.split(' ')[0];
-  const inViewport = useInViewport(containerRef, !getIsVideo(src));
+  const isVideoSrc = getIsVideo(src);
+  const inViewport = useInViewport(
+    containerRef,
+    !isVideoSrc,
+    isVideoSrc ? VIDEO_VISIBLE : undefined
+  );
   // Start the full-size download a screen ahead, so it is sharp by the time it shows
   const nearViewport = useInViewport(containerRef, true, NEAR_VIEWPORT);
 
@@ -89,6 +96,15 @@ const ImageElements = ({
   const isVideo = getIsVideo(src);
   const showFullRes = nearViewport;
   const hasMounted = useHasMounted();
+  const [tabHidden, setTabHidden] = useState(false);
+
+  // Pause while the tab is hidden; resume (not restart) when it returns
+  useEffect(() => {
+    const update = () => setTabHidden(document.hidden);
+    update();
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
+  }, []);
 
   useEffect(() => {
     const resolveVideoSrc = async () => {
@@ -108,7 +124,7 @@ const ImageElements = ({
 
     const playVideo = () => {
       setPlaying(true);
-      videoRef.current.play();
+      videoRef.current.play()?.catch(() => {});
     };
 
     const pauseVideo = () => {
@@ -126,12 +142,12 @@ const ImageElements = ({
 
     if (videoInteracted) return;
 
-    if (!inViewport) {
+    if (!inViewport || tabHidden) {
       pauseVideo();
-    } else if (inViewport && !reduceMotion && play) {
+    } else if (!reduceMotion && play) {
       playVideo();
     }
-  }, [inViewport, play, reduceMotion, restartOnPause, videoInteracted, videoSrc]);
+  }, [inViewport, tabHidden, play, reduceMotion, restartOnPause, videoInteracted, videoSrc]);
 
   const togglePlaying = event => {
     event.preventDefault();
@@ -140,7 +156,7 @@ const ImageElements = ({
 
     if (videoRef.current.paused) {
       setPlaying(true);
-      videoRef.current.play();
+      videoRef.current.play()?.catch(() => {});
     } else {
       setPlaying(false);
       videoRef.current.pause();
@@ -164,7 +180,7 @@ const ImageElements = ({
             className={styles.element}
             data-loaded={loaded}
             data-cover={cover}
-            autoPlay={!reduceMotion}
+            preload={nearViewport ? 'auto' : 'metadata'}
             onLoadStart={onLoad}
             src={videoSrc}
             aria-label={alt}

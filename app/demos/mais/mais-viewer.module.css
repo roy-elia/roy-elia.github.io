@@ -487,4 +487,25 @@
     width: calc(var(--w) / 1.85 * 1.6);
     height: min(60vh, 520px);
   }
+  /* The sample showed only "Anyo…" on a phone: wrap it to two lines, the button below */
+  .sample {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    border-radius: 16px;
+    padding: 10px 12px;
+    text-align: left;
+    font-size: var(--fontSizeBodyS);
+  }
+
+  .sampleText {
+    flex: 1 1 calc(100% - 3em);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+
+  .sampleAction {
+    margin-left: auto;
+  }
 }
