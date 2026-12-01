@@ -132,6 +132,10 @@ const loopIds = {
   clipper: LAPTOP_LOOP,
 };
 const realIds = ['iris', 'clipper', 'pipeline-telegram'];
+// Home loops cut from the live walkthrough (media-src/footage/<id>.mov) when it exists:
+// seconds into it. Iris: lisbon-trip.jpg dragged, Convert wheel, Tools and Actions wheels,
+// Metadata panel opening, so the laptop shows the real app before the demo opens.
+const footageLoopStart = { iris: 17.5 };
 // Real clips that are not a demo loop: shown inside a demo, never replacing its loop
 const realOnly = { 'pipeline-telegram': PHONE };
 const done = [];
@@ -234,6 +238,11 @@ if (process.env.ONLY_CASA) process.exit(0);
 const real = [];
 for (const [id, size] of Object.entries(loopIds)) {
   if (only && !only.includes(id)) continue;
+  const footage = `${srcDir}footage/${id}.mov`;
+  if (id in footageLoopStart && existsSync(footage)) {
+    await encode([seg(footage, footageLoopStart[id], 11.5)], size, `${outDir}${id}`, true);
+    continue;
+  }
   const mov = `${srcDir}${id}-real.mov`;
   if (realIds.includes(id) && existsSync(mov)) {
     if (!only) await encode([seg(mov, 0)], LAPTOP, `${outDir}${id}-real`, true);
