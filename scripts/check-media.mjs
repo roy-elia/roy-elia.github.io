@@ -69,7 +69,10 @@ for (const path of new Set(files)) {
       encoding: 'utf8',
     })
   );
-  const [low, high] = isCasa(path) ? [15, 40] : [8, 12];
+  // The Telegram review clip is trimmed to its motion (a long still hold at the loop seam
+  // read as a stopped screen), so it may run a little under the usual 8 s
+  const isTelegram = /pipeline-telegram-real\./.test(path);
+  const [low, high] = isCasa(path) ? [15, 40] : isTelegram ? [6, 12] : [8, 12];
   if (!(seconds >= low && seconds <= high)) fail(`${path} is ${seconds.toFixed(1)} s (need ${low}-${high})`);
 
   // Phone clips (portrait): the page must fill the frame. A recording at the wrong scale leaves
