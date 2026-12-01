@@ -982,6 +982,8 @@ const Device = ({
   // The clock and icons on it, and the dimmed parts (battery outline)
   const statusGlyphs = useRef({});
   const videoShown = useRef(false);
+  // Swaps the screen from its still to the recording; called on the first frame played
+  const showVideo = useRef();
   const stillFailed = useRef(false);
   const placeholderFaded = useRef(false);
   const [screenVideo, setScreenVideo] = useState();
@@ -1065,6 +1067,12 @@ const Device = ({
       let loadFullResTexture;
       let playAnimation;
 
+      // The sharp still is fetched and decoded now, while the scene is mounted a viewport
+      // ahead, not once the device is on screen: decoded on reveal, it left the screen
+      // black for seconds on a phone, often until the section had scrolled away
+      const stillTexture = resolveSrcFromSrcSet(texture).then(loadScreenTexture);
+      stillTexture.catch(() => {});
+
       const [placeholder, gltf] = await Promise.all([
         loadScreenTexture(texture.placeholder),
         modelLoader.loadAsync(url),
@@ -1124,8 +1132,7 @@ const Device = ({
 
           loadFullResTexture = async () => {
             try {
-              const image = await resolveSrcFromSrcSet(texture);
-              const fullSize = await loadScreenTexture(image);
+              const fullSize = await stillTexture;
               await applyScreenTexture(fullSize, node);
             } catch {
               // Keep the placeholder; a screen recording may still take over
@@ -1317,7 +1324,14 @@ const Device = ({
       );
     };
 
-    const onLoadedData = () => {
+    // The still stays on until the recording has played a frame. It used to swap on
+    // loadeddata, but iOS Safari hands WebGL a black frame from a video that has loaded
+    // and not played: a screen whose clip was waiting for a playback slot, or whose play()
+    // was refused, sat black instead of showing its still.
+    let swapping = false;
+    const onFirstFrame = () => {
+      if (swapping) return;
+      swapping = true;
       stillApplied.promise.then(warmVideoShader).then(() => {
         if (disposed || !screenNode.current) return;
         const { material } = screenNode.current;
@@ -1346,12 +1360,12 @@ const Device = ({
       });
     };
 
-    video.addEventListener('loadeddata', onLoadedData, { once: true });
+    showVideo.current = onFirstFrame;
     setScreenVideo(screen);
 
     return () => {
       disposed = true;
-      video.removeEventListener('loadeddata', onLoadedData);
+      showVideo.current = null;
       unsubscribeSwap();
       screen.dispose();
     };
@@ -1403,6 +1417,8 @@ const Device = ({
         frameHandle = undefined;
         if (current !== generation) return;
         if (videoShown.current) requestScreenRender();
+        // Playing, with a frame of its own: the still can give way to it
+        else if (video.readyState >= 2 && video.currentTime > 0) showVideo.current?.();
         scheduleFrame(current);
       };
       frameElement = video;

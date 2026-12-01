@@ -60,7 +60,10 @@ export function ProjectSummary({
   // The laptop's still is also what the dive zooms to fill the window, so pick the
   // candidate for the full window width, not the resting screen's (40vw picked the
   // 1280 px still at 1440 @2x, then the dive stretched it to 2880 px)
-  const laptopSizes = '100vw';
+  // On a phone, though, 100vw at 3x picked the 2560 px still for a 1320 px window: four
+  // times the pixels to fetch and decode, and the laptop sat black while they came in.
+  // 90vw keeps it on the 1280 px still there, near the window's own width.
+  const laptopSizes = `(max-width: ${media.mobile}px) 90vw, 100vw`;
   const nearViewport = useInViewport(sectionRef, true, nearViewportOptions);
   const sceneBoxRef = useRef();
   // Height too: a short window hides the side nav
