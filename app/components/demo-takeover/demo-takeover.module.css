@@ -115,7 +115,10 @@
 /* A laptop demo on the move: its screen shows the device's still and the live demo stays
    hidden (not painted), then fades in once the demo has landed */
 .takeover[data-still]:is([data-phase='opening'], [data-phase='closing']) [data-frame-screen] {
-  background: var(--frame-still) center / cover no-repeat;
+  background-image: var(--frame-still);
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
 }
 
 .takeover[data-still][data-phase='opening'] [data-frame-screen] > * {
@@ -123,9 +126,14 @@
 }
 
 /* The still stays under the live demo while that fades in, then goes: without it the
-   screen's own background (Iris: flat purple) flashed between the still and the demo */
+   screen's own background (Iris: flat purple) flashed between the still and the demo.
+   Longhands, not the background shorthand: that would also clear the demo's own
+   background-color for as long as it is open */
 .takeover[data-still][data-phase='open'] [data-frame-screen] {
-  background: var(--frame-still) center / cover no-repeat;
+  background-image: var(--frame-still);
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
   animation: stillGone 1ms linear 300ms both;
 }
 
