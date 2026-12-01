@@ -252,6 +252,9 @@ function LiveFrame({ side, handle, width, title, frameRef, onReady, start = true
           }}
           className={styles.liveFrame}
           src={liveSrc(handle)}
+          // The takeover stops this page as soon as a close is asked for (and restores it
+          // from here if the close is reversed): see stopEmbeddedPages
+          data-stop-on-close={liveSrc(handle)}
           title={title}
           data-handle={handle}
           // Out of the Tab order until it shows: an invisible frame still on about:blank

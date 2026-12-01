@@ -315,6 +315,19 @@
   }
 }
 
+/* Stopped for a close (the frame is blank now): the still takes its place at once */
+.live:has(.liveFrame[data-stopped]) {
+  .liveFrame {
+    opacity: 0;
+    transition: none;
+  }
+
+  .livePoster {
+    opacity: 1;
+    transition: none;
+  }
+}
+
 /* The <picture> around a desktop capture adds no box of its own (no :has(), which
    Firefox before 121 drops) */
 .picture {
