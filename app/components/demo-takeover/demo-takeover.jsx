@@ -76,6 +76,33 @@ if (typeof window !== 'undefined') {
 
 // Focus `element` after a close. Keyboard navigators get the usual ring; everyone else
 // gets focus back quietly (no ring) until the element loses focus or Tab is pressed
+// Pages a demo embeds that run on this page's own main thread: Casa's copies of the store,
+// which run the store's scripts and apps. While they load (several seconds in Safari) they
+// keep that thread busy, and every step of a close (the key, the router, the redraw) waits
+// its turn behind them: Esc took 5-8 s to close Casa. Stopping them the moment a close is
+// asked for drops their queued work. The frame marks the src to restore on a reopen, and
+// its demo shows the page's still in its place (see pdp-viewer.module.css).
+function stopEmbeddedPages(layer) {
+  layer?.querySelectorAll('iframe[data-stop-on-close]').forEach(frame => {
+    if (frame.dataset.stopped) return;
+    frame.dataset.stopped = 'true';
+    try {
+      frame.contentWindow?.stop();
+    } catch {
+      // Not ours to stop: the navigation below still replaces it
+    }
+    frame.src = 'about:blank';
+  });
+}
+
+// A close turned back into an opening: load the stopped pages again
+function resumeEmbeddedPages(layer) {
+  layer?.querySelectorAll('iframe[data-stop-on-close][data-stopped]').forEach(frame => {
+    delete frame.dataset.stopped;
+    frame.src = frame.dataset.stopOnClose;
+  });
+}
+
 function returnFocus(element) {
   if (keyboardNav) {
     element.focus({ preventScroll: true });
@@ -702,6 +729,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
     const seq = (state.seq ?? 0) + 1;
     state.seq = seq;
     state.monitor = null;
+    // Back and the router reach here without requestClose
+    stopEmbeddedPages(layerRef.current);
     setPhaseBoth('closing');
 
     // Not moving yet (still waiting on the demo's code): nothing to reverse
@@ -774,6 +803,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         // Forward mid-close: run the same path open again from here
         state.seq = (state.seq ?? 0) + 1;
         state.closeRequested = false;
+        resumeEmbeddedPages(layerRef.current);
         setPhaseBoth('opening');
         if (state.diving) {
           setActiveScene(state.handle.sceneId);
@@ -857,6 +887,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
     if (state.closeRequested) return;
     if (state.phase !== 'opening' && state.phase !== 'open') return;
     state.closeRequested = true;
+    stopEmbeddedPages(layerRef.current);
     onClose();
   }, [onClose]);
 
