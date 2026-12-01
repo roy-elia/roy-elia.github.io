@@ -4,6 +4,7 @@ import { DecoderText } from '~/components/decoder-text';
 import { Heading } from '~/components/heading';
 import { deviceModels } from '~/components/model/device-models';
 import { preloadDemo } from '~/demos';
+import { SceneBoundary } from '~/components/scene-boundary';
 import { Section } from '~/components/section';
 import { Text } from '~/components/text';
 import { useTheme } from '~/components/theme-provider';
@@ -281,18 +282,20 @@ export function ProjectSummary({
             <Loader center className={styles.loader} data-visible={visible} />
           )}
           {isHydrated && (visible || sceneMounted) && (
-            <Suspense>
-              <Model
-                alt={model.alt}
-                cameraPosition={cameraPosition}
-                showDelay={showDelay}
-                onLoad={handleModelLoad}
-                show={visible}
-                models={models}
-                ref={modelRef}
-                diveTarget={model.type === 'laptop-phone' ? 'all' : 'screen'}
-              />
-            </Suspense>
+            <SceneBoundary onError={handleModelLoad}>
+              <Suspense>
+                <Model
+                  alt={model.alt}
+                  cameraPosition={cameraPosition}
+                  showDelay={showDelay}
+                  onLoad={handleModelLoad}
+                  show={visible}
+                  models={models}
+                  ref={modelRef}
+                  diveTarget={model.type === 'laptop-phone' ? 'all' : 'screen'}
+                />
+              </Suspense>
+            </SceneBoundary>
           )}
         </div>
       </>
