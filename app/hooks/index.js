@@ -2,6 +2,7 @@ export * from './useFormInput';
 export * from './useHasMounted';
 export * from './useInterval';
 export * from './useInViewport';
+export * from './useVideoInView';
 export * from './useParallax';
 export * from './usePrevious';
 export * from './useScrollToHash';

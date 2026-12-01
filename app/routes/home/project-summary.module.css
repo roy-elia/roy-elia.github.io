@@ -190,7 +190,7 @@
       left: -10%;
 
       @media (--mediaTablet) {
-        left: 0;
+        left: 9%;
       }
 
       @media (--mediaMobile) {
@@ -198,11 +198,13 @@
       }
     }
 
+    /* The laptop sits left of the scene's centre: shift and shrink the scene so it clears
+       the navbar column on the left instead of running under it */
     @media (--mediaTablet) {
-      --width: 140%;
+      --width: 124%;
 
       top: 10%;
-      left: 0;
+      left: 9%;
     }
 
     /* Two devices side by side: scale the scene down so the laptop clears the left edge */

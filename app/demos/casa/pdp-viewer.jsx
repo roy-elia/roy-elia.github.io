@@ -3,6 +3,7 @@ import { casaPages } from '~/media';
 import styles from './pdp-viewer.module.css';
 import { frameWidthWrong, frameZoomSupported } from '../frame-zoom';
 import { DeviceStatus } from '../device-status';
+import { useVideoInView } from '~/hooks/useVideoInView';
 
 const LAPTOP_WIDTH = 1440;
 // The longest the phone's live page waits for the laptop's to show before it starts
@@ -25,7 +26,10 @@ const LAPTOP_SIZES = 'min(92.8vh, calc((100vw - 140px) * 0.744), 992px)';
 
 const captureSources = side =>
   side.captureSmall
-    ? { srcSet: `${side.captureSmall} 720w, ${side.capture} ${LAPTOP_WIDTH}w`, sizes: LAPTOP_SIZES }
+    ? {
+        srcSet: `${side.captureSmall} 720w, ${side.capture} ${LAPTOP_WIDTH}w`,
+        sizes: LAPTOP_SIZES,
+      }
     : null;
 
 // Shown in a frame whose capture or recording failed to load
@@ -273,6 +277,8 @@ function LiveFrame({ side, handle, width, title, frameRef, onReady, start = true
 // One side's recording, or a placeholder when neither file loads. A failed <source> fires
 // `error` on itself, not on the <video>: the last one failing means none could play.
 function Recording({ clip, videoRef, failed, onError, onPlaying, onTimeUpdate }) {
+  // Plays only while on screen, resuming where it paused
+  useVideoInView(videoRef, { enabled: !failed });
   if (failed) return <Unavailable />;
   return (
     <video
@@ -281,7 +287,6 @@ function Recording({ clip, videoRef, failed, onError, onPlaying, onTimeUpdate })
       muted
       playsInline
       loop
-      autoPlay
       preload="auto"
       onPlaying={onPlaying}
       onTimeUpdate={onTimeUpdate}
@@ -361,24 +366,30 @@ export function PdpViewer({ active = true }) {
   const warmed = useRef(null);
   useEffect(
     () => () => {
-      warmed.current?.forEach(img => img.removeAttribute('src'));
+      warmed.current?.forEach(imgs => imgs.forEach(img => img.removeAttribute('src')));
     },
     []
   );
-  const warmUp = useCallback(() => {
-    if (warmed.current) return;
-    warmed.current = [];
-    for (const item of casaPages) {
-      for (const side of [item.desktop, item.mobile]) {
+  // Warm one page (its two stills and its live HTML) when its tab is pointed at or
+  // focused, not all of them at open: that queued ~1 MB of store pages behind the one
+  // being looked at
+  const warmUp = useCallback(
+    item => {
+      if (!warmed.current) warmed.current = new Map();
+      if (warmed.current.has(item.handle)) return;
+      const imgs = [item.desktop, item.mobile].map(side => {
         const img = new Image();
         img.decoding = 'async';
         img.fetchPriority = 'low';
         img.src = side.fold;
-        warmed.current.push(img);
-      }
-      fetch(liveSrc(item.handle), { priority: 'low' }).catch(() => {});
-    }
-  }, []);
+        return img;
+      });
+      warmed.current.set(item.handle, imgs);
+      if (mode === 'live')
+        fetch(liveSrc(item.handle), { priority: 'low' }).catch(() => {});
+    },
+    [mode]
+  );
 
   // The phone's copy of a page starts once the laptop's has shown (or after a moment): the
   // two load the same ~100 store images in two sizes, and the laptop's first screen should
@@ -393,7 +404,6 @@ export function PdpViewer({ active = true }) {
   // Live mode: keep the two running pages at the same share of their length
   const liveSync = useRef({ busy: null, frame: 0 });
   const attachLive = useCallback(iframe => {
-    warmUp();
     if (iframe === laptopLive.current) {
       setPhoneStart(iframe.getAttribute('data-handle'));
     }
@@ -426,7 +436,7 @@ export function PdpViewer({ active = true }) {
       },
       { passive: true }
     );
-  }, [warmUp]);
+  }, []);
 
   useEffect(() => () => cancelAnimationFrame(liveSync.current.frame), []);
 
@@ -485,7 +495,8 @@ export function PdpViewer({ active = true }) {
     if (!phone || phone.seeking || phone.readyState < 2) return;
     // A shorter phone clip waits at its start for the laptop's loop
     if (!looped && Number.isFinite(phone.duration) && now >= phone.duration) return;
-    if (looped || Math.abs(phone.currentTime - now) > MAX_DRIFT_S) phone.currentTime = now;
+    if (looped || Math.abs(phone.currentTime - now) > MAX_DRIFT_S)
+      phone.currentTime = now;
   };
 
   const fail = key => () => setFailed(prev => ({ ...prev, [key]: true }));
@@ -532,6 +543,8 @@ export function PdpViewer({ active = true }) {
               aria-controls={stageId}
               tabIndex={i === index ? 0 : -1}
               onClick={() => select(i)}
+              onPointerEnter={() => warmUp(item)}
+              onFocus={() => warmUp(item)}
               onKeyDown={handleKeyDown}
             >
               {item.name}
@@ -589,7 +602,9 @@ export function PdpViewer({ active = true }) {
                     title={item.label}
                     frameRef={item.liveRef}
                     onReady={attachLive}
-                    start={active && (item.kind === 'laptop' || phoneStart === page.handle)}
+                    start={
+                      active && (item.kind === 'laptop' || phoneStart === page.handle)
+                    }
                   />
                 ) : mode === 'scroll' ? (
                   <Capture

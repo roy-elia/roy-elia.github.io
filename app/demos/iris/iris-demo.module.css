@@ -28,14 +28,19 @@
   border-radius: 999px;
   color: #fff;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif;
-  font-size: max(10px, 2.6cqh);
+  font-size: max(12px, 2.6cqh);
   font-weight: 600;
   white-space: nowrap;
-  background: rgb(30 22 70 / 0.35);
+  /* Dark enough for white text over the white Finder window (4.5:1 or better) */
+  background: rgb(30 22 70 / 0.72);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   pointer-events: none;
   transition: opacity 240ms ease;
+}
+
+.hintBelow {
+  display: none;
 }
 
 .reset {
@@ -78,6 +83,15 @@
   }
 
   .hint {
-    font-size: max(10px, 5cqh);
+    display: none;
+  }
+
+  .hintBelow {
+    display: block;
+    margin: calc(var(--spaceS) * -1) 0 0;
+    font-size: var(--fontSizeBodyS);
+    font-weight: 500;
+    color: var(--textTitle);
+    text-align: center;
   }
 }

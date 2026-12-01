@@ -21,6 +21,29 @@
 
     @media (--mediaMobile), (--mediaMobileLS) {
       bottom: auto;
+
+      /* A frosted band across the top, behind the logo and the menu button, once the
+         page has scrolled: shown and hidden with opacity only */
+      &::before {
+        content: '';
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: var(--navBand, 72px);
+        z-index: -1;
+        background: color-mix(in lab, var(--background) 82%, transparent);
+        -webkit-backdrop-filter: blur(16px) saturate(120%);
+        backdrop-filter: blur(16px) saturate(120%);
+        box-shadow: 0 1px 0 color-mix(in lab, var(--text) 8%, transparent);
+        opacity: 0;
+        transition: opacity var(--durationM) ease;
+        pointer-events: none;
+      }
+
+      &[data-scrolled='true']::before {
+        opacity: 1;
+      }
     }
   }
 

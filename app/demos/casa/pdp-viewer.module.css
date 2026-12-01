@@ -442,3 +442,20 @@
     padding-bottom: 0;
   }
 }
+
+/* Portrait tablets: side by side, both frames were width-bound to a ~270 px screen height
+   (the phone's text near 5 px) under a half-empty window. Stack them as on phones */
+@media (min-width: 768px) and (max-width: 1100px) and (orientation: portrait) {
+  .stage:has([data-frame='phone']) {
+    flex-direction: column;
+    align-items: center;
+
+    [data-frame='laptop'] {
+      --h: min(calc((100cqi - 2 * var(--spaceL)) / 1.85), 46vh);
+    }
+
+    [data-frame='phone'] {
+      --h: min(62vh, 640px);
+    }
+  }
+}

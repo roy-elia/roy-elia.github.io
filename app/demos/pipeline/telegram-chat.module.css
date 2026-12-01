@@ -327,7 +327,7 @@
 
   /* Room for the "Tap Approve" pill, so it never covers the message above */
   &[data-hinted] {
-    margin-top: calc(var(--pt) * 30);
+    margin-top: max(calc(var(--pt) * 30), 26px);
   }
 }
 
@@ -347,7 +347,8 @@
   color: #fff;
   background: rgb(34 51 70 / 0.92);
   font: inherit;
-  font-size: calc(var(--pt) * 14.5);
+  /* The keys are what a visitor taps: never below 10 px on a small desktop phone frame */
+  font-size: max(calc(var(--pt) * 14.5), 10px);
   font-weight: 600;
   line-height: 1.2;
   cursor: pointer;
@@ -390,7 +391,10 @@
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    box-shadow: 0 0 0 0 rgb(106 179 243 / 0.55);
+    /* A fixed ring that grows and fades: scale and opacity only, so the pulse runs on
+       the compositor instead of repainting a box-shadow every frame */
+    box-shadow: 0 0 0 calc(var(--pt) * 2) rgb(106 179 243 / 0.55);
+    opacity: 0;
     animation: ring 2.2s ease-out 0.8s infinite;
     pointer-events: none;
   }
@@ -404,7 +408,8 @@
   border-radius: 999px;
   color: #0e1621;
   background: #fff;
-  font-size: calc(var(--pt) * 12.5);
+  /* The demo's one instruction: kept at 11 px or more however small the phone is drawn */
+  font-size: max(calc(var(--pt) * 12.5), 11px);
   font-weight: 700;
   white-space: nowrap;
   translate: -50% 0;
@@ -637,12 +642,14 @@
 
 @keyframes ring {
   0% {
-    box-shadow: 0 0 0 0 rgb(106 179 243 / 0.55);
+    opacity: 1;
+    scale: 1;
   }
 
   70%,
   100% {
-    box-shadow: 0 0 0 calc(var(--pt) * 10) rgb(106 179 243 / 0);
+    opacity: 0;
+    scale: 1.12 1.45;
   }
 }
 

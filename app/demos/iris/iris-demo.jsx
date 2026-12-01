@@ -118,6 +118,9 @@ export default function IrisDemo({ project }) {
               <div className={`${frames.base} ${styles.base}`} aria-hidden />
             </figure>
           </div>
+          {/* Phones: the pill inside a ~300 px screen covered the file names and shrank to
+              ~10 px, so the same instruction sits under the laptop instead */}
+          <p className={styles.hintBelow}>Drag a file and hold ⇧, ⌘ or ⌃, or tap one</p>
           <div className={frames.caption}>
             <h3 className={frames.name}>Drag a file, pick a format on the wheel</h3>
             <button type="button" className={styles.reset} onClick={reset}>
