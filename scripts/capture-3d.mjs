@@ -257,6 +257,7 @@ async function captureDevice(browser, sectionId) {
   await page.goto(origin, { waitUntil: 'load' });
   const section = `#${sectionId}`;
   const selector = `${section} canvas`;
+  await page.waitForSelector(section, { state: 'attached', timeout: 60_000 });
 
   // Just below the fold: near enough to load the scene, not yet in view to reveal it
   await page.evaluate(id => {
