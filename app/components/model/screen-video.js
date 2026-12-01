@@ -3,6 +3,11 @@ import { LinearMipmapLinearFilter, SRGBColorSpace, VideoTexture } from 'three';
 // The loops are 10 s screen recordings of a whole flow, captured at the app's real speed:
 // at 1x a viewer scrolling past saw them race. Played slower, each one still runs to its end.
 export const SCREEN_PLAYBACK_RATE = 0.7;
+// A playlist starts buffering its next clip this many seconds (of the clip) before the end:
+// late enough that it does not take the connection from the devices further down the page
+// (two 4 MB Casa pages at once held the next sections' recordings back for seconds on a
+// phone), early enough to be ready (~14 s of real time at 0.7x)
+export const STANDBY_LEAD = 10;
 
 // H.264 first: Safari and iPhone take the first playable source and decode it in hardware
 const sourceList = clip =>
@@ -46,7 +51,7 @@ function setSources(video, clip) {
 //
 // With a playlist ([{ webm, mp4 }, ...], the first entry being this clip) the clips play one
 // after another and start over after the last, so the screen never rests on an end. A second,
-// hidden element (standby) loads the next clip while the current one plays; at the end the
+// hidden element (standby) loads the next clip near the end of the current one; at the end the
 // texture switches to it, already buffered, so the next page starts at once. (Loading the
 // next clip into the same element at the end held the last frame for ~4 s in Safari, which
 // does not reuse a fetched copy for media.) `video` is always the element on screen;
@@ -126,7 +131,6 @@ export function createScreenVideo({
       texture.needsUpdate = true;
       active.play().catch(() => {});
       swapListeners.forEach(cb => cb(active, finished));
-      loadStandby();
       return;
     }
     // Standby not ready (slow network): load the next clip into the element on screen.
@@ -135,15 +139,26 @@ export function createScreenVideo({
     active.load();
     active.play().catch(() => {});
     standbyIndex = null;
-    loadStandby();
   };
-  const onPlaying = event => {
-    if (event?.target === active) loadStandby();
+  const onTimeUpdate = event => {
+    if (event?.target !== active || failed) return;
+    const left = active.duration - active.currentTime;
+    if (Number.isFinite(left) && left <= STANDBY_LEAD) loadStandby();
+  };
+  // Stop a standby that has not finished buffering: the screen has gone out of view, and its
+  // download would compete with whatever the visitor is looking at now
+  const cancelStandby = () => {
+    if (!standby || standbyIndex === null || standby.readyState >= 3) return;
+    standbyIndex = null;
+    [...standby.children].forEach(child => child.remove());
+    standby.removeAttribute('src');
+    standby.preload = 'none';
+    standby.load();
   };
   if (clips) {
     for (const element of elements) {
       element.addEventListener('ended', onEnded);
-      element.addEventListener('playing', onPlaying);
+      element.addEventListener('timeupdate', onTimeUpdate);
     }
   }
 
@@ -158,7 +173,10 @@ export function createScreenVideo({
     }
   };
 
-  const pause = () => active.pause();
+  const pause = () => {
+    active.pause();
+    cancelStandby();
+  };
 
   const onSwap = cb => {
     swapListeners.add(cb);
@@ -170,7 +188,7 @@ export function createScreenVideo({
     swapListeners.clear();
     for (const element of elements) {
       element.removeEventListener('ended', onEnded);
-      element.removeEventListener('playing', onPlaying);
+      element.removeEventListener('timeupdate', onTimeUpdate);
       element.pause();
       // Drop the sources and reload so the browser frees the decoder and buffers
       [...element.children].forEach(child => child.remove());

@@ -158,16 +158,39 @@ describe('createScreenVideo', () => {
     ];
     const srcs = video => video.children.map(s => s.src);
 
-    it('loads the next clip into a hidden standby element once the first plays', () => {
+    // Near the end of a clip: duration and position as a browser reports them
+    const nearEnd = video => {
+      video.duration = 27;
+      video.currentTime = 20;
+      video.dispatch('timeupdate');
+    };
+
+    it('buffers the next clip in a hidden standby only near the current one\'s end', () => {
       const screen = createScreenVideo({ ...pages[0], playlist: pages });
       expect(screen.elements).toHaveLength(2);
       const [first, standby] = screen.elements;
       expect(first.loop).toBe(false);
       expect(srcs(first)).toEqual(['/media/a.mp4', '/media/a.webm']);
+      first.duration = 27;
+      first.currentTime = 2;
+      first.dispatch('timeupdate');
       expect(srcs(standby)).toEqual([]);
-      first.dispatch('playing');
+      nearEnd(first);
       expect(srcs(standby)).toEqual(['/media/b.mp4', '/media/b.webm']);
       expect(standby.preload).toBe('auto');
+    });
+
+    it('drops a standby still buffering when the screen is paused (scrolled away)', () => {
+      const screen = createScreenVideo({ ...pages[0], playlist: pages });
+      const [first, standby] = screen.elements;
+      nearEnd(first);
+      standby.readyState = 1;
+      screen.pause();
+      expect(srcs(standby)).toEqual([]);
+      expect(standby.preload).toBe('none');
+      // Buffers again next time it nears the end
+      nearEnd(first);
+      expect(srcs(standby)).toEqual(['/media/b.mp4', '/media/b.webm']);
     });
 
     it('swaps to the buffered standby at the end, retargets the texture and wraps around', () => {
@@ -175,18 +198,20 @@ describe('createScreenVideo', () => {
       const swaps = [];
       screen.onSwap(next => swaps.push(next));
       const [first, second] = screen.elements;
-      first.dispatch('playing');
+      nearEnd(first);
       second.readyState = 4;
       first.dispatch('ended');
       expect(screen.video).toBe(second);
       expect(screen.texture.image).toBe(second);
       expect(second.paused).toBe(false);
       expect(swaps).toEqual([second]);
-      // The finished element now buffers the clip after next
+      // The finished element buffers the clip after next once the new one nears its end
+      nearEnd(second);
       expect(srcs(first)).toEqual(['/media/c.mp4', '/media/c.webm']);
       first.readyState = 4;
       second.dispatch('ended');
       expect(screen.video).toBe(first);
+      nearEnd(first);
       expect(srcs(second)).toEqual(['/media/a.mp4', '/media/a.webm']);
       second.readyState = 4;
       first.dispatch('ended');
