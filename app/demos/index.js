@@ -1,5 +1,6 @@
 import { projects } from '~/content';
 import { createDemos } from './loader';
+import { decodePoster } from './posters';
 
 // One loader per demo
 const loaders = {
@@ -13,8 +14,17 @@ const loaders = {
 // Projects without a demo yet show the "coming soon" poster
 const comingSoon = () => import('./coming-soon');
 
-export const { demos, preloadDemo } = createDemos(
+const created = createDemos(
   loaders,
   comingSoon,
   projects.map(({ id }) => id)
 );
+
+export const { demos } = created;
+export { decodePoster, posterFor } from './posters';
+
+// Hover or focus on a demo's trigger fetches its code and warms its poster at once
+export function preloadDemo(id) {
+  decodePoster(id);
+  return created.preloadDemo(id);
+}

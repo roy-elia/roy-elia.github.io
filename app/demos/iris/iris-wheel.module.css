@@ -14,10 +14,11 @@
     sans-serif;
   color: #1d1d1f;
   opacity: 0;
-  /* The app springs the wheel open from a third of its size */
+  /* The app springs the wheel open from a third of its size. No will-change: a layer promoted
+     ahead of time keeps the raster it was given at scale(0.3), so the open wheel showed blurry
+     petals and labels. The transition composites the move by itself and redraws sharp at rest. */
   transform: scale(0.3);
   transition: transform 300ms var(--spring), opacity 160ms ease-out;
-  will-change: transform;
   pointer-events: none;
 }
 

@@ -1,5 +1,6 @@
-import iphone11 from '~/assets/iphone-11.glb';
-import macbookPro from '~/assets/macbook-pro.glb';
+// Built by scripts/build-device-models.mjs
+import iphoneProMax from '~/assets/iphone-pro-max.glb';
+import macbookPro16 from '~/assets/macbook-pro-16.glb';
 
 export const ModelAnimationType = {
   SpringUp: 'spring-up',
@@ -8,14 +9,14 @@ export const ModelAnimationType = {
 
 export const deviceModels = {
   phone: {
-    url: iphone11,
+    url: iphoneProMax,
     width: 374,
     height: 512,
     position: { x: 0, y: 0, z: 0 },
     animation: ModelAnimationType.SpringUp,
   },
   laptop: {
-    url: macbookPro,
+    url: macbookPro16,
     width: 1280,
     height: 800,
     position: { x: 0, y: 0, z: 0 },

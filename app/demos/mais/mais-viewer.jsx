@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import styles from './mais-viewer.module.css';
+import { DeviceStatus } from '../device-status';
+import { frameZoomSupported } from '../frame-zoom';
 
 export const LIVE_URL = 'https://mais-frontend-psi.vercel.app';
 // No load event by then: say so and offer the quick try
@@ -10,7 +12,7 @@ const PHONE_WIDTH = 390;
 const NARROW_SCREEN = 560;
 
 export const SAMPLE_COMMENT =
-  'Just got the new iPhone 4 and FaceTime is honestly mind blowing';
+  'Anyone else stuck at home in quarantine? Zoom calls all day';
 
 export const MODES = [
   ['live', 'Live'],
@@ -25,6 +27,12 @@ export function liveStatus(state, event) {
   if (event === 'error') return state === 'ready' ? state : 'failed';
   return state;
 }
+
+// CSS zoom scales the page inside the frame as the browser draws it, so its text is
+// painted at the final size. transform: scale() painted the 1280 px page and then
+// shrank the pixels, which left the live site blurry (the Casa viewer does the same).
+// WebKit lays a zoomed frame out at the wrong width, so it gets the transform (frame-zoom.js).
+const zoomSupported = frameZoomSupported;
 
 // useLayoutEffect warns during the build-time render
 const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -69,10 +77,10 @@ function LiveSite({ status, onStatus }) {
         <iframe
           className={styles.frame}
           src={LIVE_URL}
-          title="When was this written? (live site)"
+          title="Chronolex (live site)"
           width={fit.width}
           height={fit.height}
-          style={{ transform: `scale(${fit.scale})` }}
+          style={zoomSupported() ? { zoom: fit.scale } : { transform: `scale(${fit.scale})` }}
           onLoad={() => report.current('load')}
           onError={() => report.current('error')}
         />
@@ -142,6 +150,7 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
       {mode === 'live' ? (
         <figure className={styles.device}>
           <div className={styles.bezel}>
+            <DeviceStatus kind="laptop" />
             <div className={styles.screen}>
               <LiveSite status={status} onStatus={onStatus} />
             </div>

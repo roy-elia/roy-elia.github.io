@@ -144,4 +144,40 @@ describe('createScreenVideo', () => {
     expect(SCREEN_PLAYBACK_RATE).toBeLessThan(1);
     expect(createScreenVideo({ ...sources, playbackRate: 1 }).video.playbackRate).toBe(1);
   });
+
+  describe('with a playlist', () => {
+    const pages = [
+      { webm: '/media/a.webm', mp4: '/media/a.mp4' },
+      { webm: '/media/b.webm', mp4: '/media/b.mp4' },
+      { webm: '/media/c.webm', mp4: '/media/c.mp4' },
+    ];
+    const srcs = video => video.children.map(s => s.src);
+
+    beforeEach(() => vi.stubGlobal('fetch', vi.fn(() => Promise.resolve())));
+
+    it('does not loop one clip, but moves to the next at its end and wraps to the first', () => {
+      const { video } = createScreenVideo({ ...pages[0], playlist: pages });
+      expect(video.loop).toBe(false);
+      expect(srcs(video)).toEqual(['/media/a.mp4', '/media/a.webm']);
+      video.dispatch('ended');
+      expect(srcs(video)).toEqual(['/media/b.mp4', '/media/b.webm']);
+      expect(video.paused).toBe(false);
+      video.dispatch('ended');
+      video.dispatch('ended');
+      expect(srcs(video)).toEqual(['/media/a.mp4', '/media/a.webm']);
+    });
+
+    it('fetches the next clip ahead once a clip plays, once per clip', () => {
+      const { video } = createScreenVideo({ ...pages[0], playlist: pages });
+      video.dispatch('playing');
+      video.dispatch('playing');
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch.mock.calls[0][0]).toBe('/media/b.mp4');
+    });
+
+    it('a one-entry playlist is an ordinary loop', () => {
+      const { video } = createScreenVideo({ ...pages[0], playlist: [pages[0]] });
+      expect(video.loop).toBe(true);
+    });
+  });
 });

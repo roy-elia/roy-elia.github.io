@@ -13,6 +13,7 @@ export const about = {
 export const projects = [
   {
     id: 'casa',
+    category: 'Commerce',
     badge: 'Built on Shopify',
     title: 'Casa Di Lumo',
     description:
@@ -25,6 +26,7 @@ export const projects = [
   },
   {
     id: 'pipeline',
+    category: 'Agents',
     title: 'AlcarazAttack AI pipeline',
     description:
       'A 5-agent LangGraph pipeline that makes tennis Shorts, with SHA-256-bound human approval in Telegram and fail-closed publishing.',
@@ -35,10 +37,11 @@ export const projects = [
       { label: 'YouTube channel', href: 'https://www.youtube.com/@AlcarazAttack' },
     ],
     simulated: false,
-    note: 'The phone rebuilds a real approval request in the bot’s own wording: tap Approve or Reject to see what the pipeline does next. The laptop shows the channel’s public Shorts: scroll, sort and play any of them.',
+    note: 'The phone rebuilds a real approval request in the bot’s own wording: tap Approve or Reject to see what the pipeline does next. The laptop is the channel’s public page: browse its Shorts, videos, playlists and posts, ranked from most to least viewed, and play any of them.',
   },
   {
     id: 'iris',
+    category: 'macOS',
     title: 'Iris',
     description:
       'A macOS menu-bar app where you drag a file onto a radial wheel to convert it, with pinned, bundled tools.',
@@ -55,20 +58,22 @@ export const projects = [
   },
   {
     id: 'mais',
-    title: 'When was this written?',
+    category: 'ML',
+    title: 'Chronolex',
     description:
       'A RoBERTa model that guesses when a piece of text was written: 85%+ accuracy at telling older comments from newer ones, deployed live.',
     device: 'laptop',
     stack: ['RoBERTa', 'FastAPI', 'Next.js'],
     links: [
       { label: 'Live app', href: 'https://mais-frontend-psi.vercel.app' },
-      { label: 'Code', href: 'https://github.com/roy-elia/MAISProject' },
+      { label: 'Code', href: 'https://github.com/roy-elia/chronolex' },
     ],
     simulated: false,
     note: 'The real site, running inside the laptop screen. Scroll to the demo and type your own comment.',
   },
   {
     id: 'clipper',
+    category: 'Clipboard',
     title: 'Clipper',
     description:
       'A Mac clipboard manager with pinboards and Paste Stack, and a local MCP server with 11 tools for Claude.',

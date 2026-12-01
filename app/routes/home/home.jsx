@@ -83,7 +83,6 @@ export const links = () => {
 
 export const meta = () => {
   return baseMeta({
-    title: 'Developer',
     description: `${config.name} — AI agent engineer and Shopify developer. Try every project live.`,
   });
 };
@@ -201,6 +200,7 @@ export const Home = () => {
             description={project.description}
             stack={project.stack}
             badge={project.badge}
+            category={project.category}
             buttonText={link?.label}
             buttonLink={link?.href}
             demoId={project.id}

@@ -1,5 +1,6 @@
 import { Button } from '~/components/button';
 import { Divider } from '~/components/divider';
+import { DecoderText } from '~/components/decoder-text';
 import { Heading } from '~/components/heading';
 import { deviceModels } from '~/components/model/device-models';
 import { preloadDemo } from '~/demos';
@@ -8,15 +9,19 @@ import { Text } from '~/components/text';
 import { useTheme } from '~/components/theme-provider';
 import { Transition } from '~/components/transition';
 import { Loader } from '~/components/loader';
-import { useWindowSize } from '~/hooks';
-import { Suspense, lazy, useRef, useState } from 'react';
+import { useInViewport, useWindowSize } from '~/hooks';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { loadImageFromSrcSet } from '~/utils/image';
 import { media } from '~/utils/style';
 import { useHydrated } from '~/hooks/useHydrated';
 import styles from './project-summary.module.css';
 
-const Model = lazy(() =>
-  import('~/components/model').then(module => ({ default: module.Model }))
-);
+const importModel = () => import('~/components/model');
+const Model = lazy(() => importModel().then(module => ({ default: module.Model })));
+
+// A viewport ahead of the section: fetch the 3D code, the device and its screen still
+// before the section scrolls in, so the device is ready when it appears
+const nearViewportOptions = { rootMargin: '100% 0px' };
 
 export function ProjectSummary({
   id,
@@ -27,6 +32,7 @@ export function ProjectSummary({
   description,
   stack,
   badge,
+  category,
   model,
   buttonText,
   buttonLink,
@@ -37,6 +43,10 @@ export function ProjectSummary({
 }) {
   const [focused, setFocused] = useState(false);
   const [modelLoaded, setModelLoaded] = useState(false);
+  // The 3D scene mounts a viewport ahead (hidden until the section shows), in idle
+  // time: creating its WebGL context and compiling its shaders then happens between
+  // frames, not on the frame the section scrolls in
+  const [sceneMounted, setSceneMounted] = useState(false);
   const modelRef = useRef();
   const { theme } = useTheme();
   const { width } = useWindowSize();
@@ -45,7 +55,47 @@ export function ProjectSummary({
   const isMobile = width <= media.tablet;
   const indexText = index < 10 ? `0${index}` : index;
   const phoneSizes = `(max-width: ${media.tablet}px) 30vw, 20vw`;
-  const laptopSizes = `(max-width: ${media.tablet}px) 80vw, 40vw`;
+  // The laptop's still is also what the dive zooms to fill the window, so pick the
+  // candidate for the full window width, not the resting screen's (40vw picked the
+  // 1280 px still at 1440 @2x, then the dive stretched it to 2880 px)
+  const laptopSizes = '100vw';
+  const nearViewport = useInViewport(sectionRef, true, nearViewportOptions);
+
+  useEffect(() => {
+    if (!nearViewport || !isHydrated) return;
+    let idleHandle;
+    const preloadScene = () => {
+      importModel()
+        .then(() => {
+          idleHandle =
+            'requestIdleCallback' in window
+              ? requestIdleCallback(() => setSceneMounted(true), { timeout: 1000 })
+              : setTimeout(() => setSceneMounted(true), 200);
+        })
+        .catch(() => {});
+      for (const { url, texture } of getSceneProps().models) {
+        // Same URLs the Model loads later: they come from the HTTP and image caches
+        fetch(url, { priority: 'low' }).catch(() => {});
+        loadImageFromSrcSet({ src: texture.placeholder }).catch(() => {});
+        loadImageFromSrcSet(texture).catch(() => {});
+      }
+    };
+    // Not on first load: the first section sits within a viewport of the fold, and
+    // fetching its 3D code before the visitor moves would slow the intro. The first
+    // scroll still gives a full viewport of head start.
+    const cancelIdle = () =>
+      'requestIdleCallback' in window ? cancelIdleCallback(idleHandle) : clearTimeout(idleHandle);
+    if (window.scrollY > 0) {
+      preloadScene();
+      return cancelIdle;
+    }
+    window.addEventListener('scroll', preloadScene, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('scroll', preloadScene);
+      cancelIdle();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nearViewport, isHydrated]);
 
   function handleModelLoad() {
     setModelLoaded(true);
@@ -201,19 +251,17 @@ export function ProjectSummary({
     };
   }
 
-  // Says the device is a way in, once it has arrived. The device button's label already
-  // says this to assistive tech, so the pill is hidden from it.
-  function renderHint(visible) {
+  // The project's topic in one word, set large behind the device: the top of the screen
+  // overlaps its foot. It decodes in once the section is in view.
+  function renderCategory(visible) {
     return (
       <span
         aria-hidden
-        className={styles.hint}
-        data-visible={visible && modelLoaded}
+        className={styles.category}
+        data-visible={visible}
         data-device={model.type}
       >
-        <span className={styles.hintDot} />
-        <span className={styles.hintPointer}>Click to try the live demo</span>
-        <span className={styles.hintTouch}>Tap to try the live demo</span>
+        <DecoderText text={category} start={visible} delay={500} />
       </span>
     );
   }
@@ -224,11 +272,11 @@ export function ProjectSummary({
       <>
         <div className={styles.model} data-device={model.type}>
           {renderFloor(model.type, visible)}
-          {demoId && renderHint(visible)}
+          {category && renderCategory(visible)}
           {!modelLoaded && (
             <Loader center className={styles.loader} data-visible={visible} />
           )}
-          {isHydrated && visible && (
+          {isHydrated && (visible || sceneMounted) && (
             <Suspense>
               <Model
                 alt={model.alt}

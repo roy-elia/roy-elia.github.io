@@ -18,8 +18,12 @@
   position: absolute;
   z-index: 4;
   bottom: 6%;
-  left: 50%;
-  margin: 0;
+  /* Centred by layout, not translateX(-50%): the pill is its own layer (backdrop-filter),
+     and half of an odd width put it on a half pixel, which blurs its text */
+  left: 0;
+  right: 0;
+  width: fit-content;
+  margin: 0 auto;
   padding: 0.45em 1.1em;
   border-radius: 999px;
   color: #fff;
@@ -30,7 +34,6 @@
   background: rgb(30 22 70 / 0.35);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  transform: translateX(-50%);
   pointer-events: none;
   transition: opacity 240ms ease;
 }

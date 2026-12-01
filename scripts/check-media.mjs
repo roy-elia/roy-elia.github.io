@@ -1,5 +1,6 @@
-// Fails (exit 1) if any file in app/media.js is missing, over 1.5 MB, or not 8-12 s long.
-// The home page's Casa loops (a whole page in one pass, scripts/encode-media.mjs) may run 15-40 s, up to 3 MB.
+// Fails (exit 1) if any file in app/media.js is missing, over 2.5 MB, or not 8-12 s long.
+// The home page's Casa loops (a whole page in one pass, scripts/encode-media.mjs) may run 15-40 s, up to 4 MB.
+// Laptop loops must be at least 1920 px wide (the 3D screen spans ~1640 device px on a 2x display).
 import { execFileSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -7,9 +8,11 @@ import { ffmpeg, ffprobe } from './ffmpeg-bin.mjs';
 import sharp from 'sharp';
 import { createServer } from 'vite';
 
-const LIMIT = 1_572_864;
-const CASA_LIMIT = 3_145_728;
-const isCasa = path => /^\/media\/casa-(laptop|phone)\./.test(path);
+const LIMIT = 2_621_440;
+const CASA_LIMIT = 4_194_304;
+const LAPTOP_LOOP_WIDTH = 1920;
+const isLaptopLoop = path => /^\/media\/(casa-laptop|mais|iris|clipper|casa-home\/.*-laptop)\./.test(path);
+const isCasa = path => /^\/media\/(casa-(laptop|phone)|casa-home\/.*)\./.test(path);
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 
 // app/media.js imports JSON, which plain Node ESM cannot do without attributes, so load it through Vite.
@@ -33,7 +36,12 @@ const fail = message => {
 };
 
 const files = [];
-for (const entry of [...Object.values(media.loops), ...Object.values(media.real)]) files.push(...Object.values(entry));
+for (const entry of [...Object.values(media.loops), ...Object.values(media.real)]) {
+  const { playlist, ...clip } = entry;
+  files.push(...Object.values(clip));
+  // Casa's home playlist: every page's laptop and phone pass
+  for (const item of playlist ?? []) files.push(...Object.values(item));
+}
 for (const page of media.casaPages) {
   for (const side of [page.desktop, page.mobile]) {
     files.push(side.webm, side.mp4, side.capture, side.fold);
@@ -72,6 +80,7 @@ for (const path of new Set(files)) {
     .trim()
     .split('x')
     .map(Number);
+  if (isLaptopLoop(path) && w < LAPTOP_LOOP_WIDTH) fail(`${path} is ${w} px wide (need ${LAPTOP_LOOP_WIDTH})`);
   if (h > w) {
     const gray = execFileSync(
       ffmpeg,

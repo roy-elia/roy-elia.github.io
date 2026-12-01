@@ -1,148 +1,61 @@
-// The public Shorts tab of youtube.com/@AlcarazAttack, read on 2026-11-30: its first 48
-// Shorts sorted by Popular and by Latest, as [video id, title, views as YouTube shows them].
-// Refresh by reading the channel's Shorts tab again; never edit a count by hand.
+// The public page of youtube.com/@AlcarazAttack: every Short, video, playlist and post,
+// read by scripts/fetch-channel.mjs into channel-listing.json. Views are as YouTube shows
+// them on its listings (rounded). Refresh with `node scripts/fetch-channel.mjs`; never edit
+// a count by hand.
+import listing from './channel-listing.json';
+
+const [handle, subscribers, videoCount] = listing.meta;
+
 export const CHANNEL = {
   name: 'Alcaraz Attack',
-  handle: '@AlcarazAttack',
+  handle,
   url: 'https://www.youtube.com/@AlcarazAttack',
-  subscribers: '2.11K subscribers',
-  videos: '320 videos',
-  asOf: 'Nov 30, 2026',
+  subscribers,
+  videos: videoCount,
+  description: 'Daily ATP Edits | Powered by @AlcarazAttack',
+  asOf: listing.asOf,
   avatar: '/media/pipeline-avatar.jpg',
+  banner: '/media/pipeline-banner.jpg',
 };
 
-const toShort = ([id, title, views]) => ({ id, title, views });
+// 1500000 -> "1.5M", 541000 -> "541K", 1100 -> "1.1K", 176 -> "176", as YouTube writes them
+export function formatViews(count) {
+  const short = (value, unit) =>
+    `${value < 10 ? Math.round(value * 10) / 10 : Math.round(value)}${unit}`;
+  if (count >= 1e9) return short(count / 1e9, 'B');
+  if (count >= 1e6) return short(count / 1e6, 'M');
+  if (count >= 1e3) return short(count / 1e3, 'K');
+  return String(count);
+}
 
-export const POPULAR = [
-  ['E2w-7TV9j4E', 'Top 10 Federer Shots That Shook the US Open 😳🔥', '1.5M'],
-  ['_8yxdsOK3uY', 'Top 10 Roger Federer Impossible Shots 🎾 (Part 1)', '541K'],
-  ['7QXPwSYE68A', 'Roger Federer Finally Reveals The Reason He Retired…', '529K'],
-  ['fi5l3DT1TpA', 'Top 10 Most Applauded Tennis Points EVER! (Part 1)', '439K'],
-  ['wOx5gHY72Qs', 'When Alcaraz ended the Nadal era 🇪🇸', '125K'],
-  ['X3s8aEoODFI', 'Alcaraz vs Sinner INSANE 25-Shot Rally at US Open 2025 🎾🔥', '112K'],
-  ['0tCpkiYqY9k', 'Coldest Tennis Celebrations', '103K'],
-  ['tl7LPHRjXu0', 'Tomic called Federer "old and slow"', '97K'],
-  [
-    'HPhv6Lu6ptU',
-    'You Won’t Believe These Roger Federer Shots from 2004 - 2024! 😳🔥 (Part 1)',
-    '88K',
-  ],
-  ['RgNTYgSEuM4', 'Top 10 Fastest Federer Shots 😳🔥 - Part 1', '80K'],
-  ['4415CvM8IoQ', 'Top 10 Federer Shots That Broke Tennis Logic 😳🔥 (Part 2)', '67K'],
-  [
-    'PGHEjDueqdM',
-    'Roger Federer Breaks Down Remembering the Coach Who Never Saw His Glory 😢',
-    '64K',
-  ],
-  ['Fj0rCVpP9QM', 'When Federer Made Djokovic Beg God for Mercy 😳🙏', '54K'],
-  [
-    'BTzpgNJv5AM',
-    'Top 10 Emotional Tennis Moments You’ll Never Forget 😢 (Part 2)',
-    '48K',
-  ],
-  ['-3Yvevaboq8', 'Tsitsipas Loses It After Medvedev’s Savage Winner', '47K'],
-  ['XpAPuELuRis', 'Sinner Falls Mid-Rally… Then Hits an UNREAL Winner! 😳🔥', '46K'],
-  [
-    'Unzo3wNSpds',
-    'Roger Federer’s Emotional Last Grand Slam Match – A Farewell to Greatness!',
-    '44K',
-  ],
-  [
-    '_Sh5H3uAI0I',
-    'Top 10 Roger Federer Ankle-Breaking Shots (Part 1 Will Shock You)',
-    '41K',
-  ],
-  ['Z-PfqAPS0jc', 'Tsitsipas’ Backhand So Bad It Deserves an Apology 💀', '36K'],
-  ['eXqnV050PAU', 'When Federer Turned Tennis Into Ankle-Breaking Art', '36K'],
-  ['rcG3vBHPdVE', 'This is what peak tennis looks like', '35K'],
-  ['qy83-o9CDfo', 'No One Could Beat the Big 4…  🎾', '34K'],
-  ['qYITQXYfCP8', 'Roger Federer Was BUILT DIFFERENT! 🐐🎾', '33K'],
-  ['Z5wNl5Fnk84', 'Top 10 Alcaraz Shots (Part 1) 🎾🔥', '33K'],
-  ['h7pK6xhW_k0', 'Top 10 Roger Federer Ankle Breakers (Part 2)', '28K'],
-  ['OSeVrj6BmwM', 'The day Federer humbled Baby Fed', '26K'],
-  ['c4L3tqbBKyM', 'Top 10 Carlos Alcaraz Shots (Part 2) 🎾🔥', '26K'],
-  ['eVsmDPErCvc', 'Kyrgios slices past Alcaraz!', '25K'],
-  ['AEhvJRy_ITc', 'Sinner Strikes Back at Tiafoe 🥶', '25K'],
-  ['qhCF9UHD7WQ', 'Roger Federer Exposes the Truth Behind “Effortless” Tennis 🎾', '24K'],
-  ['W8B2pPR8RyM', 'Federer slices return, Sinner counters', '24K'],
-  [
-    'x25Ucl1tpN0',
-    'Top 10 Tennis Trickshots You’ll Watch Twice (ATP Pro Moments Part 1)',
-    '24K',
-  ],
-  ['3so0vJH7xmM', 'The Most DISRESPECTFUL Shot in Tennis', '22K'],
-  [
-    'MC-uyAW5WYM',
-    'The End of an Era? Nadal’s Emotional Farewell at Roland Garros 2025 💔',
-    '20K',
-  ],
-  ['OLgJ_Reb5S0', 'Rafael Nadal in 2019 Was Just Built Different…', '20K'],
-  ['i6wgGJwFuxU', 'They Said Federer Wasn’t Fast… Then THIS Happened 😳🔥', '20K'],
-  ['NKgQugFLeQ0', 'Is He Underrated…', '20K'],
-  ['HbI1xtFzAAM', 'Sabalenka Throws Shade at Gauff After Roland Garros Final?', '19K'],
-  ['yTkmdnpiO8w', 'Alcaraz slices forehand crosscourt 🔥', '18K'],
-  [
-    'jWT2c6GUuQM',
-    'Top 10 Tennis Trickshots That Broke the Internet 🌐 (ATP Part 2)',
-    '18K',
-  ],
-  ['1yDYv-tpuec', 'An Alcaraz Winner', '18K'],
-  ['C0qmUJzhLuI', "When Djokovic Forgets He's a Tennis Player", '17K'],
-  ['9SX4GWL812M', 'When Tennis Was a War: The Birth of Fedal', '16K'],
-  ['fNY6J22OAqw', 'Was it an Accident⁉️', '15K'],
-  ['aChP9n_Qaaw', "When Tennis Players Forget They're On Camera", '15K'],
-  ['t8jPnMu_cK4', "POV: You're Watching Federer Do the Impossible", '14K'],
-  ['rYrkYgxgflI', 'Wait… Did Federer Just Call Djokovic the GOAT?! 👀🎾', '14K'],
-  ['kEgCwBmH2c8', 'The Greatest Talent Tennis Never Got to See Fully', '13K'],
-].map(toShort);
+const item = (id, kind = 'short') => {
+  const [title, count] = listing.items[id];
+  return { id, title, count, views: formatViews(count), kind };
+};
+const byViews = list => [...list].sort((a, b) => b.count - a.count);
 
-export const LATEST = [
-  ['ERwP6GMP7rQ', 'Tennis Rally Saves Look Unreal 🔥', '1.1K'],
-  ['8EowS2c4Uc4', 'Alcaraz Rally Gets Wild 🔥', '1.4K'],
-  ['_K_1IkCksdE', 'Tennis rally breaks down fast 🔥', '1.6K'],
-  ['AT2-BVV76Mw', 'Alcaraz Stretched Wide Rally 🔥', '1.4K'],
-  ['IZqMFMN6G7s', 'Alcaraz Rally Keeps Building 🔥', '1.4K'],
-  ['hHo3k7GODo4', 'Tennis Rally Footwork Shines 🔥', '1.3K'],
-  ['0LHHTPMT40g', 'Nadal Forehand Sets Up Magic 🔥', '1.3K'],
-  ['Ey_IfqB_kls', "Nadal Shows It's Not Just 🔥", '2K'],
-  ['deAALnUl_SM', 'Federer US Open Rally 🔥', '4K'],
-  ['MgIfclqOUUQ', 'Basel Rally Save Is Unreal 🔥', '1.3K'],
-  ['pdA0ps1EpkU', 'Ben Shelton Builds the Point 🔥', '1.4K'],
-  ['f5mpVVIjftQ', 'Tennis Rally Deception Shot 🔥', '1.6K'],
-  ['GU57vxulYeE', 'Kyrgios vs Alcaraz Point 🔥', '1.5K'],
-  ['jvwSK3VN5jI', 'Tennis Point With Icy Calm 🔥', '1.5K'],
-  ['Lw4EnUOEdaE', 'US Open Rally Gets Intense 🔥', '1.5K'],
-  ['Rd_3Qmsxn2s', 'Tennis Rally Finishes Wild 🔥', '2.5K'],
-  ['QnwmOx3cp0s', 'Alcaraz Cincinnati Rally Payoff 🔥', '2.5K'],
-  ['eVVtH092pjQ', "Zverev's Shot Choice Flips Rally 🔥", '1.6K'],
-  ['YgT9o_bjhqg', 'Sinner Indian Wells Rally Builds 🔥', '1.7K'],
-  ['PH6jb7EueyM', 'Acrobatic Tennis Rally Shot 🔥', '2.2K'],
-  ['DXj6tz3ePPI', 'Indian Wells Rally Payoff 🔥', '2.5K'],
-  ['kYWmlv4L2Ww', 'US Open Drop Shot Art 🔥', '1.8K'],
-  ['TYPhSQKUpS0', 'Impossible Tennis Rally Shots 🔥', '3.6K'],
-  ['2VjO81l62ek', 'Rally Reflexes Tennis Edit 🔥', '1.7K'],
-  ['UOpF1BfeUfw', 'Tennis Rally Shot Replay 🔥', '1.4K'],
-  ['3CbBUcLiJK0', 'Madrid Open Rally Reaches Its 🔥', '1.6K'],
-  ['0lAaTgChwPE', 'Deminaur De Minaur defense flips 🔥', '160'],
-  ['XAlAvjv7_dM', 'Impossible Tennis Defense Rally 🔥', '127'],
-  ['JmXVQ-mmMAs', 'Tennis Point Survival Rally 🔥', '176'],
-  ['Uuw2WVMp33U', 'Indian Wells Rally Reply Is 🔥', '3.4K'],
-  ['5vFG9Jj5VjI', 'Cincinnati Rally Gets Sassy 🔥', '49'],
-  ['p0lwvf5nTBQ', 'Tennis Rally Edit Keeps Building 🔥', '53'],
-  ['cLGJbZLw5HU', 'Alcaraz slices past opponent 🔥', '71'],
-  ['XGMFUv3lfYk', 'Nadal rally tennis point 🔥', '38'],
-  ['DR4hQ2gZrVw', 'Alcaraz rallies past Deminaur 🔥', '155'],
-  ['XAyDQL-CfIE', "Nadal's Epic Rally tennis 🔥", '1.8K'],
-  ['tgeqnTwelSw', 'Alcaraz Rally tennis point 🔥', '1.4K'],
-  ['7rErI1W-z7g', 'Alcaraz slices past Rune 🔥', '1.8K'],
-  ['U_cPoHCiAJA', "Nadal's Epic Rally tennis 🔥", '1K'],
-  ['DO3p8psp4ok', 'Djokovic slices past Sinner 🔥', '1.1K'],
-  ['izrCMxo0VS4', 'Alcaraz vs Thiem tennis 🔥', '1.2K'],
-  ['wtmDOsz433w', 'Alcaraz slices past De Minaur 🔥', '4.5K'],
-  ['vvW_yyUrUrg', 'Kyrgios slices past opponent 🔥', '3.2K'],
-  ['1slaWrBOl98', 'Alcaraz rally tennis point 🔥', '5.9K'],
-  ['C0KLfnSQCgw', 'Kyrgios rally tennis point 🔥', '65'],
-  ['OZuAuVfTQFU', 'Djokovic rally tennis point 🔥', '4.1K'],
-  ['yTkmdnpiO8w', 'Alcaraz slices forehand crosscourt 🔥', '18K'],
-  ['7P-WwMPdwJI', 'Federer slices past Djokovic 🔥', '89'],
-].map(toShort);
+// Shorts tab: newest first as listed; Popular is most to least viewed
+export const LATEST = listing.shorts.map(id => item(id));
+export const OLDEST = [...LATEST].reverse();
+export const POPULAR = byViews(LATEST);
+
+export const VIDEOS = byViews(
+  listing.videos.map(({ id, duration }) => ({ ...item(id, 'video'), duration }))
+);
+
+// Each playlist's items ranked by views; the cover is its first item, as on YouTube
+export const PLAYLISTS = byViews(
+  listing.playlists.map(list => {
+    const items = byViews(list.items.map(id => item(id)));
+    return {
+      id: list.id,
+      title: list.title,
+      description: list.description,
+      cover: list.items[0],
+      items,
+      count: items.reduce((sum, short) => sum + short.count, 0),
+    };
+  })
+);
+
+export const POSTS = listing.posts;

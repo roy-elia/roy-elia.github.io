@@ -4,7 +4,7 @@ const projects = [
   { id: 'casa', title: 'Casa Di Lumo' },
   { id: 'pipeline', title: 'AlcarazAttack AI pipeline' },
   { id: 'iris', title: 'Iris' },
-  { id: 'mais', title: 'When was this written?' },
+  { id: 'mais', title: 'Chronolex' },
   { id: 'clipper', title: 'Clipper' },
 ];
 
@@ -545,10 +545,29 @@ test('the pipeline demo: the bot’s review on the phone, the channel on the lap
   await expect(laptop.locator('iframe')).toHaveCount(0);
   await laptop.getByRole('button', { name: /^Play "Top 10 Federer Shots/ }).click();
   await expect(laptop.locator('iframe')).toHaveAttribute('src', /embed\/E2w-7TV9j4E/);
-  // The Latest tab lists the newest Shorts; a card plays its Short in the same player
+  // The Shorts tab sorts by views or date; a card opens the player over the page, and Next
+  // steps to the following Short in that order
+  await laptop.getByRole('tab', { name: 'Shorts' }).click();
   await laptop.getByRole('button', { name: 'Latest' }).click();
   await laptop.locator('li button').first().click();
-  await expect(laptop.locator('iframe')).not.toHaveAttribute('src', /E2w-7TV9j4E/);
+  const player = laptop.getByRole('dialog', { name: /^Playing / });
+  await expect(laptop.locator('iframe')).toHaveCount(1);
+  await expect(player.locator('iframe')).not.toHaveAttribute('src', /E2w-7TV9j4E/);
+  await player.getByRole('button', { name: 'Next' }).click();
+  await expect(player).toContainText('2 of');
+  await player.getByRole('button', { name: /Back to channel/ }).click();
+  await expect(player).toHaveCount(0);
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  // Every tab has its own content
+  for (const [name, text] of [
+    ['Videos', 'Unbelievable Tennis Shots'],
+    ['Playlists', 'GOAT Moments'],
+    ['Posts', 'Who’s going to win Wimbledon 2025?'],
+  ]) {
+    await laptop.getByRole('tab', { name }).click();
+    await expect(laptop.getByRole('tabpanel')).toContainText(text);
+  }
+  await laptop.getByRole('tab', { name: 'Home' }).click();
 
   // Reject asks why; each reason names the step the run goes back to, and nothing publishes
   await phone.getByRole('button', { name: 'Reject', exact: true }).click();
@@ -576,12 +595,12 @@ test('approving in the pipeline chat publishes the Short on the laptop', async (
     await expect(item).toHaveAttribute('data-state', 'done');
   }
   await expect(phone.getByText('Update: Published successfully.')).toBeVisible();
-  // The laptop shows the approved Short, and Popular marks its card
+  // The laptop pins the approved Short on Home, and the Shorts grid marks its card
   await expect(laptop.getByText('Just published from Telegram')).toBeVisible();
   await expect(
     laptop.getByRole('button', { name: /^Play "Alcaraz slices forehand crosscourt/ })
   ).toBeVisible();
-  await laptop.getByRole('button', { name: 'Find in Popular' }).click();
+  await laptop.getByRole('button', { name: 'Find in Shorts' }).click();
   await expect(laptop.locator('li button[data-new="true"]')).toBeVisible();
   // Replay resets both devices
   await replay.click();
@@ -608,8 +627,16 @@ test('a laptop + phone dive lands its screens on the demo frames', async ({ page
       ?.__diveHandle;
     const edges = r => ({ left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height });
     const frame = dialogNode.querySelector('[data-frame="laptop"] [data-frame-screen]');
+    // The screen under the menu-bar strip (a top border), as the 3D screen is
+    const box = frame.getBoundingClientRect();
+    const content = {
+      x: box.x + frame.clientLeft,
+      y: box.y + frame.clientTop,
+      width: frame.clientWidth,
+      height: frame.clientHeight,
+    };
     return {
-      frame: edges(frame.getBoundingClientRect()),
+      frame: edges(content),
       screen: handle ? edges(handle.getScreenRect(0)) : null,
     };
   });

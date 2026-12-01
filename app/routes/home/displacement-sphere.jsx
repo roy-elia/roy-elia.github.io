@@ -83,9 +83,10 @@ export const DisplacementSphere = props => {
       failIfMajorPerformanceCaveat: true,
     });
     renderer.current.setSize(innerWidth, innerHeight);
-    // Phones get a lighter sphere: fewer vertices and a half-resolution canvas
+    // Phones get a slightly lighter mesh, but the same full-resolution canvas: at half
+    // resolution and 48 segments the sphere broke into visible blocks and jagged facets
     const light = innerWidth <= media.mobile;
-    renderer.current.setPixelRatio(light ? 0.5 : 1);
+    renderer.current.setPixelRatio(1);
     renderer.current.outputColorSpace = LinearSRGBColorSpace;
 
     camera.current = new PerspectiveCamera(54, innerWidth / innerHeight, 0.1, 100);
@@ -106,7 +107,7 @@ export const DisplacementSphere = props => {
     };
 
     startTransition(() => {
-      geometry.current = new SphereGeometry(32, light ? 48 : 128, light ? 48 : 128);
+      geometry.current = new SphereGeometry(32, light ? 96 : 128, light ? 96 : 128);
       sphere.current = new Mesh(geometry.current, material.current);
       sphere.current.position.z = 0;
       sphere.current.modifier = Math.random();

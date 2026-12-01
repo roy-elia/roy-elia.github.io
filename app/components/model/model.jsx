@@ -26,6 +26,7 @@ import {
   SRGBColorSpace,
   Scene,
   ShaderMaterial,
+  Vector2,
   Vector3,
   WebGLRenderTarget,
   WebGLRenderer,
@@ -36,9 +37,9 @@ import { classes, cssProps, numToMs } from '~/utils/style';
 import {
   cleanRenderer,
   cleanScene,
+  loadScreenTexture,
   modelLoader,
   removeLights,
-  textureLoader,
 } from '~/utils/three';
 import { ModelAnimationType } from './device-models';
 import {
@@ -56,6 +57,8 @@ import {
   unionScreens,
 } from '~/components/dive/dive-math';
 import { createFrameCoalescer } from './frame-coalescer';
+import { getPixelRatio } from './pixel-ratio';
+import { sharpenScreenMaterial } from './screen-material';
 import { createScreenVideo } from './screen-video';
 import { acquireSlot, onSlotFreed, releaseSlot } from './video-slots';
 import { throttle } from '~/utils/throttle';
@@ -65,25 +68,42 @@ const MeshType = {
   Frame: 'Frame',
   Logo: 'Logo',
   Screen: 'Screen',
+  // The phone's status bar: samples the top row of whatever the screen shows
+  StatusTint: 'StatusTint',
 };
 
 // Start fetching screen recordings half a viewport before the model scrolls in
 const nearViewportOptions = { rootMargin: '50%' };
+
+// compile() only reads a camera's layers: any camera with the default layers will do
+const compileCamera = new PerspectiveCamera();
 // Module constant: inline options would recreate the observer on every render
 const inViewportOptions = { threshold: 0.2 };
 
 // Above the navbar (--zIndex4): the dive owns the whole window. The demo that takes
 // over at the end of a dive must stack above this.
 const diveZIndex = 'var(--zIndex5, 64)';
-// Device pixels, capped at 2 at rest and 1.5 for the full-window dive
-const maxRestPixelRatio = 2;
-const maxDivePixelRatio = 1.5;
-const getPixelRatio = max =>
-  Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, max);
+// The current frame's timestamp, shared by every callback of one animation frame
+const frameTime = () =>
+  typeof document === 'undefined' ? null : document.timeline?.currentTime ?? null;
+const sizeScratch = new Vector2();
+// Resizes the drawing buffer only when its size changes: setSize reallocates (and
+// clears) the buffer even when nothing changed
+function sizeRenderer(renderer, width, height) {
+  const ratio = getPixelRatio(width, height);
+  const size = renderer.getSize(sizeScratch);
+  if (renderer.getPixelRatio() === ratio && size.x === width && size.y === height) return;
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(width, height);
+}
+// A screen recording whose play() was refused is tried again this often, this many times
+const playRetryDelay = 2000;
+const maxPlayRetries = 3;
 // The contact shadow is re-baked this long after the tilt stops moving
 const shadowSettleDelay = 150;
-// A screen texture sampled without mipmaps gains little past this
-const maxScreenAnisotropy = 4;
+// The screen is seen at a slant at rest; full anisotropy keeps its text from smearing
+// along the tilt (16 is the most any GPU offers)
+const maxScreenAnisotropy = 16;
 // An ancestor with its own z-index is a stacking context that traps the fixed canvas
 // at that ancestor's level, so the section's text drew over the diving device. Lift each
 // such ancestor for the dive; endDive puts their inline z-index back.
@@ -248,14 +268,18 @@ export const Model = forwardRef(function Model(
     renderer.current = new WebGLRenderer({
       canvas: canvas.current,
       alpha: true,
-      antialias: false,
+      // The devices are mostly long thin edges (bezels, the island, keys): without MSAA
+      // they stair-step, worst on 1x screens
+      antialias: true,
       powerPreference: 'high-performance',
       failIfMajorPerformanceCaveat: true,
     });
 
-    renderer.current.setPixelRatio(getPixelRatio(maxRestPixelRatio));
-    renderer.current.setSize(clientWidth, clientHeight);
+    sizeRenderer(renderer.current, clientWidth, clientHeight);
     renderer.current.outputColorSpace = SRGBColorSpace;
+    // Checking a shader for errors asks the GPU and waits for its answer: a stall of
+    // tens of ms per shader, on the frame a device first draws. Keep it for development.
+    renderer.current.debug.checkShaderErrors = !!import.meta.env?.DEV;
 
     camera.current = new PerspectiveCamera(36, clientWidth / clientHeight, 0.1, 100);
     camera.current.position.set(cameraPosition.x, cameraPosition.y, cameraPosition.z);
@@ -360,6 +384,16 @@ export const Model = forwardRef(function Model(
 
     verticalBlurMaterial.current = new ShaderMaterial(VerticalBlurShader);
     verticalBlurMaterial.current.depthTest = false;
+
+    // Compile the contact shadow's shaders now, in the background where the browser
+    // supports it (KHR_parallel_shader_compile), so the first frame that bakes the
+    // shadow does not stop the page while they compile
+    const warmScene = new Scene();
+    [depthMaterial.current, horizontalBlurMaterial.current, verticalBlurMaterial.current].forEach(
+      material => warmScene.add(new Mesh(planeGeometry, material))
+    );
+    renderer.current.compileAsync(warmScene, shadowCamera.current).catch(() => {});
+    renderer.current.compileAsync(scene.current, camera.current).catch(() => {});
 
     // Mid-dive the dive owns the rotation; the springs sit at 0 until it ends.
     // A tilt frame reuses the baked contact shadow (it lies flat under the
@@ -480,6 +514,10 @@ export const Model = forwardRef(function Model(
   // Anything that moves the model still goes through renderFrame.
   const renderScreen = useCallback(() => {
     if (!renderer.current || !canRender(sceneId)) return;
+    // The dive already drew this frame (with the newest video frame): a second
+    // full-window draw would only double the frame's cost
+    const now = frameTime();
+    if (dive.current && now !== null && dive.current.drawnAt === now) return;
     applyRotation();
     renderer.current.setRenderTarget(null);
     renderer.current.render(scene.current, camera.current);
@@ -644,6 +682,7 @@ export const Model = forwardRef(function Model(
       viewport.height
     );
 
+    state.drawnAt = frameTime();
     // The contact shadow only changes when the model's tilt does
     if (state.rotating) {
       renderFrame();
@@ -699,8 +738,7 @@ export const Model = forwardRef(function Model(
     state.viewport = viewport;
     if (resized) state.poses.clear();
 
-    renderer.current.setPixelRatio(getPixelRatio(maxDivePixelRatio));
-    renderer.current.setSize(viewport.width, viewport.height);
+    sizeRenderer(renderer.current, viewport.width, viewport.height);
   }, []);
 
   const getScreenRect = useCallback(
@@ -801,8 +839,7 @@ export const Model = forwardRef(function Model(
     cam.up.copy(state.rest.up);
 
     const { clientWidth, clientHeight } = element;
-    renderer.current.setPixelRatio(getPixelRatio(maxRestPixelRatio));
-    renderer.current.setSize(clientWidth, clientHeight);
+    sizeRenderer(renderer.current, clientWidth, clientHeight);
     cam.aspect = clientWidth / clientHeight;
     cam.updateProjectionMatrix();
 
@@ -857,8 +894,7 @@ export const Model = forwardRef(function Model(
       const { clientWidth, clientHeight } = container.current;
 
       // A window moved to another display changes the device pixel ratio
-      renderer.current.setPixelRatio(getPixelRatio(maxRestPixelRatio));
-      renderer.current.setSize(clientWidth, clientHeight);
+      sizeRenderer(renderer.current, clientWidth, clientHeight);
       camera.current.aspect = clientWidth / clientHeight;
       camera.current.updateProjectionMatrix();
 
@@ -931,6 +967,9 @@ const Device = ({
   const reduceMotion = useReducedMotion();
   const placeholderScreen = useRef();
   const screenNode = useRef();
+  const statusTint = useRef();
+  // The clock and icons on it, and the dimmed parts (battery outline)
+  const statusGlyphs = useRef({});
   const videoShown = useRef(false);
   const stillFailed = useRef(false);
   const placeholderFaded = useRef(false);
@@ -941,6 +980,37 @@ const Device = ({
     const promise = new Promise(r => (resolve = r));
     return { promise, resolve };
   });
+
+  // The status bar takes the colour of the top of the page, as Safari tints it: one
+  // average of the still's top rows, set once, so it holds steady while a recording
+  // scrolls the page under it (sampling the live picture striped it like a barcode)
+  const tintFrom = texture => {
+    const tint = statusTint.current;
+    const image = texture?.image;
+    if (!tint || !image?.width) return;
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 16;
+      canvas.height = 1;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      context.drawImage(image, 0, 0, image.width, Math.max(1, image.height * 0.012), 0, 0, 16, 1);
+      const data = context.getImageData(0, 0, 16, 1).data;
+      const rgb = [0, 1, 2].map(c => {
+        let sum = 0;
+        for (let i = c; i < data.length; i += 4) sum += data[i];
+        return sum / 16 / 255;
+      });
+      tint.material.color = new Color().setRGB(...rgb, SRGBColorSpace);
+      // Black glyphs on a light bar, white on a dark one, as iOS does
+      const [r, g, b] = rgb;
+      const light = 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6;
+      const { bright, dim } = statusGlyphs.current;
+      bright?.material.color.set(light ? 0x000000 : 0xf2f2f4);
+      dim?.material.color.set(light ? 0x8e8e93 : 0x6c6c72);
+    } catch {
+      // A tainted or undecodable image: keep the dark default
+    }
+  };
 
   const fadeOutPlaceholder = () => {
     if (placeholderFaded.current || !placeholderScreen.current) return;
@@ -973,6 +1043,9 @@ const Device = ({
       node.material.color = new Color(0xffffff);
       node.material.transparent = true;
       node.material.map = texture;
+      // A material already drawn without a map needs a new shader to sample one
+      node.material.needsUpdate = true;
+      tintFrom(texture);
     };
 
     // Generate promises to await when ready
@@ -982,42 +1055,55 @@ const Device = ({
       let playAnimation;
 
       const [placeholder, gltf] = await Promise.all([
-        await textureLoader.loadAsync(texture.placeholder),
-        await modelLoader.loadAsync(url),
+        loadScreenTexture(texture.placeholder),
+        modelLoader.loadAsync(url),
       ]);
+      let placeholderApplied;
 
-      modelGroup.current.add(gltf.scene);
-
-      gltf.scene.traverse(async node => {
-        if (node.material) {
+      gltf.scene.traverse(node => {
+        // Models built by scripts/build-device-models.mjs carry their own finishes
+        if (node.material && !node.material.userData?.authored) {
           node.material.color = new Color(0x1f2025);
+        }
+
+        if (node.name === 'StatusGlyphs') statusGlyphs.current.bright = node;
+        if (node.name === 'StatusGlyphsDim') statusGlyphs.current.dim = node;
+
+        if (node.name === MeshType.StatusTint) {
+          // Dark until the screen has a picture to take its colour from
+          node.material = new MeshBasicMaterial({ color: 0x1c1c1f, toneMapped: false });
+          // A flat colour, not a picture: drop the top-row UVs' map entirely
+          node.material.map = null;
+          statusTint.current = node;
         }
 
         if (node.name === MeshType.Screen) {
           // A screen emits its own light: unlit, so the scene's lights neither dim its
           // colours (they rendered at ~80%) nor lift its blacks with a rough-plastic sheen
-          node.material = new MeshBasicMaterial({
-            color: 0x1f2025,
-            side: node.material.side,
-            toneMapped: false,
-          });
+          node.material = sharpenScreenMaterial(
+            new MeshBasicMaterial({
+              color: 0x1f2025,
+              side: node.material.side,
+              toneMapped: false,
+            })
+          );
           screenNode.current = node;
           screenNodes.current[index] = node;
 
           // Create a copy of the screen mesh so we can fade it out
           // over the full resolution screen texture
           placeholderScreen.current = node.clone();
-          placeholderScreen.current.material = node.material.clone();
+          placeholderScreen.current.material = sharpenScreenMaterial(node.material.clone());
           node.parent.add(placeholderScreen.current);
           placeholderScreen.current.material.opacity = 1;
           placeholderScreen.current.position.z += 0.001;
 
-          applyScreenTexture(placeholder, placeholderScreen.current);
+          placeholderApplied = applyScreenTexture(placeholder, placeholderScreen.current);
 
           loadFullResTexture = async () => {
             try {
               const image = await resolveSrcFromSrcSet(texture);
-              const fullSize = await textureLoader.loadAsync(image);
+              const fullSize = await loadScreenTexture(image);
               await applyScreenTexture(fullSize, node);
             } catch {
               // Keep the placeholder; a screen recording may still take over
@@ -1031,6 +1117,15 @@ const Device = ({
           };
         }
       });
+
+      // Every shader the device draws with (its finishes, the screen with and without a
+      // still) compiles before it joins the scene, in the background where the browser
+      // supports it. Compiled on its first frame instead, each one stalled the page for
+      // tens of ms just as the device scrolled in.
+      await placeholderApplied;
+      const scene = modelGroup.current.parent ?? modelGroup.current;
+      await renderer.current.compileAsync(gltf.scene, compileCamera, scene).catch(() => {});
+      modelGroup.current.add(gltf.scene);
 
       const targetPosition = new Vector3(position.x, position.y, position.z);
 
@@ -1111,12 +1206,22 @@ const Device = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Fetch, parse and compile as soon as the scene mounts (the section mounts it a
+  // viewport ahead, while the page is idle); only the reveal waits for show
+  const loading = useRef();
+  useEffect(() => {
+    if (!loadDevice || loading.current) return;
+    loading.current = loadDevice.start();
+    loading.current.catch(() => {});
+  }, [loadDevice]);
+
   useEffect(() => {
     if (!loadDevice || !show) return;
     let animation;
 
     const onModelLoad = async () => {
-      const { loadFullResTexture, playAnimation } = await loadDevice.start();
+      loading.current ??= loadDevice.start();
+      const { loadFullResTexture, playAnimation } = await loading.current;
 
       setLoaded(true);
       onLoad?.();
@@ -1161,8 +1266,24 @@ const Device = ({
 
     // Keep the still until the video has a frame to show, and never swap
     // before the still itself is in (it would overwrite the video)
+    // A video map draws with its own shader (it decodes the video's sRGB itself): compile
+    // it in the background before the swap, so the swap frame does not wait on it
+    const warmVideoShader = () => {
+      const node = screenNode.current;
+      if (disposed || !node || stillFailed.current) return;
+      // A clone drops onBeforeCompile: re-apply the screen's sharpening, or this would
+      // warm a different shader from the one the swap draws with
+      const material = sharpenScreenMaterial(node.material.clone());
+      material.map = screen.texture;
+      const scene = modelGroup.current?.parent;
+      if (!scene) return;
+      return renderer.current
+        .compileAsync(new Mesh(node.geometry, material), compileCamera, scene)
+        .catch(() => {});
+    };
+
     const onLoadedData = () => {
-      stillApplied.promise.then(() => {
+      stillApplied.promise.then(warmVideoShader).then(() => {
         if (disposed || !screenNode.current) return;
         const { material } = screenNode.current;
         if (stillFailed.current) {
@@ -1219,6 +1340,8 @@ const Device = ({
     let failed = false;
     let cancelled = false;
     let frameHandle;
+    let retries = 0;
+    let retryTimer;
 
     const shouldPlay = () =>
       isInViewport && !document.hidden && canRender(sceneId) && !failed;
@@ -1270,14 +1393,22 @@ const Device = ({
       }
 
       if (!ok) {
-        // Autoplay blocked or the file failed: keep the still, give the slot back,
-        // and do not retry until the model scrolls out and back in
-        failed = true;
+        // Autoplay refused or the file failed: keep the still and give the slot back.
+        // A refusal is often brief (a tab switch, Safari deciding late that the muted
+        // clip may play), so try again a few times before giving up until the model
+        // scrolls out and back in. A screen should never sit frozen while in view.
         playing = false;
         generation += 1;
         releaseSlot(slotId);
+        if (retries < maxPlayRetries) {
+          retries += 1;
+          retryTimer = setTimeout(update, playRetryDelay);
+        } else {
+          failed = true;
+        }
         return;
       }
+      retries = 0;
 
       scheduleFrame(current);
     };
@@ -1296,6 +1427,7 @@ const Device = ({
 
     return () => {
       cancelled = true;
+      clearTimeout(retryTimer);
       document.removeEventListener('visibilitychange', update);
       unsubscribeGate();
       unsubscribeSlots();

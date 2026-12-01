@@ -223,8 +223,9 @@
   }
 }
 
-/* A soft pool of light under the devices, in the accent: it grounds them on the page
-   and fades in with them */
+/* A soft, neutral pool under the devices: a faint shadow on light pages and a faint
+   lift on dark ones, as in product photography. It grounds them and fades in with them.
+   (It was tinted with the accent, which read as a green glow.) */
 .floor {
   position: absolute;
   z-index: -1;
@@ -236,8 +237,8 @@
   border-radius: 50%;
   background: radial-gradient(
     closest-side,
-    color-mix(in lab, var(--accent) 20%, transparent),
-    color-mix(in lab, var(--accent) 6%, transparent) 55%,
+    color-mix(in lab, var(--text) 7%, transparent),
+    color-mix(in lab, var(--text) 2%, transparent) 55%,
     transparent
   );
   filter: blur(16px);
@@ -257,8 +258,8 @@
   &[data-light='true'] {
     background: radial-gradient(
       closest-side,
-      color-mix(in lab, var(--text) 12%, transparent),
-      color-mix(in lab, var(--accent) 8%, transparent) 55%,
+      color-mix(in lab, var(--text) 11%, transparent),
+      color-mix(in lab, var(--text) 3%, transparent) 55%,
       transparent
     );
   }
@@ -422,51 +423,37 @@
   }
 }
 
-/* "Click to try the live demo": a quiet pill under a device that opens a demo. It fades
-   in once the device has arrived and lights up while the device is hovered or focused. */
-.hint {
-  --hintColor: var(--textBody);
-
+/* The project's topic in one word, set large behind the device: the top of the laptop
+   overlaps its foot, so it reads as part of the scene rather than a label on it. Solid,
+   quiet ink, legible at a glance; it decodes in with the section. */
+.category {
   position: absolute;
-  z-index: 2;
+  z-index: 0;
   left: 50%;
-  bottom: 26%;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 14px 6px 12px;
-  border: 1px solid color-mix(in lab, var(--text) 16%, transparent);
-  border-radius: 999px;
-  background: color-mix(in lab, var(--background) 72%, transparent);
-  backdrop-filter: blur(8px);
-  color: var(--hintColor);
-  font-size: var(--fontSizeBodyXS);
-  font-weight: var(--fontWeightMedium);
-  line-height: 1.2;
+  top: 5%;
+  translate: -50% 24px;
+  color: color-mix(in lab, var(--text) 16%, transparent);
+  font-size: clamp(64px, 8.4vw, 148px);
+  font-weight: var(--fontWeightBold);
+  letter-spacing: -0.03em;
+  line-height: 0.8;
   white-space: nowrap;
   pointer-events: none;
+  user-select: none;
   opacity: 0;
-  translate: -50% 8px;
-  transition-property: opacity, translate, color, border-color, background-color;
-  transition-duration: 600ms, 600ms, 240ms, 240ms, 240ms;
+  transition-property: opacity, translate;
+  transition-duration: 1200ms;
   transition-timing-function: var(--bezierFastoutSlowin);
-  transition-delay: 0ms;
+  transition-delay: 300ms;
 
   &[data-visible='true'] {
     opacity: 1;
     translate: -50% 0;
-    /* After the device has opened or sprung up */
-    transition-delay: 1400ms, 1400ms, 0ms, 0ms, 0ms;
   }
 
-  /* Under the laptop, between it and the phone in the pair, under the front phone */
-  &[data-device='laptop'],
+  /* Centred over the laptop, which sits left of the phone in the pair */
   &[data-device='laptop-phone'] {
-    bottom: 26%;
-  }
-
-  &[data-device='phone'] {
-    bottom: 4%;
+    left: 42%;
   }
 
   @media (--mediaReduceMotion) {
@@ -474,81 +461,23 @@
   }
 
   @media (--mediaMobile) {
-    font-size: var(--fontSizeBodyXS);
-    padding: 5px 12px 5px 10px;
+    font-size: clamp(48px, 16vw, 80px);
+  }
+
+  [data-theme='light'] & {
+    color: color-mix(in lab, var(--text) 10%, transparent);
   }
 }
 
-.hintDot {
-  position: relative;
-  width: 7px;
-  height: 7px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--accent);
 
-  /* A slow "live" pulse; still under reduced motion */
-  @media (--mediaUseMotion) {
-    &::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      border-radius: 50%;
-      background: var(--accent);
-      animation: hintPulse 2400ms var(--bezierFastoutSlowin) infinite;
-    }
-  }
-}
-
-@keyframes hintPulse {
-  0% {
-    opacity: 0.6;
-    transform: scale(1);
-  }
-
-  70%,
-  100% {
-    opacity: 0;
-    transform: scale(2.6);
-  }
-}
-
-/* Pointer wording by default, tap wording on touch screens */
-.hintTouch {
-  display: none;
-}
-
-@media (--mediaTouch) {
-  .hintPointer {
-    display: none;
-  }
-
-  .hintTouch {
-    display: inline;
-  }
-}
-
-/* Hover or keyboard focus: the light under the device widens and the pill takes the
-   accent. Nothing above the canvas moves: a transform on an ancestor would become the
-   containing block of the dive's fixed canvas. */
-.deviceButton:focus-visible .hint,
-.deviceButton:active .hint {
-  --hintColor: var(--text);
-
-  border-color: color-mix(in lab, var(--accent) 70%, transparent);
-}
-
+/* Hover or keyboard focus on the device: the light under it widens. Nothing above the
+   canvas moves: a transform on an ancestor would become the containing block of the
+   dive's fixed canvas. */
 .deviceButton:focus-visible .floor[data-visible='true'] {
   scale: 1.12 1;
 }
 
 @media (hover: hover) {
-  .deviceButton:hover .hint {
-    --hintColor: var(--text);
-
-    border-color: color-mix(in lab, var(--accent) 70%, transparent);
-  }
-
   .deviceButton:hover .floor[data-visible='true'] {
     scale: 1.12 1;
     transition-delay: 0ms;
