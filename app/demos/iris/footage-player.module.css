@@ -340,6 +340,62 @@
   }
 }
 
+/* layout="wide": the laptop takes the full width, with the chapters in a row under it, at every
+   size. Used where the footage is small UI text (Clipper's shelf) and needs every pixel. */
+.player[data-layout='wide'] {
+  --fh: max(280px, min(calc((100vh - 250px) / 1.12), calc((100cqi - 48px) / 1.85), 780px));
+
+  .main {
+    display: contents;
+  }
+
+  .transport {
+    order: 1;
+    width: min(100%, calc(var(--fh) * 1.85));
+  }
+
+  .subtitle[class] {
+    order: 2;
+  }
+
+  .chapters {
+    order: 3;
+    flex: none;
+    flex-direction: row;
+    gap: var(--spaceS);
+    width: 100%;
+    max-width: calc(var(--fh) * 1.85);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    padding: 2px;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .chapters li {
+    flex: 0 0 min(220px, 60%);
+    scroll-snap-align: start;
+  }
+
+  .chapter {
+    height: 100%;
+    align-content: start;
+    background: color-mix(in lab, var(--text) 3%, transparent);
+  }
+
+  .chapterBody {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+
+  .footer {
+    order: 4;
+  }
+}
+
 /* Phones: the shared laptop rule sizes the frame to the width; the rest follows it */
 @media (max-width: 767px) {
   .chapters,

@@ -1,7 +1,7 @@
 // The demo-player clips: screen recordings of the real apps on a clean Mac desktop, driven live with
-// sample files and text (Iris's take cropped to the top-left of the screen), encoded 1920 px wide.
+// sample files and text (Iris's take cropped to the top-left of the screen), encoded 1920 px wide (Clipper 2880).
 // Each is played as short parts back to back (scripts/encode-footage.mjs writes them and footage-parts.json),
-// so every file stays under 1.5 MB and only the part on screen downloads.
+// so every file stays under 3 MB and only the part on screen downloads.
 // width and height are video pixels: the footage plays at half that in CSS px.
 import parts from './footage-parts.json';
 
@@ -20,4 +20,5 @@ const clip = (id, width, height) => {
 };
 
 export const irisClip = clip('iris', 1920, 1200);
-export const clipperClip = clip('clipper', 1920, 1200);
+// Clipper at the recording's own 2880 px: its menus and card text are small, and 1920 px smeared them
+export const clipperClip = clip('clipper', 2880, 1800);
