@@ -3,7 +3,12 @@ import { test, expect } from '@playwright/test';
 test.use({ colorScheme: 'dark' });
 
 const iris = 'video[data-screen="iris"]';
-const isPaused = page => page.locator(iris).evaluate(video => video.paused);
+// Read the state in one page.evaluate, not through a locator: while the home page loads
+// its models over the network the main thread is busy enough that each locator call
+// can take 5-8 s in headless Chromium, so a poll of locator reads ran out of time
+// against the live site even though the video was playing. null = no video yet.
+const isPaused = page =>
+  page.evaluate(selector => document.querySelector(selector)?.paused ?? null, iris);
 
 async function scrollToIris(page) {
   await page.goto('/');
@@ -14,7 +19,7 @@ async function scrollToIris(page) {
 
 test('plays only while visible', async ({ page }) => {
   await scrollToIris(page);
-  await expect.poll(() => isPaused(page), { timeout: 5000 }).toBe(false);
+  await expect.poll(() => isPaused(page), { timeout: 15_000 }).toBe(false);
   await page.locator('footer').scrollIntoViewIfNeeded();
   await expect.poll(() => isPaused(page)).toBe(true);
 });
