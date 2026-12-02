@@ -12,12 +12,14 @@
   &[data-phase='opening'],
   &[data-phase='closing'] {
     will-change: opacity, transform;
-    /* --chrome (set while a laptop flies alone): the window around the laptop fades on its
-       own, so the laptop can stay solid. Each sibling along the path to the frame fades once */
+    /* --chrome (set while a laptop flies alone): the window around the laptop, and anything in its
+       frame but the laptop itself (screen, bezel, aria-hidden base: Clipper's steps, controls
+       and footer), fades on its own, so the laptop can stay solid. Each sibling along the path to the frame fades once */
     background: color-mix(in srgb, var(--background) calc(var(--chrome, 1) * 100%), transparent);
 
     &:has([data-frame]) > :not([data-frame], :has([data-frame])),
-    & :has([data-frame]) > :not([data-frame], :has([data-frame])) {
+    & :has([data-frame]) > :not([data-frame], :has([data-frame])),
+    & [data-frame] > :not(:has([data-frame-screen]), [aria-hidden]) {
       opacity: var(--chrome, 1);
     }
   }
