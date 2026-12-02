@@ -1695,14 +1695,15 @@
   .desktop {
     --card: 128px;
     aspect-ratio: auto;
-    /* As tall as the phone leaves room for: the sheet's header and view toggle above the screen and the
-       step chips under it take up to ~272 px (the chips wrap to three rows at 375 px wide), so a short
-       phone (iPhone 13 mini or SE with Safari's toolbars) still shows the whole screen and every step
-       without scrolling, down to a 320x568 iPhone SE. 290 px keeps both windows readable. A height, not a minimum: the stacked
-       windows give way (the sample list scrolls) rather than push the steps below the fold. */
+    /* As tall as the phone leaves room for: the sheet's header and view toggle above the screen, the
+       step chips under it (up to three rows at 375 px wide) and the current step's instruction under
+       those take up to ~340 px, so a phone (iPhone 13 mini included, with Safari's toolbars) shows the
+       whole screen, every step and what to do next without scrolling. 290 px keeps both windows
+       readable, down to a 320x568 iPhone SE. A height, not a minimum: the stacked windows give way
+       (the sample list scrolls) rather than push the steps below the fold. */
     height: 600px;
-    height: clamp(290px, calc(100vh - 272px), 600px);
-    height: clamp(290px, calc(100svh - 272px), 600px);
+    height: clamp(290px, calc(100vh - 340px), 600px);
+    height: clamp(290px, calc(100svh - 340px), 600px);
     min-height: 0;
     display: flex;
     flex-direction: column;
