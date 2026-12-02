@@ -2,12 +2,16 @@
 // The home page's whole-page passes (Casa, scripts/encode-media.mjs; Chronolex, scripts/capture-chronolex.mjs;
 // the Pipeline channel, scripts/capture-pipeline-laptop.mjs) may run 15-40 s, up to 4 MB.
 // Laptop loops must be at least 1920 px wide (the 3D screen spans ~1640 device px on a 2x display).
+// Each laptop loop's phone copy (app/media.js, small) must exist at SMALL_LOOP_SIZE, last as
+// long as the full loop (Casa's laptop and phone playlists switch pages in step), and weigh
+// at most SMALL_LOOP_SHARE of it.
 import { execFileSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ffmpeg, ffprobe } from './ffmpeg-bin.mjs';
 import sharp from 'sharp';
 import { createServer } from 'vite';
+import { SMALL_LOOP_SHARE, SMALL_LOOP_SIZE } from '../app/media-pages.js';
 
 const LIMIT = 2_621_440;
 const CASA_LIMIT = 4_194_304;
@@ -15,7 +19,7 @@ const LAPTOP_LOOP_WIDTH = 1920;
 const isLaptopLoop = path => /^\/media\/(casa-laptop|mais|iris|clipper|pipeline-laptop|casa-home\/.*-laptop)\./.test(path);
 // Whole-page passes: Casa's pages, Chronolex's (scripts/capture-chronolex.mjs) and the
 // Pipeline channel's (scripts/capture-pipeline-laptop.mjs)
-const isCasa = path => /^\/media\/(casa-(laptop|phone)|casa-home\/.*|mais|pipeline-laptop)\./.test(path);
+const isCasa = path => /^\/media\/(casa-(laptop|phone)|casa-home\/.*|mais|pipeline-laptop)(-small)?\./.test(path);
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 
 // app/media.js imports JSON, which plain Node ESM cannot do without attributes, so load it through Vite.
@@ -39,13 +43,26 @@ const fail = message => {
 };
 
 const files = [];
+// [full, small] video pairs: each laptop loop and its phone copy
+const smallPairs = [];
+const paths = clip => Object.values(clip).filter(value => typeof value === 'string');
+const addSmall = clip => {
+  if (!clip.small) return;
+  files.push(...paths(clip.small));
+  smallPairs.push([clip.mp4, clip.small.mp4], [clip.webm, clip.small.webm]);
+};
 for (const entry of [...Object.values(media.loops), ...Object.values(media.real)]) {
   const { playlist, ...clip } = entry;
   // Paths only: flags such as ownMenuBar ride along in the same object
-  files.push(...Object.values(clip).filter(value => typeof value === 'string'));
+  files.push(...paths(clip));
+  addSmall(clip);
   // Casa's home playlist: every page's laptop and phone pass
-  for (const item of playlist ?? []) files.push(...Object.values(item));
+  for (const item of playlist ?? []) {
+    files.push(...paths(item));
+    addSmall(item);
+  }
 }
+const smallFiles = new Set(smallPairs.map(([, small]) => small));
 for (const page of media.casaPages) {
   for (const side of [page.desktop, page.mobile]) {
     files.push(side.webm, side.mp4, side.capture, side.fold);
@@ -87,7 +104,10 @@ for (const path of new Set(files)) {
     .trim()
     .split('x')
     .map(Number);
-  if (isLaptopLoop(path) && w < LAPTOP_LOOP_WIDTH) fail(`${path} is ${w} px wide (need ${LAPTOP_LOOP_WIDTH})`);
+  if (smallFiles.has(path)) {
+    const [sw, sh] = SMALL_LOOP_SIZE;
+    if (w !== sw || h !== sh) fail(`${path} is ${w}x${h} (need ${sw}x${sh}): run SMALL_ONLY=1 npm run media:encode`);
+  } else if (isLaptopLoop(path) && w < LAPTOP_LOOP_WIDTH) fail(`${path} is ${w} px wide (need ${LAPTOP_LOOP_WIDTH})`);
   if (h > w) {
     const gray = execFileSync(
       ffmpeg,
@@ -99,6 +119,17 @@ for (const path of new Set(files)) {
     const std = Math.sqrt(gray.reduce((a, b) => a + (b - mean) ** 2, 0) / gray.length);
     if (std < 8) fail(`${path} bottom-right quadrant is near-uniform (std ${std.toFixed(1)}): page not filling the frame`);
   }
+}
+
+// The phone copies: the same length as their full loop (to a frame), and lighter
+const seconds = file =>
+  Number(execFileSync(ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], { encoding: 'utf8' }));
+for (const [full, small] of smallPairs) {
+  if (!existsSync(`${publicDir}${full}`) || !existsSync(`${publicDir}${small}`)) continue;
+  const [a, b] = [full, small].map(path => seconds(`${publicDir}${path}`));
+  if (Math.abs(a - b) > 0.05) fail(`${small} is ${b.toFixed(2)} s, ${full} ${a.toFixed(2)} s: run SMALL_ONLY=1 npm run media:encode`);
+  const [fullBytes, smallBytes] = [full, small].map(path => statSync(`${publicDir}${path}`).size);
+  if (smallBytes > fullBytes * SMALL_LOOP_SHARE) fail(`${small} (${smallBytes} bytes) is over ${SMALL_LOOP_SHARE * 100}% of ${full} (${fullBytes} bytes)`);
 }
 
 for (const page of media.casaPages) {
