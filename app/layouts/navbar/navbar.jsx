@@ -89,25 +89,21 @@ export const Navbar = () => {
       }));
     };
 
+    // Writes a nav item's theme only when it changes: rewriting every item's data-theme
+    // each scroll frame restyled the nav on every frame
     const handleInversion = () => {
       const { scrollY } = window;
 
-      resetNavTheme();
-
-      for (const inverseMeasurement of inverseMeasurements) {
-        if (
-          inverseMeasurement.top - scrollY > innerHeight ||
-          inverseMeasurement.bottom - scrollY < 0
-        ) {
-          continue;
-        }
-
-        for (const measurement of navItemMeasurements) {
-          if (isOverlap(inverseMeasurement, measurement, scrollY)) {
-            measurement.element.dataset.theme = inverseTheme;
-          } else {
-            measurement.element.dataset.theme = '';
-          }
+      for (const measurement of navItemMeasurements) {
+        const inverted = inverseMeasurements.some(
+          inverse =>
+            inverse.top - scrollY <= innerHeight &&
+            inverse.bottom - scrollY >= 0 &&
+            isOverlap(inverse, measurement, scrollY)
+        );
+        const next = inverted ? inverseTheme : '';
+        if (measurement.element.dataset.theme !== next) {
+          measurement.element.dataset.theme = next;
         }
       }
     };

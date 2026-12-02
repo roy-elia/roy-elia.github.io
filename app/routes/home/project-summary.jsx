@@ -22,9 +22,24 @@ import styles from './project-summary.module.css';
 const importModel = () => import('~/components/model');
 const Model = lazy(() => importModel().then(module => ({ default: module.Model })));
 
-// A viewport ahead of the section: fetch the 3D code, the device and its screen still
-// before the section scrolls in, so the device is ready when it appears
+// Three viewports ahead of the section: fetch the 3D code, the device and its screen
+// still, and build the scene in a pause in the scrolling. Creating a scene (its WebGL
+// context, its first draw) blocks the page for ~50 ms: built a viewport ahead, mid-scroll,
+// each one showed as a stutter. Within a viewport it is built at once, scrolling or not.
+const aheadViewportOptions = { rootMargin: '300% 0px' };
 const nearViewportOptions = { rootMargin: '100% 0px' };
+let lastScrollAt = -Infinity;
+if (typeof window !== 'undefined') {
+  addEventListener('scroll', () => (lastScrollAt = performance.now()), { passive: true });
+}
+// The intro's text has decoded and its sphere faded in by about 3 s: warm the first
+// section after that, in idle time (at the latest 2 s later)
+const introSettledDelay = 3000;
+const introIdleTimeout = 2000;
+const hasIdle = typeof window !== 'undefined' && 'requestIdleCallback' in window;
+const onIdle = (callback, timeout) =>
+  hasIdle ? requestIdleCallback(callback, { timeout }) : setTimeout(callback, 200);
+const cancelIdle = handle => (hasIdle ? cancelIdleCallback(handle) : clearTimeout(handle));
 
 export function ProjectSummary({
   id,
@@ -65,23 +80,26 @@ export function ProjectSummary({
   // times the pixels to fetch and decode, and the laptop sat black while they came in.
   // 90vw keeps it on the 1280 px still there, near the window's own width.
   const laptopSizes = `(max-width: ${media.mobile}px) 90vw, 100vw`;
+  const aheadViewport = useInViewport(sectionRef, true, aheadViewportOptions);
   const nearViewport = useInViewport(sectionRef, true, nearViewportOptions);
+  const nearRef = useRef(false);
+  nearRef.current = nearViewport;
   const sceneBoxRef = useRef();
   // Height too: a short window hides the side nav
   useNavClearance(sceneBoxRef, alternate && !isMobile ? model.type : null, `${width}x${height}`);
 
   useEffect(() => {
-    if (!nearViewport || !isHydrated) return;
+    if (!aheadViewport || !isHydrated) return;
     let idleHandle;
+    let mountTimer;
+    // Built once the page has been still for 200 ms, or at once when near
+    const mountScene = () => {
+      const wait = nearRef.current ? 0 : 200 - (performance.now() - lastScrollAt);
+      if (wait > 0) mountTimer = setTimeout(mountScene, wait);
+      else idleHandle = onIdle(() => setSceneMounted(true), 1000);
+    };
     const preloadScene = () => {
-      importModel()
-        .then(() => {
-          idleHandle =
-            'requestIdleCallback' in window
-              ? requestIdleCallback(() => setSceneMounted(true), { timeout: 1000 })
-              : setTimeout(() => setSceneMounted(true), 200);
-        })
-        .catch(() => {});
+      importModel().then(mountScene, () => {});
       for (const { url, texture } of getSceneProps().models) {
         // Same URLs the Model loads later: they come from the HTTP and image caches
         fetch(url, { priority: 'low' }).catch(() => {});
@@ -89,25 +107,47 @@ export function ProjectSummary({
         loadImageFromSrcSet(texture).catch(() => {});
       }
     };
-    // Not on first load: the first section sits within a viewport of the fold, and
-    // fetching its 3D code before the visitor moves would slow the intro. The first
-    // scroll still gives a full viewport of head start.
-    const cancelIdle = () =>
-      'requestIdleCallback' in window ? cancelIdleCallback(idleHandle) : clearTimeout(idleHandle);
     if (window.scrollY > 0) {
       preloadScene();
-      return cancelIdle;
+      return () => {
+        clearTimeout(mountTimer);
+        cancelIdle(idleHandle);
+      };
     }
-    window.addEventListener('scroll', preloadScene, { once: true, passive: true });
+    // Not on first load: the first section sits within a viewport of the fold, and
+    // fetching its 3D code before the visitor moves would slow the intro. It starts on
+    // the first scroll, or once the intro has played and the page is idle, whichever
+    // comes first. Waiting for a scroll alone left a visitor who scrolled fast, or took
+    // the Projects link, looking at an empty stage for ~1.4 s while it all loaded.
+    let warmHandle;
+    let warmed;
+    const warm = () => {
+      if (warmed) return;
+      warmed = true;
+      // When the first load ended and the warm-up began: e2e/perf.spec.js checks the
+      // first load alone fetched no media or 3D code
+      window.__sceneWarmAt ??= performance.now();
+      preloadScene();
+    };
+    const warmTimer = setTimeout(() => {
+      warmHandle = onIdle(warm, introIdleTimeout);
+    }, introSettledDelay);
+    window.addEventListener('scroll', warm, { once: true, passive: true });
     return () => {
-      window.removeEventListener('scroll', preloadScene);
-      cancelIdle();
+      window.removeEventListener('scroll', warm);
+      clearTimeout(warmTimer);
+      cancelIdle(warmHandle);
+      cancelIdle(idleHandle);
+      clearTimeout(mountTimer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nearViewport, isHydrated]);
+  }, [aheadViewport, isHydrated]);
 
   function handleModelLoad() {
     setModelLoaded(true);
+    // The demo's code, in idle time once its devices are up: a phone has no hover to
+    // start it early, so a tap waited on the download before the dive could begin
+    if (demoId) onIdle(() => preloadDemo(demoId), 3000);
   }
 
   // The device and "Try it live" open the same demo; modelRef is the Model's dive handle
@@ -118,8 +158,15 @@ export function ProjectSummary({
     onTryDemo?.(demoId, event.currentTarget, modelRef);
   }
 
-  function preload() {
+  // The pointer is on it: fetch the demo's code
+  function preloadCode() {
     preloadDemo(demoId);
+  }
+
+  // A press or focus readies the dive, leaving or blur stands it down (dive-intent.js)
+  function intent(event) {
+    if (event.type === 'focus' || event.type === 'pointerdown') preloadDemo(demoId);
+    importModel().then(module => module.diveIntent(modelRef.current, event), () => {});
   }
 
   // A soft pool of light under the devices: they stand on something without a word
@@ -182,8 +229,12 @@ export function ProjectSummary({
             <Button
               icon="play"
               onClick={openDemo}
-              onPointerEnter={preload}
-              onFocus={preload}
+              onPointerEnter={preloadCode}
+              onFocus={intent}
+              onPointerDown={intent}
+              onPointerLeave={intent}
+              onPointerCancel={intent}
+              onBlur={intent}
             >
               Try it live
             </Button>
@@ -208,7 +259,7 @@ export function ProjectSummary({
       const [laptopVideo, phoneVideo] = model.videos ?? [];
       return {
         cameraPosition: { x: 0, y: 0, z: 9.8 },
-        showDelay: 700,
+        showDelay: 400,
         models: [
           {
             ...deviceModels.laptop,
@@ -230,7 +281,7 @@ export function ProjectSummary({
     if (model.type === 'phone') {
       return {
         cameraPosition: { x: 0, y: 0, z: 11.5 },
-        showDelay: 300,
+        showDelay: 200,
         models: [
           {
             ...deviceModels.phone,
@@ -249,7 +300,7 @@ export function ProjectSummary({
 
     return {
       cameraPosition: { x: 0, y: 0, z: 8.6 },
-      showDelay: 700,
+      showDelay: 400,
       models: [
         {
           ...deviceModels.laptop,
@@ -371,8 +422,12 @@ export function ProjectSummary({
           data-device-button={demoId}
           aria-label={`Open the ${title} demo, full screen`}
           onClick={openDemo}
-          onPointerEnter={preload}
-          onFocus={preload}
+          onPointerEnter={preloadCode}
+          onFocus={intent}
+          onPointerDown={intent}
+          onPointerLeave={intent}
+          onPointerCancel={intent}
+          onBlur={intent}
         >
           {renderScene(visible)}
         </button>

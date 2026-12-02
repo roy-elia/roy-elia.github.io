@@ -1,7 +1,9 @@
 // Timing and rect geometry for the demo takeover. Rects are {x, y, width, height} in CSS px.
-export const DIVE_MS = 720;
+// The zoom into a device: long enough to read as one move, short enough to feel like a
+// page, not a cutscene (was 720)
+export const DIVE_MS = 600;
 export const HANDOVER_MS = 150;
-export const EXPAND_MS = 420;
+export const EXPAND_MS = 360;
 export const FADE_MS = 200;
 // A close from a full-window demo: quick, so the page is back before it is missed
 export const CLOSE_MS = 320;
