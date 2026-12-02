@@ -63,6 +63,18 @@ export function liveStatus(state, event) {
 // WebKit lays a zoomed frame out at the wrong width, so it gets the transform (frame-zoom.js).
 const zoomSupported = frameZoomSupported;
 
+// A key pressed inside the live site goes to that page, never to this one: once a visitor
+// had clicked into the site, Esc could not close the demo. The site posts this message on
+// Esc when it runs inside another page; only our own frame's message counts.
+export function isFrameEscape(event, frameWindow) {
+  return (
+    !!frameWindow &&
+    event.source === frameWindow &&
+    event.origin === new URL(LIVE_URL).origin &&
+    event.data?.type === 'chronolex:escape'
+  );
+}
+
 // useLayoutEffect warns during the build-time render
 const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -70,6 +82,7 @@ const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLay
 // only in the browser, once the screen is measured; a placeholder sits under it until load.
 function LiveSite({ status, onStatus, src, full }) {
   const boxRef = useRef(null);
+  const frameRef = useRef(null);
   const [fit, setFit] = useState(null);
   const report = useRef(onStatus);
   report.current = onStatus;
@@ -97,6 +110,20 @@ function LiveSite({ status, onStatus, src, full }) {
   }, [full]);
 
   const hasFrame = fit != null;
+
+  // Esc inside the site: replay it here, where full screen and the demo's close listen
+  // (the device's full-screen handler on window, the takeover's focus trap on document)
+  useEffect(() => {
+    const onMessage = event => {
+      if (!isFrameEscape(event, frameRef.current?.contentWindow)) return;
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      );
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
   useEffect(() => {
     if (!hasFrame) return;
     const timer = setTimeout(() => report.current('timeout'), SLOW_MS);
@@ -141,6 +168,7 @@ function LiveSite({ status, onStatus, src, full }) {
       </div>
       {fit && (
         <iframe
+          ref={frameRef}
           className={styles.frame}
           src={src}
           title="Chronolex (live site)"
