@@ -7,9 +7,11 @@
   /* Screen height of the laptop: --h for the frame, and the width the controls line up with */
   /* 262 px: the header, the view switch, the controls and the caption line; the links sit
      beside the laptop under the chapters, so they take no height */
+  /* The screen alone (no laptop around it: pdp-viewer.module.css [data-fill]), so the height
+     left is the screen's, and its width 1.6 times that */
   --fh: max(
     280px,
-    min(calc((100vh - 262px) / 1.1), calc((100cqi - var(--chapters) - var(--gap) - 32px) / 1.85), 760px)
+    min(calc(100vh - 262px), calc((100cqi - var(--chapters) - var(--gap) - 32px) / 1.6), 1000px)
   );
   display: flex;
   flex-direction: column;
@@ -30,6 +32,7 @@
    screen), and the device, controls and caption stay in one view on a short laptop screen. */
 .stage[class] {
   --h: var(--fh);
+  --fill-h: var(--fh);
   width: auto;
 }
 
@@ -198,7 +201,7 @@
   display: flex;
   align-items: center;
   gap: var(--spaceM);
-  width: min(100%, calc(var(--fh) * 1.85 + var(--gap) + var(--chapters)));
+  width: min(100%, calc(var(--fh) * 1.6 + var(--gap) + var(--chapters)));
 }
 
 .playButton {
@@ -450,7 +453,7 @@
   }
 
   .player {
-    --fh: max(240px, min(calc((100vh - 380px) / 1.12), calc((100cqi - 48px) / 1.85), 600px));
+    --fh: max(240px, min(calc(100vh - 380px), calc((100cqi - 48px) / 1.6), 600px));
   }
 
   .chapters {
@@ -458,7 +461,7 @@
     flex-direction: row;
     gap: var(--spaceS);
     width: 100%;
-    max-width: calc(var(--fh) * 1.85);
+    max-width: calc(var(--fh) * 1.6);
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
@@ -487,14 +490,14 @@
   }
 
   .transport {
-    width: min(100%, calc(var(--fh) * 1.85));
+    width: min(100%, calc(var(--fh) * 1.6));
   }
 }
 
 /* layout="wide": the laptop takes the full width, with the chapters in a row under it, at every
    size. Used where the footage is small UI text (Clipper's shelf) and needs every pixel. */
 .player[data-layout='wide'] {
-  --fh: max(280px, min(calc((100vh - 250px) / 1.12), calc((100cqi - 48px) / 1.85), 780px));
+  --fh: max(280px, min(calc(100vh - 250px), calc((100cqi - 48px) / 1.6), 900px));
 
   .main,
   .side {
@@ -518,7 +521,7 @@
 
   .transport {
     order: 1;
-    width: min(100%, calc(var(--fh) * 1.85));
+    width: min(100%, calc(var(--fh) * 1.6));
   }
 
   .subtitle[class] {
@@ -531,7 +534,7 @@
     flex-direction: row;
     gap: var(--spaceS);
     width: 100%;
-    max-width: calc(var(--fh) * 1.85);
+    max-width: calc(var(--fh) * 1.6);
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;

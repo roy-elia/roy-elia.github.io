@@ -24,10 +24,15 @@ export function posterFor({ id, device }) {
   return { src, srcSet: large ? `${src} 1280w, ${large} 2560w` : undefined, sizes: POSTER_SIZES };
 }
 
+// Chronolex's demo-mais.jpg is its whole demo window (it grew from the device before it
+// landed on its screen): its screen shows the live site, whose first view is this still
+// (mais-viewer.jsx LIVE_STILL)
+const SCREEN_STILLS = { mais: '/media/mais-live.jpg' };
+
 // The device's own screen texture (demo-{id}.jpg), what the 3D laptop shows: the image a
 // laptop demo's screen shows while it moves (a demo's own poster may be its whole window)
 export function screenStillFor({ id }) {
-  return posters[`../assets/demo-${id}.jpg`] ?? null;
+  return SCREEN_STILLS[id] ?? posters[`../assets/demo-${id}.jpg`] ?? null;
 }
 
 const decoded = new Map();

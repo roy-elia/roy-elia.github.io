@@ -1,6 +1,7 @@
-/* One laptop, larger than in the two-device demos */
+/* The screen alone, filling the window (pdp-viewer.module.css [data-fill]): the header, the
+   wheel and view switches above it and the caption below it take the rest */
 .stage[class] {
-  --h: min(60vh, calc((100cqi - 80px) / 1.85), 640px);
+  --fill-reserve: 250px;
 }
 
 .screen {

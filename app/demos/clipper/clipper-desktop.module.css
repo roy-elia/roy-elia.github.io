@@ -122,6 +122,33 @@
   overflow: hidden;
 }
 
+/* The screen alone, as the dive goes through the laptop into it (as Iris's, in
+   pdp-viewer.module.css [data-fill]): no bezel, camera or base, and as tall as the steps and
+   caption under it allow (~345 px with the header and the view switch) */
+.figure[data-fill] {
+  max-width: min(1280px, calc((100dvh - 345px) * 1.6));
+
+  .bezel {
+    width: 100%;
+    padding: 0;
+    border-radius: 12px;
+    background: transparent;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 24px 60px -24px rgb(0 0 0 / 0.45);
+
+    &::before {
+      display: none;
+    }
+  }
+
+  .screen {
+    border-radius: 12px;
+  }
+
+  .base {
+    display: none;
+  }
+}
+
 @container (max-width: 900px) {
   .main {
     flex-direction: column;

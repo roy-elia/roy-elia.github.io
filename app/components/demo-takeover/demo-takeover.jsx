@@ -59,8 +59,9 @@ const EARLY_ESC_MS = 2000;
 const ease = cubicBezier(...DIVE_EASE);
 const durations = { dive: DIVE_MS, expand: EXPAND_MS, fade: FADE_MS };
 // The device frames a demo draws, for the dive to land on: Casa's and the pipeline's laptop
-// and phone, and the laptop of the demos that draw one (Chronolex shows a page, not a frame)
-const LAPTOP_DEMOS = new Set(['iris', 'clipper']);
+// and phone, and the one screen of Iris, Clipper and Chronolex (its live view; Quick try has
+// no frame and grows from the device instead)
+const LAPTOP_DEMOS = new Set(['iris', 'clipper', 'mais']);
 const kindsFor = project => {
   if (project?.device === 'laptop-phone') return ['laptop', 'phone'];
   return LAPTOP_DEMOS.has(project?.id) ? ['laptop'] : null;
@@ -238,6 +239,21 @@ function measureLanding(layer, kinds) {
   return { landing: rects[0], followers: rects.slice(1) };
 }
 
+// Everything in the layer but the frame: the siblings of the frame and of each of its
+// parents, up to the layer. These fade while the frame moves on its own.
+function chromeAround(frame, layer) {
+  const list = [];
+  for (let node = frame; node && node !== layer; node = node.parentElement) {
+    const parent = node.parentElement;
+    if (!parent) break;
+    for (const sibling of parent.children) {
+      if (sibling !== node && sibling.tagName !== 'SCRIPT') list.push(sibling);
+    }
+    if (parent === layer) break;
+  }
+  return list;
+}
+
 function elementRect(element) {
   if (!element?.isConnected) return null;
   const { x, y, width, height } = element.getBoundingClientRect();
@@ -339,6 +355,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       const screen = screenRect(node.querySelector('[data-frame-screen]')) ?? rect;
       return { node, rect, screen };
     });
+    state.chrome = nodes.length === 1 ? chromeAround(nodes[0], layerRef.current) : null;
     return state.frames;
   }, []);
 
@@ -346,8 +363,14 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
     run.current.frames?.forEach(({ node }) => {
       node.style.transform = '';
       node.style.transformOrigin = '';
+      node.style.opacity = '';
     });
+    run.current.chrome?.forEach(element => {
+      element.style.opacity = '';
+    });
+    layerRef.current?.style.removeProperty('--takeover-fill');
     run.current.frames = null;
+    run.current.chrome = null;
   }, []);
 
   // Draws the frames at `t` of the way from their screens (`from`) to their own place
@@ -381,11 +404,20 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         // Fades in over the first 200 ms, and out over the last 200 ms of a close
         style.opacity = String(clamp01((p * EXPAND_MS) / 200));
         const frames = getFrames();
-        // A laptop moving onto its 3D twin: the window around it (side panels, controls)
-        // fades over most of the move, not just its end, so only the laptop is seen to travel;
-        // the laptop lands on the 3D one showing the same still, so it may fade with it
-        if (frames && state.frameKinds?.length === 1)
-          style.opacity = String(clamp01(p / 0.65));
+        // One screen moving onto its 3D twin (a zoom out of, or into, the laptop): the screen
+        // stays solid while it travels, and only the window around it (header, controls,
+        // caption, side panel, background) fades, early, so the page never shows through the
+        // screen mid-move. The screen fades over the last stretch, where it already sits on the
+        // 3D screen showing the same still.
+        if (frames && state.chrome) {
+          style.opacity = '1';
+          const around = String(clamp01((p - 0.4) / 0.6));
+          style.setProperty('--takeover-fill', around);
+          state.chrome.forEach(element => {
+            element.style.opacity = around;
+          });
+          frames[0].node.style.opacity = String(clamp01(p / 0.3));
+        }
         if (frames) {
           style.clipPath = '';
           style.transform = '';
