@@ -61,6 +61,7 @@ const durations = { dive: DIVE_MS, expand: EXPAND_MS, fade: FADE_MS };
 // The device frames a demo draws, for the dive to land on: Casa's and the pipeline's laptop
 // and phone, and the laptop of the demos that draw one (Chronolex shows a page, not a frame)
 const LAPTOP_DEMOS = new Set(['iris', 'clipper']);
+const LANDING_WAIT_MS = 1500;
 const kindsFor = project => {
   if (project?.device === 'laptop-phone') return ['laptop', 'phone'];
   return LAPTOP_DEMOS.has(project?.id) ? ['laptop'] : null;
@@ -777,7 +778,10 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         ),
       ]);
 
-      let waits = 0;
+      // How long a dive may wait, camera still at rest, for the demo's frames to mount: its
+      // code can still be loading on a slow device, and without them the dive cannot land on
+      // the demo's screen and flies past it instead
+      let landBy = 0;
       const begin = () => {
         const live = run.current;
         if (live.seq !== seq || live.phase !== 'opening') return;
@@ -795,7 +799,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
           let target = null;
           if (live.frameKinds) {
             target = measureLanding(layerRef.current, live.frameKinds);
-            if (!target && waits++ < 4) {
+            landBy ||= performance.now() + LANDING_WAIT_MS;
+            if (!target && performance.now() < landBy) {
               requestAnimationFrame(begin);
               return;
             }
