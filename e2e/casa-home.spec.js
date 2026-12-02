@@ -160,7 +160,7 @@ test('from the home page: every mode, every page, Esc and the close button', asy
   let dialog = await openCasaFromHome(page);
   await expect(dialog.locator('[data-frame="laptop"] iframe')).toHaveCount(1);
 
-  for (const name of ['Snapshot', 'Watch', 'Live']) {
+  for (const name of ['Watch a tour', 'Scroll it yourself']) {
     await dialog.getByRole('button', { name, exact: true }).click();
     await expect(dialog.getByRole('button', { name, exact: true })).toHaveAttribute(
       'aria-pressed',
@@ -171,11 +171,9 @@ test('from the home page: every mode, every page, Esc and the close button', asy
     'src',
     /phoenix-floor-lamp\.html$/
   );
-  await dialog.getByRole('button', { name: 'Snapshot', exact: true }).click();
-  await expect(dialog.locator('[data-frame="laptop"] img').first()).toBeVisible();
-  await dialog.getByRole('button', { name: 'Watch', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Watch a tour', exact: true }).click();
   await expect(dialog.locator('[data-frame="laptop"] video')).toHaveCount(1);
-  await dialog.getByRole('button', { name: 'Live', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Scroll it yourself', exact: true }).click();
 
   await dialog.getByRole('tab', { name: 'Calini Coffee Table' }).click();
   await expect(dialog.locator('[data-frame="laptop"] iframe')).toHaveAttribute(
