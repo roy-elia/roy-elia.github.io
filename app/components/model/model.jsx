@@ -108,9 +108,10 @@ function snapToPixelGrid(element) {
   const ratio = window.devicePixelRatio || 1;
   const snap = value =>
     Number.isInteger(ratio) ? Math.round(value) : Math.round(value * ratio) / ratio;
+  const [shiftX, shiftY] = [0, 1].map(i => parseFloat(style.translate.split(' ')[i]) || 0);
   const { x, y } = element.getBoundingClientRect();
-  const left = x - (parseFloat(style.marginLeft) || 0);
-  const top = y - (parseFloat(style.marginTop) || 0);
+  const left = x - shiftX - (parseFloat(style.marginLeft) || 0);
+  const top = y - shiftY - (parseFloat(style.marginTop) || 0);
   // Compared as numbers: the browser reads a fractional px back rounded, so a string
   // comparison would rewrite (and re-lay out) on every snap at a fractional ratio
   const set = (property, value) => {
@@ -118,6 +119,15 @@ function snapToPixelGrid(element) {
   };
   set('marginLeft', snap(left) - left);
   set('marginTop', snap(top) - top);
+  // Layout places boxes in 1/64 px steps, so after a scroll to a half px (a centring
+  // scrollIntoView) a margin can land 1/128 px short. A translate takes up that rest: the
+  // canvas then sits on whole device px, where the compositor draws it unresampled.
+  const placed = element.getBoundingClientRect();
+  const restX = snap(left) - (placed.x - shiftX);
+  const restY = snap(top) - (placed.y - shiftY);
+  const tiny = value => Math.abs(value * ratio) < 0.005;
+  const translate = tiny(restX) && tiny(restY) ? '' : `${restX}px ${restY}px`;
+  if (style.translate !== translate) style.translate = translate;
 }
 // Resizes the drawing buffer only when its size changes: setSize reallocates (and
 // clears) the buffer even when nothing changed
