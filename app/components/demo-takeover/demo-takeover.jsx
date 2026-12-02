@@ -59,8 +59,9 @@ const EARLY_ESC_MS = 2000;
 const ease = cubicBezier(...DIVE_EASE);
 const durations = { dive: DIVE_MS, expand: EXPAND_MS, fade: FADE_MS };
 // The device frames a demo draws, for the dive to land on: Casa's and the pipeline's laptop
-// and phone, and the laptop of the demos that draw one (Chronolex shows a page, not a frame)
-const LAPTOP_DEMOS = new Set(['iris', 'clipper']);
+// and phone, and the one screen of Iris, Clipper and Chronolex (its live view; Quick try has
+// no frame and grows from the device instead)
+const LAPTOP_DEMOS = new Set(['iris', 'clipper', 'mais']);
 const LANDING_WAIT_MS = 1500;
 const kindsFor = project => {
   if (project?.device === 'laptop-phone') return ['laptop', 'phone'];

@@ -658,3 +658,46 @@
     }
   }
 }
+
+/* One-device demos (Iris, Clipper): the dive goes through the laptop into its screen, so the
+   open demo is the screen alone, as large as the window allows. No bezel, notch, strip or
+   base; the screen keeps the 3D screen's 16:10, so the dive's last frame lands on it exactly.
+   Each demo sets --fill-reserve (the height of its controls and caption) and --fill-side
+   (the width of anything beside the screen), or its own screen height as --fill-h. Doubled
+   attribute: wins over the narrow-screen [data-frame='laptop'] sizes above and in the demos'
+   own files. */
+[data-frame='laptop'][data-fill][data-fill] {
+  --h: var(
+    --fill-h,
+    max(
+      200px,
+      min(
+        calc(100dvh - var(--fill-reserve, 270px)),
+        calc((100cqi - var(--fill-side, 0px) - 2 * var(--spaceM)) / 1.6),
+        1100px
+      )
+    )
+  );
+  --strip-h: 0px;
+
+  .bezel {
+    padding: 0;
+    border-radius: var(--fill-radius, 12px);
+    background: transparent;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 24px 60px -24px rgb(0 0 0 / 0.45);
+
+    &::before,
+    &::after {
+      display: none;
+    }
+  }
+
+  .screen {
+    border-top: 0;
+    border-radius: var(--fill-radius, 12px);
+  }
+
+  .base {
+    display: none;
+  }
+}

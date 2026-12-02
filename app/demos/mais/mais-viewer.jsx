@@ -257,7 +257,14 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
       </div>
 
       {mode === 'live' ? (
-        <figure className={styles.device} ref={deviceRef} data-full={full}>
+        <figure
+          className={styles.device}
+          ref={deviceRef}
+          data-full={full}
+          // The dive lands on this screen, which fills the window (pdp-viewer.module.css)
+          data-frame="laptop"
+          data-fill={full ? undefined : ''}
+        >
           {full && (
             <div className={styles.fullBar}>
               <span className={styles.fullTitle}>Chronolex · live site</span>
@@ -276,7 +283,7 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
           )}
           <div className={styles.bezel}>
             <DeviceStatus kind="laptop" />
-            <div className={styles.screen}>
+            <div className={styles.screen} data-frame-screen>
               <LiveSite status={status} onStatus={onStatus} src={src} full={full} />
             </div>
           </div>
