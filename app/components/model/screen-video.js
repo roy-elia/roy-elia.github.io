@@ -1,4 +1,5 @@
 import { LinearMipmapLinearFilter, SRGBColorSpace, VideoTexture } from 'three';
+import { media } from '~/utils/style';
 
 // The loops are 10 s screen recordings of a whole flow, captured at the app's real speed:
 // at 1x a viewer scrolling past saw them race. Played slower, each one still runs to its end.
@@ -11,6 +12,25 @@ export const STANDBY_LEAD = 10;
 // The longest a clip's end waits for a standby still buffering the next clip, before it
 // loads that clip on screen instead
 export const PENDING_SWAP_MS = 4000;
+
+// A phone-sized viewport draws the 3D laptop's screen ~680 device px wide (226 CSS px at
+// 3x). Its 1920 px loop reached that size through the GPU's box-filtered mipmaps, which
+// left thin text soft; the clip's `small` copy (app/media.js) is pre-scaled with Lanczos to
+// about the drawn size, so the GPU samples it nearly 1:1. Wider viewports, tablets
+// included, keep the full loop: their screen spans up to ~1640 device px.
+export const usesSmallScreenClips = (
+  viewportWidth = typeof window !== 'undefined' ? window.innerWidth : Infinity
+) => viewportWidth <= media.mobile;
+
+// The clip to play: its small copy (and each playlist entry's, so a Casa playlist keeps
+// all its pages at one size) when the viewport calls for it and the clip has one
+export function screenClip(clip, small = usesSmallScreenClips()) {
+  if (!small || !clip?.small) return clip;
+  const pick = item => (item.small ? { ...item, ...item.small } : item);
+  const chosen = pick(clip);
+  if (clip.playlist) chosen.playlist = clip.playlist.map(pick);
+  return chosen;
+}
 
 // H.264 first: Safari and iPhone take the first playable source and decode it in hardware
 const sourceList = clip =>

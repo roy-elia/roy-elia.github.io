@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LinearMipmapLinearFilter } from 'three';
-import { PENDING_SWAP_MS, SCREEN_PLAYBACK_RATE, createScreenVideo } from './screen-video';
+import {
+  PENDING_SWAP_MS,
+  SCREEN_PLAYBACK_RATE,
+  createScreenVideo,
+  screenClip,
+  usesSmallScreenClips,
+} from './screen-video';
+import { loops } from '~/media';
 
 // Vitest runs in node here: a minimal DOM with just what createScreenVideo touches
 class FakeElement {
@@ -335,5 +342,46 @@ describe('createScreenVideo', () => {
       expect(screen.video.loop).toBe(true);
       expect(screen.elements).toHaveLength(1);
     });
+  });
+});
+
+describe('screenClip', () => {
+  it('picks the small copies at phone widths only', () => {
+    expect(usesSmallScreenClips(390)).toBe(true);
+    expect(usesSmallScreenClips(430)).toBe(true);
+    // Tablets and desktops keep the 1920 px loops
+    expect(usesSmallScreenClips(768)).toBe(false);
+    expect(usesSmallScreenClips(1440)).toBe(false);
+  });
+
+  it('swaps a laptop loop for its small copy, keeping its poster and flags', () => {
+    const clip = screenClip(loops.iris, true);
+    expect(clip.mp4).toBe('/media/iris-small.mp4');
+    expect(clip.webm).toBe('/media/iris-small.webm');
+    expect(clip.poster).toBe(loops.iris.poster);
+    expect(clip.ownMenuBar).toBe(true);
+    expect(screenClip(loops.iris, false)).toBe(loops.iris);
+  });
+
+  it('swaps every page of the Casa laptop playlist, and leaves the phone alone', () => {
+    const clip = screenClip(loops['casa-laptop'], true);
+    expect(clip.mp4).toBe('/media/casa-laptop-small.mp4');
+    expect(clip.playlist).toHaveLength(loops['casa-laptop'].playlist.length);
+    for (const item of clip.playlist) expect(item.mp4).toMatch(/-laptop-small\.mp4$/);
+    expect(clip.playlist[0].mp4).toBe(clip.mp4);
+    // The phone's clips are already phone-sized
+    expect(screenClip(loops['casa-phone'], true)).toBe(loops['casa-phone']);
+    expect(screenClip(loops['pipeline-phone'], true)).toBe(loops['pipeline-phone']);
+  });
+
+  it('plays the small copy through createScreenVideo', () => {
+    vi.stubGlobal('document', { createElement: tag => new FakeMediaElement(tag) });
+    const screen = createScreenVideo(screenClip(loops['casa-laptop'], true));
+    expect(screen.video.children.map(c => c.src)).toEqual([
+      '/media/casa-laptop-small.mp4',
+      '/media/casa-laptop-small.webm',
+    ]);
+    screen.dispose();
+    vi.unstubAllGlobals();
   });
 });

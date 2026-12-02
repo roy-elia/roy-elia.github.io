@@ -61,7 +61,7 @@ import { createFrameCoalescer } from './frame-coalescer';
 import { getPixelRatio } from './pixel-ratio';
 import { compileInBackground } from './compile';
 import { sharpenScreenMaterial } from './screen-material';
-import { createScreenVideo } from './screen-video';
+import { createScreenVideo, screenClip } from './screen-video';
 import { acquireSlot, onSlotFreed, releaseSlot } from './video-slots';
 import styles from './model.module.css';
 
@@ -1422,7 +1422,8 @@ const Device = ({
   useEffect(() => {
     if (!model.video) return;
 
-    const screen = createScreenVideo(model.video);
+    // A phone-sized viewport plays the laptop loops' Lanczos-scaled copies (screen-video.js)
+    const screen = createScreenVideo(screenClip(model.video));
     const { video } = screen;
     let disposed = false;
 

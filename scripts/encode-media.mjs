@@ -7,11 +7,12 @@
 // under 4 MB (ONLY_CASA=1 stops after them, LOOPS_ONLY=1 makes only the home page's playlist).
 // Roy's real Mac clips (media-src/<id>-real.mov) win over the scripted loops when present.
 // media-src/pipeline-telegram-real.mov (the Telegram review flow) is encoded on its own.
-// It also (re)writes the 720 px copies of the Casa desktop captures.
+// It also (re)writes the 720 px copies of the Casa desktop captures, and last the 960 px phone
+// copies of the laptop loops (step 4; SMALL_ONLY=1 makes only those).
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { casaHandles } from '../app/media-pages.js';
+import { SMALL_LOOP_SHARE, SMALL_LOOP_SIZE, casaHandles, smallLoopBases, smallLoopPath, smallLoopSharpen } from '../app/media-pages.js';
 import sharp from 'sharp';
 import { writeSmallCapture } from './casa-small-capture.mjs';
 import { readTiles, stitchTiles } from './casa-tiles.mjs';
@@ -107,6 +108,43 @@ function run(segments, size, outFile, codec, fps) {
   throw new Error(`${outFile} is still over ${LIMIT} bytes after 3 retries`);
 }
 
+// A loop's phone copy (app/media.js, small): the full loop scaled with Lanczos to `size`,
+// same frames and duration, the same codec settings (a light unsharp where
+// app/media-pages.js, smallLoopSharpen, asks for one). Made from the encoded 1920 px loop,
+// since media-src/ does not keep every raw recording: at half its width the loop's
+// compression noise falls below a pixel. A quarter of the pixels should cost well under the
+// full loop's bytes (at CRF 18 a copy kept that noise as detail and outweighed its loop), so
+// the CRF steps up until each copy is at most SMALL_LOOP_SHARE of its full loop's file.
+const SMALL_CRF_TRIES = { vp9: [30, 32, 34, 36, 38], h264: [18, 20, 22, 24, 26, 28] };
+function encodeSmall(input, [w, h], base, sharpen = 0) {
+  const fps = sourceFps(input);
+  const keySeconds = /casa/.test(base) ? 4 : KEY_SECONDS;
+  const filter =
+    `scale=${w}:${h}:flags=lanczos+accurate_rnd+full_chroma_int` +
+    (sharpen ? `,unsharp=5:5:${sharpen}:5:5:0` : '');
+  const lines = [];
+  for (const [codec, ext] of [['vp9', 'webm'], ['h264', 'mp4']]) {
+    const out = `${base}.${ext}`;
+    const limit = statSync(input.replace(/\.mp4$/, `.${ext}`)).size * SMALL_LOOP_SHARE;
+    let bytes;
+    let used;
+    for (const crf of SMALL_CRF_TRIES[codec]) {
+      execFileSync(
+        ffmpeg,
+        ['-y', '-v', 'error', '-i', input, '-vf', filter,
+         ...encoderArgs(codec, crf, fps, keySeconds), out],
+        { stdio: 'inherit' }
+      );
+      bytes = statSync(out).size;
+      used = crf;
+      if (bytes <= limit) break;
+    }
+    if (bytes > limit) throw new Error(`${out} is still over ${limit} bytes (${SMALL_LOOP_SHARE} of its full loop)`);
+    lines.push(`${ext} ${(bytes / 1024).toFixed(0)} KB (CRF ${used})`);
+  }
+  console.log(`${base.replace(outDir, '')}: ${lines.join(', ')}, ${duration(`${base}.mp4`).toFixed(1)} s`);
+}
+
 // ONLY_PHONE=1 re-encodes just the phone-sized clips.
 async function encode(segments, size, base, poster = false) {
   if (process.env.ONLY_PHONE && size !== PHONE) return;
@@ -192,6 +230,25 @@ async function casaPan(handle, kind, [w, h], base, poster = false) {
   console.log(`${base.replace(outDir, '')}: ${lines.join(', ')}, ${duration(`${base}.mp4`).toFixed(1)} s, ${pageHeight} px page`);
 }
 
+// The phone copies, step 4: run after every step that may have rewritten a loop
+function encodeSmallLoops(filter = () => true) {
+  for (const base of smallLoopBases.filter(filter)) {
+    const input = `${outDir}${base}.mp4`;
+    if (!existsSync(input)) {
+      console.warn(`missing ${input}`);
+      continue;
+    }
+    encodeSmall(input, SMALL_LOOP_SIZE, `${outDir}${smallLoopPath(base)}`, smallLoopSharpen[base]);
+  }
+}
+// SMALL_ONLY=1 makes just the phone copies, from the loops already in public/media/ (run it
+// after scripts/capture-chronolex.mjs or capture-pipeline-laptop.mjs rewrites a loop; ONLY=mais
+// limits it to those loops)
+if (process.env.SMALL_ONLY) {
+  encodeSmallLoops(base => !only || only.includes(base));
+  process.exit(0);
+}
+
 const casaTiles = readTiles();
 const onlyHandles = process.env.HANDLES ? process.env.HANDLES.split(',') : null;
 for (const [handle] of only ? [] : casaHandles) {
@@ -235,7 +292,10 @@ for (const [[handle], pageIndex] of casaHandles.map((entry, i) => [entry, i])) {
   }
 }
 
-if (process.env.ONLY_CASA) process.exit(0);
+if (process.env.ONLY_CASA) {
+  encodeSmallLoops(base => base.startsWith('casa'));
+  process.exit(0);
+}
 
 // 3. Demo loops, and Roy's real clips where they exist
 const real = [];
@@ -288,3 +348,7 @@ const realList = mergeRealIds(
 );
 writeFileSync(realFile, JSON.stringify(realList, null, 2) + '\n');
 console.log(`real clips: ${realList.length ? realList.join(', ') : 'none yet'}`);
+
+// 4. Phone copies of the home page's laptop loops, Casa's playlist pages included
+// (app/media.js, small; played at phone widths, app/components/model/screen-video.js).
+encodeSmallLoops(base => !only || only.includes(base));
