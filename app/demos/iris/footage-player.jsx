@@ -169,16 +169,28 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
   // Focus follows: into the full-screen view (its Exit button), and back to where it was after
   const exitButton = useRef(null);
   const focusBefore = useRef(null);
+  const fullButton = useRef(null);
   useEffect(() => {
     const onChange = () => {
       const entered = document.fullscreenElement === screen.current;
       setFull(entered);
       if (entered) {
-        focusBefore.current = document.activeElement;
+        // Chrome may already have blurred it by now: keep what toggleFull recorded, else the button
+        const active = document.activeElement;
+        if (!focusBefore.current)
+          focusBefore.current = active && active !== document.body ? active : fullButton.current;
         requestAnimationFrame(() => exitButton.current?.focus({ preventScroll: true }));
-      } else if (focusBefore.current?.isConnected) {
-        focusBefore.current.focus({ preventScroll: true });
+      } else if (focusBefore.current) {
+        // After the render that leaves full screen: until then the control can still be hidden,
+        // and focus() on it fails silently, leaving focus on the page
+        const target = focusBefore.current;
         focusBefore.current = null;
+        const restore = (tries) => {
+          if (!target.isConnected || document.activeElement === target) return;
+          target.focus({ preventScroll: true });
+          if (document.activeElement !== target && tries > 0) requestAnimationFrame(() => restore(tries - 1));
+        };
+        requestAnimationFrame(() => restore(5));
       }
     };
     document.addEventListener('fullscreenchange', onChange);
@@ -188,7 +200,13 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
   // iPhone, which has no element full screen, the video's own player
   const toggleFull = useCallback(() => {
     if (document.fullscreenElement) document.exitFullscreen?.();
-    else if (screen.current?.requestFullscreen) screen.current.requestFullscreen().catch(() => {});
+    else if (screen.current?.requestFullscreen) {
+      const active = document.activeElement;
+      focusBefore.current = active && active !== document.body ? active : fullButton.current;
+      screen.current.requestFullscreen().catch(() => {
+        focusBefore.current = null;
+      });
+    }
     else video.current?.webkitEnterFullscreen?.();
   }, []);
   const [canFull, setCanFull] = useState(false);
@@ -356,6 +374,7 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
             type="button"
             className={styles.toolButton}
             data-icon-only
+            ref={fullButton}
             onClick={toggleFull}
             aria-label={full ? 'Exit full screen' : 'Full screen'}
             title={full ? 'Exit full screen' : 'Full screen'}
