@@ -88,6 +88,86 @@
   }
 }
 
+/* What the selected view is, in one line under the switch */
+.hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--fontSizeBodyXS);
+  color: var(--textLight);
+  text-align: center;
+}
+
+/* Previous and next product, at the sides of the stage. The stage leaves ~70 px a side */
+.arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0 0 3px;
+  border: 1px solid color-mix(in lab, var(--text) 16%, transparent);
+  border-radius: 50%;
+  font: inherit;
+  font-size: 28px;
+  line-height: 1;
+  color: var(--textTitle);
+  background: color-mix(in lab, var(--background) 80%, transparent);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: background var(--durationS) ease, transform var(--durationS) ease;
+
+  &[data-side='prev'] {
+    left: var(--spaceS);
+  }
+
+  &[data-side='next'] {
+    right: var(--spaceS);
+  }
+
+  &:hover {
+    background: var(--background);
+    transform: translateY(-50%) scale(1.08);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+.count {
+  font-size: var(--fontSizeBodyS);
+  color: var(--textLight);
+  font-variant-numeric: tabular-nums;
+}
+
+.nextPage {
+  padding: 7px 14px;
+  border: 1px solid var(--primary);
+  border-radius: 999px;
+  font: inherit;
+  font-size: var(--fontSizeBodyS);
+  line-height: 1.2;
+  color: var(--primary);
+  background: transparent;
+  cursor: pointer;
+  transition: color var(--durationS) ease, background var(--durationS) ease;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--background);
+    background: var(--primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
 /* The devices, drawn to match the home page's 3D models (scripts/build-device-models.mjs):
    a 16" laptop and a 6.9" Pro Max phone. --h is the shared screen height, so both screens
    line up. Every length is a share of --h, measured from the real devices. */
@@ -436,6 +516,16 @@
   .controls {
     width: 100%;
     flex-direction: column;
+  }
+
+  /* In the column, a 100% basis is the full height and wrapped the line off to the right */
+  .hint {
+    flex-basis: auto;
+  }
+
+  /* No room beside the stacked devices: the caption's Next button stands in */
+  .arrow {
+    display: none;
   }
 
   .stage {
