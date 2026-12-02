@@ -164,8 +164,21 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
     el.scrollTo({ left, behavior: reduced ? 'auto' : 'smooth' });
   }, [chapter, reduced]);
   // Full screen: the screen itself (video and zoom), so nothing else shows around it
+  // Focus follows: into the full-screen view (its Exit button), and back to where it was after
+  const exitButton = useRef(null);
+  const focusBefore = useRef(null);
   useEffect(() => {
-    const onChange = () => setFull(document.fullscreenElement === screen.current);
+    const onChange = () => {
+      const entered = document.fullscreenElement === screen.current;
+      setFull(entered);
+      if (entered) {
+        focusBefore.current = document.activeElement;
+        requestAnimationFrame(() => exitButton.current?.focus({ preventScroll: true }));
+      } else if (focusBefore.current?.isConnected) {
+        focusBefore.current.focus({ preventScroll: true });
+        focusBefore.current = null;
+      }
+    };
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
@@ -224,7 +237,7 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
                   <source src={parts[0].webm} type="video/webm" />
                 </video>
                 {full && (
-                  <button type="button" className={styles.exitFull} onClick={toggleFull}>
+                  <button ref={exitButton} type="button" className={styles.exitFull} onClick={toggleFull}>
                     Exit full screen
                   </button>
                 )}
