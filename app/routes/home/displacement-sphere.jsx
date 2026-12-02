@@ -22,6 +22,7 @@ import {
 } from 'three';
 import { media } from '~/utils/style';
 import { throttle } from '~/utils/throttle';
+import { createFrameWatchdog } from '~/utils/render-tier';
 import { cleanRenderer, cleanScene, removeLights, createRenderer } from '~/utils/three';
 import fragmentShader from './displacement-sphere-fragment.glsl?raw';
 import vertexShader from './displacement-sphere-vertex.glsl?raw';
@@ -195,11 +196,16 @@ export const DisplacementSphere = props => {
     };
   }, [isInViewport, reduceMotion, rotationX, rotationY]);
 
+  // Judges the first stretch of animation; slow frames switch every scene to its recording
+  const watchdog = useRef();
+  if (!watchdog.current) watchdog.current = createFrameWatchdog();
+
   useEffect(() => {
     let animation;
 
-    const animate = () => {
+    const animate = now => {
       animation = requestAnimationFrame(animate);
+      if (now !== undefined) watchdog.current.tick(now);
 
       if (uniforms.current !== undefined) {
         uniforms.current.time.value = 0.00005 * (Date.now() - start.current);
@@ -223,6 +229,7 @@ export const DisplacementSphere = props => {
 
     return () => {
       cancelAnimationFrame(animation);
+      watchdog.current.reset();
     };
   }, [gateOpen, pageVisible, isInViewport, reduceMotion, rotationX, rotationY]);
 
