@@ -80,9 +80,25 @@ const tickMonitor = (monitor, now) => {
 
 const clamp01 = value => Math.min(1, Math.max(0, value));
 
+// Whether a dive's frames that never settled (waitForSmoothFrames) already break the
+// spec's rule, more than one frame over 50 ms in the first 200 ms, counted from the dive's
+// first draw: that frame already shows the device at the window's size. A device that
+// settles never gets here, so a one-off slow first frame cannot drop it.
+const settleSaysDrop = times => {
+  const monitor = createFrameMonitor();
+  for (let index = 0; index < times.length; index += 1) {
+    if (monitor.tick(times[index]) !== 'drop') continue;
+    // Test probe only: the times the deciding monitor was fed
+    window.__takeoverProbe?.monitorTicks?.push(...times.slice(0, index + 1));
+    return true;
+  }
+  return false;
+};
+
 // Calls `go` once the page has drawn SMOOTH_FRAMES frames in a row on time, or after
 // SETTLE_MAX_MS whatever happens: the costly first frames of a transition run before its
-// clock starts. `cancelled` stops the wait.
+// clock starts. `cancelled` stops the wait. `go` gets the last frame's time, whether the
+// frames settled, and the wait's start and frame times.
 const SMOOTH_FRAMES = 2;
 const SMOOTH_GAP_MS = 24;
 const SETTLE_MAX_MS = 250;
@@ -90,13 +106,16 @@ const SETTLE_MAX_MS = 250;
 const CLOSE_SETTLE_MAX_MS = 200;
 const waitForSmoothFrames = (go, cancelled, maxMs = SETTLE_MAX_MS) => {
   const start = performance.now();
+  const times = [start];
   let last = null;
   let smooth = 0;
   const step = now => {
     if (cancelled()) return;
+    times.push(now);
     if (last !== null) smooth = now - last <= SMOOTH_GAP_MS ? smooth + 1 : 0;
     last = now;
-    if (smooth >= SMOOTH_FRAMES || now - start >= maxMs) go(now);
+    const settled = smooth >= SMOOTH_FRAMES;
+    if (settled || now - start >= maxMs) go(now, settled, times);
     else requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
@@ -867,7 +886,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
           return;
         }
         waitForSmoothFrames(
-          frameNow => {
+          (frameNow, smooth, times) => {
             const settled = run.current;
             if (
               settled.seq !== seq ||
@@ -878,6 +897,13 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
             // Test probe only: noDrop keeps the dive on a loaded test machine, for tests
             // about the dive itself rather than the slow-device fade
             if (!window.__takeoverProbe?.noDrop) {
+              // Already too slow before the move: fade now, instead of drawing a first
+              // moving frame (another full-window draw, 100-600 ms on a device this slow)
+              // only for the monitor to see it fail
+              if (!smooth && settleSaysDrop(times)) {
+                settled.dropToFade(0, 'drop');
+                return;
+              }
               settled.monitor = createFrameMonitor();
               tickMonitor(settled.monitor, frameNow);
             }
