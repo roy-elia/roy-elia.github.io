@@ -73,7 +73,7 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
       const go = () => {
         el.currentTime = offset;
         setTime(next.start + offset);
-        if (play) el.play()?.catch(() => {});
+        if (play) el.play()?.catch(() => setPlaying(false));
       };
       part.current = index;
       if (current && new URL(current).pathname === src) {
@@ -119,6 +119,8 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
       frame.current = requestAnimationFrame(tick);
     };
     const onPause = () => {
+      // The end of a part is a hand-over to the next, not a stop: no Play button flash
+      if (multi && el.ended) return;
       setPlaying(false);
       cancelAnimationFrame(frame.current);
       setTime(now(el));
@@ -134,7 +136,7 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
       el.removeEventListener('pause', onPause);
       el.removeEventListener('seeked', onSeeked);
     };
-  }, []);
+  }, [multi]);
 
   const toggle = useCallback(() => {
     const el = video.current;
@@ -221,7 +223,8 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
                   ref={video}
                   className={styles.video}
                   style={zoomStyle}
-                  poster={clip.poster}
+                  // Only before the first play: switching parts would flash it over the footage
+                  poster={started ? undefined : clip.poster}
                   width={clip.width / 2}
                   height={clip.height / 2}
                   muted
