@@ -1,5 +1,16 @@
 import { expect, test } from '@playwright/test';
 
+// The visitor reaches for the demo: the pointer moves over the laptop once its page is up
+// (one left resting where a click opened the demo does not count)
+async function reachFor(page, scope = page) {
+  const laptop = scope.locator('[data-frame="laptop"]');
+  await expect(laptop.locator('[data-loaded="true"]')).toBeVisible({ timeout: 30_000 });
+  const box = await laptop.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.move(box.x + box.width / 2 + 24, box.y + box.height / 2 + 12, { steps: 3 });
+}
+
+
 const pages = [
   ['Phoenix Floor Lamp', 'https://casadilumo.com/products/phoenix-floor-lamp'],
   ['Apōllō Floor Lamp', 'https://casadilumo.com/products/apollo-floor-lamp'],
@@ -54,7 +65,7 @@ test('the live pages scroll in sync', async ({ page }) => {
   const phone = page.locator('[data-frame="phone"] iframe');
   await expect.poll(() => ratio(laptop), { timeout: 20_000 }).toBeGreaterThanOrEqual(0);
   // The phone's live page starts once the visitor reaches for the demo
-  await page.locator('[data-frame="laptop"]').hover();
+  await reachFor(page);
   await expect.poll(() => ratio(phone), { timeout: 20_000 }).toBeGreaterThanOrEqual(0);
   // A visitor's own scroll first: it also ends the scroll cue's one-time dip
   const box = await laptop.boundingBox();
@@ -86,7 +97,7 @@ test("the phone's live page waits until the visitor reaches for the demo", async
   await expect(page.locator('[data-frame="phone"] iframe')).toHaveCount(0);
   await expect(page.locator('[data-frame="phone"] img[aria-hidden="true"]').first()).toBeVisible();
   // A pointer over the demo starts it
-  await page.locator('[data-frame="laptop"]').hover();
+  await reachFor(page);
   await expect(page.locator('[data-frame="phone"] iframe')).toHaveCount(1);
   await expect(page.locator('[data-frame="phone"] [data-loaded="true"]')).toBeVisible({
     timeout: 20_000,
@@ -100,7 +111,7 @@ test('live mode runs the saved store pages in both frames', async ({ page }) => 
     'true'
   );
   // The phone's live page starts once the visitor reaches for the demo
-  await page.locator('[data-frame="laptop"]').hover();
+  await reachFor(page);
   const frames = page.locator('[data-frame] iframe');
   await expect(frames).toHaveCount(2);
   await expect(page.locator('[data-frame="laptop"] iframe')).toHaveAttribute(

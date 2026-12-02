@@ -422,9 +422,15 @@ export function PdpViewer({ active = true }) {
   // run on this page's main thread, and booting the phone's while a visitor only watched
   // held it for 100-200 ms at a time for seconds. Until then the phone shows its still of
   // the same first screen. Once reached for, every page's phone starts with its laptop.
+  // A pointer counts once it moves: one left resting where the demo opened does not.
   const [laptopLoaded, setLaptopLoaded] = useState(null);
   const [reached, setReached] = useState(false);
   const reach = useCallback(() => setReached(true), []);
+  // A pointer that only rests where the demo opened (after the click that opened it) gets
+  // boundary events and synthetic moves with no movement: those are not a reach
+  const reachOnMove = useCallback(event => {
+    if (event.movementX || event.movementY) setReached(true);
+  }, []);
   const phoneStart = reached ? laptopLoaded : null;
 
   // The scroll cue: shown over the live screens once the laptop's page is up, until the
@@ -491,7 +497,8 @@ export function PdpViewer({ active = true }) {
     for (const type of ['wheel', 'touchmove', 'keydown']) {
       win.addEventListener(type, markExplored, { passive: true });
     }
-    for (const type of ['pointermove', 'pointerdown', 'wheel', 'touchstart', 'keydown']) {
+    win.addEventListener('pointermove', reachOnMove, { passive: true });
+    for (const type of ['pointerdown', 'wheel', 'touchstart', 'keydown']) {
       win.addEventListener(type, reach, { passive: true, once: true });
     }
     const doc = () => win.document.scrollingElement;
@@ -546,7 +553,7 @@ export function PdpViewer({ active = true }) {
     } catch {
       // The frame's window is gone, or has no ResizeObserver
     }
-  }, [markExplored, peekAt, reach]);
+  }, [markExplored, peekAt, reach, reachOnMove]);
 
   useEffect(() => () => cancelAnimationFrame(liveSync.current.frame), []);
 
@@ -645,9 +652,7 @@ export function PdpViewer({ active = true }) {
       <div
         className={styles.stage}
         id={stageId}
-        // Over: a pointer that comes to rest on a live page sends its moves into that page
-        onPointerOver={reached ? undefined : reach}
-        onPointerMove={reached ? undefined : reach}
+        onPointerMove={reached ? undefined : reachOnMove}
         onPointerDown={reached ? undefined : reach}
         onWheel={reached ? undefined : reach}
         onFocus={reached ? undefined : reach}
