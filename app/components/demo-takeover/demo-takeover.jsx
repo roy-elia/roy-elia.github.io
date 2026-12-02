@@ -1241,7 +1241,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
             <RealVideo clip={realClip} />
           </Suspense>
         ) : (
-          <DemoErrorBoundary key={shown.id}>
+          <DemoErrorBoundary key={shown.id} demoId={shown.id}>
             <Suspense fallback={poster}>
               {Demo && (contentShown || framesEarly) ? (
                 <Demo project={shown} active={contentShown} />

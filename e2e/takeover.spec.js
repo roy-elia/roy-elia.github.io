@@ -713,6 +713,8 @@ test('a demo that fails to load shows an error inside the takeover', async ({ pa
   // The chunk of an old deploy is gone
   await page.route(/\/assets\/pipeline-demo-[^/]*\.js$/, route => route.abort());
   await page.goto('/');
+  // A recovery was just tried (the demo's own page, see the next test): this one stays
+  await page.evaluate(() => sessionStorage.setItem('demo-stale-chunk-retry', String(Date.now())));
   const button = await settle(page, 'pipeline');
   await button.click();
   const dialog = page.getByRole('dialog');
@@ -730,6 +732,24 @@ test('a demo that fails to load shows an error inside the takeover', async ({ pa
   await expect(page.getByRole('dialog').getByText("Couldn't load this demo.", { exact: false })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('a demo whose code went with a deploy opens on its own page', async ({ page }) => {
+  // The first request for the chunk fails (the page predates a deploy); the new page's works
+  let failed = false;
+  await page.route(/\/assets\/pipeline-demo-[^/]*\.js$/, route => {
+    if (failed) return route.continue();
+    failed = true;
+    return route.abort();
+  });
+  await page.goto('/');
+  const button = await settle(page, 'pipeline');
+  await button.click();
+  // The demo page hands over to the home page with the demo open (?demo=pipeline)
+  await expect(page).toHaveURL(/(\/demo\/pipeline\/?|[?&]demo=pipeline)$/);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("Couldn't load this demo.", { exact: false })).toHaveCount(0);
 });
 
 test('"Try it live" fetches the demo on hover', async ({ page }) => {
