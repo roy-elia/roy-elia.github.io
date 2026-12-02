@@ -22,17 +22,12 @@ export const PENDING_SWAP_MS = 4000;
 // A slow connection takes the small copies at any width. The full loops run 0.9-3.2 Mbps
 // and several screens load at once: on a 1.4 Mbps link they stopped to buffer every few
 // seconds (Mais moved 0.6 s in 8 s), where a softer picture that plays is the better
-// trade. Read from the Network Information API (Chrome, Edge, Android); a browser without
-// it (Safari) is taken to be fast.
-export const SLOW_DOWNLINK_MBPS = 5;
+// trade. Read from the Network Information API (Chrome, Edge, Android): Data Saver, or
+// a connection Chrome rates 3G or slower. Not its downlink figure: on a fast desktop line
+// it read 1.45 Mbps with a 4G rating. A browser without the API (Safari) counts as fast.
 export const isSlowConnection = (
   connection = typeof navigator !== 'undefined' ? navigator.connection : undefined
-) => {
-  if (!connection) return false;
-  if (connection.saveData) return true;
-  if (connection.effectiveType && connection.effectiveType !== '4g') return true;
-  return connection.downlink > 0 && connection.downlink < SLOW_DOWNLINK_MBPS;
-};
+) => !!connection && (!!connection.saveData || /^(slow-2g|2g|3g)$/.test(connection.effectiveType));
 
 export const usesSmallScreenClips = (
   viewportWidth = typeof window !== 'undefined' ? window.innerWidth : Infinity,

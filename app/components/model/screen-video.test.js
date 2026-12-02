@@ -360,7 +360,8 @@ describe('screenClip', () => {
     expect(usesSmallScreenClips(1440, fast)).toBe(false);
     expect(usesSmallScreenClips(1440, undefined)).toBe(false);
     expect(usesSmallScreenClips(1440, { effectiveType: '3g', downlink: 1.4 })).toBe(true);
-    expect(usesSmallScreenClips(1440, { effectiveType: '4g', downlink: 2.5 })).toBe(true);
+    // Chrome's downlink estimate reads low on fast lines: only its rating counts
+    expect(usesSmallScreenClips(1440, { effectiveType: '4g', downlink: 1.45 })).toBe(false);
     expect(usesSmallScreenClips(1440, { ...fast, saveData: true })).toBe(true);
     expect(isSlowConnection({})).toBe(false);
   });
