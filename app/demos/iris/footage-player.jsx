@@ -92,7 +92,9 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
   useEffect(() => {
     if (video.current) video.current.muted = true;
   }, []);
-  useVideoInView(video, { threshold: 0.4 });
+  // Measured on the screen, not the video: zoomed in (Follow action), most of the video's own
+  // box lies outside the screen's clip, and it would read as scrolled away and pause
+  useVideoInView(video, { threshold: 0.4, observeRef: screen });
 
   // Parts play back to back, and the last one loops to the first.
   useEffect(() => {

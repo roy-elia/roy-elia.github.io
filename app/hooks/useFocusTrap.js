@@ -30,8 +30,12 @@ export function useFocusTrap(containerRef, { active, onEscape }) {
       }
       if (event.key !== 'Tab') return;
 
-      const container = containerRef.current;
-      if (!container) return;
+      const dialog = containerRef.current;
+      if (!dialog) return;
+      // Full screen inside the dialog (the footage player): only that part is on screen, so
+      // Tab cycles through its controls, not the dialog's hidden ones behind it
+      const full = document.fullscreenElement;
+      const container = full && dialog.contains(full) ? full : dialog;
       const items = [...container.querySelectorAll(FOCUSABLE)].filter(isVisible);
       if (!items.length) {
         event.preventDefault();
