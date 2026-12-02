@@ -1695,7 +1695,12 @@
   .desktop {
     --card: 128px;
     aspect-ratio: auto;
+    /* As tall as the phone leaves room for: the sheet's header and view toggle above the screen and the
+       step chips under it take ~252 px, so a short phone (iPhone with Safari's toolbars, SE) still shows
+       the whole screen and the steps without scrolling. 380 px keeps both windows readable. */
     min-height: 600px;
+    min-height: clamp(380px, calc(100vh - 252px), 600px);
+    min-height: clamp(380px, calc(100svh - 252px), 600px);
     display: flex;
     flex-direction: column;
   }
@@ -1793,6 +1798,32 @@
 
   .base {
     display: none;
+  }
+}
+
+/* Short landscape screens (a phone on its side): the 16:10 desktop is laid out at 704 × 440 and scaled
+   down to the height left over, ~222 px for the sheet's header, the view toggle and the step chips, over
+   1.115 screen heights for the screen, bezel and base. The laptop keeps its proportions and the steps
+   stay above the fold. --s is --h / 440px as a number (tan(atan2()) divides two lengths). */
+@media (max-height: 500px) and (min-width: 768px) {
+  .figure[data-frame] {
+    --h: min(calc(100cqi / 1.85), calc((100vh - 222px) / 1.115));
+    --h: min(calc(100cqi / 1.85), calc((100svh - 222px) / 1.115));
+    --s: tan(atan2(var(--h), 440px));
+  }
+
+  .screen {
+    width: calc(var(--h) * 1.6);
+    height: var(--h);
+  }
+
+  .desktop {
+    width: 704px;
+    height: 440px;
+    min-height: 0;
+    aspect-ratio: auto;
+    transform: scale(var(--s));
+    transform-origin: 0 0;
   }
 }
 

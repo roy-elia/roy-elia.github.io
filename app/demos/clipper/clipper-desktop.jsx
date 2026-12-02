@@ -495,6 +495,14 @@ function Steps({ state, seen }) {
 
 const DRAG_THRESHOLD = 5;
 
+// The desktop's box on screen, and how far it is scaled down (a short landscape phone scales it to fit):
+// pointer offsets divide by scale to land in the desktop's own pixels
+function deskBox(el) {
+  const rect = el.getBoundingClientRect();
+  const scale = el.offsetWidth ? rect.width / el.offsetWidth : 1;
+  return { left: rect.left, top: rect.top, bottom: rect.bottom, width: rect.width, scale: scale || 1 };
+}
+
 export function ClipperDesktop({ active = true, footer = null }) {
   const [state, dispatch] = useReducer(reducer, undefined, () => initialState());
   const [now, setNow] = useState(() => Date.now());
@@ -667,12 +675,12 @@ export function ClipperDesktop({ active = true, footer = null }) {
       if (!start.lifted && Math.hypot(event.clientX - start.x, event.clientY - start.y) < DRAG_THRESHOLD) return;
       if (!desktopRef.current) return;
       start.lifted = true;
-      const desk = desktopRef.current.getBoundingClientRect();
+      const desk = deskBox(desktopRef.current);
       setDrag({
         id: start.id,
-        x: event.clientX - desk.left - start.dx,
-        y: event.clientY - desk.top - start.dy,
-        w: start.w,
+        x: (event.clientX - desk.left - start.dx) / desk.scale,
+        y: (event.clientY - desk.top - start.dy) / desk.scale,
+        w: start.w / desk.scale,
         target: boardAt(event.clientX, event.clientY),
         drop: dropAt(event.clientX, event.clientY),
       });
@@ -729,10 +737,10 @@ export function ClipperDesktop({ active = true, footer = null }) {
     }
     if (index !== undefined) setFocusIndex(index);
     if (!desktopRef.current) return;
-    const desk = desktopRef.current.getBoundingClientRect();
+    const desk = deskBox(desktopRef.current);
     const width = 236;
-    const left = Math.max(6, Math.min(point.x - desk.left, desk.width - width - 6));
-    const bottom = Math.max(6, desk.bottom - point.y + 4);
+    const left = Math.max(6, Math.min((point.x - desk.left) / desk.scale, desk.width / desk.scale - width - 6));
+    const bottom = Math.max(6, (desk.bottom - point.y) / desk.scale + 4);
     setMenu({ id, left, bottom });
   };
 
