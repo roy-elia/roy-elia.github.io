@@ -1045,7 +1045,11 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   const escape = useCallback(() => {
     if (!escLeavesFullscreen()) requestClose();
   }, [requestClose]);
-  useFocusTrap(layerRef, { active: phase !== 'closed', onEscape: escape });
+  // Not while closing: the close hands focus back to the page, which the trap would undo
+  useFocusTrap(layerRef, {
+    active: phase === 'opening' || phase === 'open',
+    onEscape: escape,
+  });
 
   // The focus trap only listens once a demo has rendered as open. Note the clicks that open
   // demos and any Esc in between, so startOpen can honor an Esc that came first, and close
