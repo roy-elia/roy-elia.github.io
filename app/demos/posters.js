@@ -24,19 +24,22 @@ export function posterFor({ id, device }) {
   return { src, srcSet: large ? `${src} 1280w, ${large} 2560w` : undefined, sizes: POSTER_SIZES };
 }
 
-// What a laptop demo's screen shows while it moves (a demo's own poster may be its whole
-// window): the demo's own first screen (demo-{id}-screen.jpg, captured from the live demo), so
-// the live demo takes over from the same picture at full size; the device's home texture
-// (demo-{id}.jpg) only where there is none. Any difference from the 3D laptop is then seen
-// only where the frame meets it, at its smallest
 // The device's home texture (demo-{id}.jpg), what the 3D laptop shows: a dive's camera flies
 // into it, so the demo's screen takes over from the very same picture
 export function homeStillFor({ id }) {
   return posters[`../assets/demo-${id}.jpg`] ?? null;
 }
 
+// Chronolex's demo-mais.jpg is its whole demo window: its screen shows the live site, whose
+// first view is this still (mais-viewer.jsx LIVE_STILL)
+const SCREEN_STILLS = { mais: '/media/mais-live.jpg' };
+
+// What a laptop demo's screen shows while it moves: the demo's own first screen
+// (demo-{id}-screen.jpg, captured from the live demo), so the live demo takes over from the
+// same picture at full size; the device's home texture only where there is none.
 // A phone lays the demo out for its own width: there, its own capture (-screen-narrow.jpg)
 export function screenStillFor({ id }) {
+  if (SCREEN_STILLS[id]) return SCREEN_STILLS[id];
   const narrow =
     typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches;
   return (

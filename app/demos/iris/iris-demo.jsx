@@ -113,7 +113,7 @@ export default function IrisDemo({ project }) {
       ) : (
         <>
           <div className={`${frames.stage} ${styles.stage}`}>
-            <figure className={frames.device} data-frame="laptop">
+            <figure className={frames.device} data-frame="laptop" data-fill>
               <div className={frames.bezel}>
                 <div className={`${frames.screen} ${styles.screen}`} data-frame-screen>
                   <IrisDesktop

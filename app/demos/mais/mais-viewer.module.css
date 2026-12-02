@@ -509,3 +509,35 @@
     margin-left: auto;
   }
 }
+
+/* The screen alone, filling the window, as the dive goes through the laptop into it (the
+   shared [data-fill] rule in casa/pdp-viewer.module.css sets --h from --fill-reserve): no
+   bezel, notch, menu-bar strip, status or base. ~290 px: the header, the mode switch, the
+   sample line and the caption. Two classes: wins over the narrow-screen sizes above. */
+.device[data-fill] {
+  --fill-reserve: 290px;
+
+  .bezel.bezel {
+    padding: 0;
+    border-radius: 12px;
+    background: transparent;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 24px 60px -24px rgb(0 0 0 / 0.45);
+
+    &::before,
+    &::after,
+    > :not(.screen) {
+      display: none;
+    }
+  }
+
+  .screen.screen {
+    width: calc(var(--h) * 1.6);
+    height: var(--h);
+    border-top: 0;
+    border-radius: 12px;
+  }
+
+  .base {
+    display: none;
+  }
+}

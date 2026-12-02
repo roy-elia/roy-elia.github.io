@@ -232,7 +232,7 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
     <div className={styles.player} data-layout={layout}>
       <div className={styles.main}>
         <div className={`${frames.stage} ${styles.stage}`}>
-          <figure className={frames.device} data-frame="laptop">
+          <figure className={frames.device} data-frame="laptop" data-fill>
             <div className={frames.bezel}>
               <div
                 ref={screen}
