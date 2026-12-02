@@ -7,7 +7,7 @@
   "sideEffects": false,
   "type": "module",
   "scripts": {
-    "build": "remix vite:build && node scripts/preload-home.mjs && cp build/client/index.html build/client/404.html && touch build/client/.nojekyll",
+    "build": "remix vite:build && node scripts/preload-home.mjs && cp build/client/index.html build/client/404.html && node scripts/demo-pages.mjs && touch build/client/.nojekyll",
     "dev": "remix vite:dev",
     "preview": "serve build/client -l 4173 -s",
     "postinstall": "node ./scripts/draco.cjs",

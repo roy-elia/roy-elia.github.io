@@ -34,7 +34,10 @@ async function expectChaptersUsable(root) {
   await expect(list).toBeVisible({ timeout: 10000 });
   const buttons = list.getByRole('button');
   expect(await buttons.count()).toBeGreaterThanOrEqual(3);
-  await expectFits([root.locator('video'), list, buttons.first()]);
+  // The player's screen, not the <video>: "Follow action" scales the video up inside the
+  // screen, which clips it (overflow: hidden), so the video's own box runs past the edge
+  const screen = root.locator('video').locator('..');
+  await expectFits([screen, list, buttons.first()]);
   const last = buttons.last();
   await last.scrollIntoViewIfNeeded();
   await last.click();
