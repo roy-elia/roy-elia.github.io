@@ -163,11 +163,11 @@
 }
 
 .takeover[data-still][data-path='dive'][data-phase='open'] [data-frame-screen] {
-  animation-delay: 480ms;
+  animation-delay: 380ms;
 }
 
 .takeover[data-still][data-path='dive'][data-phase='open'] [data-frame-screen] > * {
-  animation-duration: 340ms;
+  animation-duration: 240ms;
   animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
 

@@ -391,7 +391,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         // until it is nearly on its twin, which shows the same still. An open runs it backwards
         if (frames && state.frameKinds?.length === 1) {
           style.opacity = String(clamp01(p / 0.2));
-          style.setProperty('--chrome', String(clamp01((p - 0.5) / 0.4)));
+          style.setProperty('--chrome', String(clamp01((p - 0.6) / 0.35)));
         }
         if (frames) {
           style.clipPath = '';
@@ -416,6 +416,13 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       style.transform = '';
       style.clipPath = h <= 0 ? 'inset(50%)' : '';
       style.opacity = String(h);
+      // A lone laptop landing on its 3D twin shows the very same picture, so it is solid at
+      // once and only the window around it fades in: two copies of one screen crossfading a
+      // few pixels apart read as doubled text
+      if (state.landing && state.frameKinds?.length === 1 && h > 0) {
+        style.opacity = '1';
+        style.setProperty('--chrome', String(h));
+      }
       // A dive that lands on the demo's own frames: each frame starts on its 3D screen,
       // where the camera has just put it, and settles into place as the demo fades in
       if (state.landing && h > 0) {
