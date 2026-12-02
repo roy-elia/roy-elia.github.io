@@ -14,7 +14,6 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { fileURLToPath } from 'node:url';
 import { SMALL_LOOP_SHARE, SMALL_LOOP_SIZE, casaHandles, smallLoopBases, smallLoopPath, smallLoopSharpen } from '../app/media-pages.js';
 import sharp from 'sharp';
-import { writeSmallCapture } from './casa-small-capture.mjs';
 import { readTiles, stitchTiles } from './casa-tiles.mjs';
 import { ffmpeg, ffprobe } from './ffmpeg-bin.mjs';
 import { mergeRealIds } from './real-clips.mjs';
@@ -261,17 +260,6 @@ for (const [handle] of only ? [] : casaHandles) {
     // Watch mode: each page's own pass
     if (!process.env.LOOPS_ONLY) await casaPan(handle, kind, size, `${outDir}casa/${handle}-${kind}`);
   }
-}
-
-// 1b. The 720 px desktop captures, from the full-size ones already in public/
-for (const [handle] of only ? [] : casaHandles) {
-  const capture = `${outDir}casa/${handle}-desktop-capture.jpg`;
-  if (!existsSync(capture)) {
-    console.warn(`missing ${capture}`);
-    continue;
-  }
-  const small = await writeSmallCapture(capture);
-  console.log(`${small.file.replace(outDir, '')}: ${small.width}x${small.height}, ${(statSync(small.file).size / 1024).toFixed(0)} KB`);
 }
 
 // 2. The home page's laptop and phone: each product page the whole way down, one after

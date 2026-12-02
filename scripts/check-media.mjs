@@ -65,11 +65,10 @@ for (const entry of [...Object.values(media.loops), ...Object.values(media.real)
 const smallFiles = new Set(smallPairs.map(([, small]) => small));
 for (const page of media.casaPages) {
   for (const side of [page.desktop, page.mobile]) {
-    files.push(side.webm, side.mp4, side.capture, side.fold);
+    files.push(side.webm, side.mp4, side.fold);
     for (const tile of side.tiles ?? []) files.push(...tile.srcs.map(item => item.src));
-    if (side.captureSmall) files.push(side.captureSmall);
   }
-  if (!page.desktop.captureSmall) fail(`${page.handle} desktop has no 720 px capture in the manifest`);
+  if (!page.desktop.tiles?.length || !page.mobile.tiles?.length) fail(`${page.handle} has no tiles in the manifest`);
 }
 
 
@@ -132,26 +131,8 @@ for (const [full, small] of smallPairs) {
   if (smallBytes > fullBytes * SMALL_LOOP_SHARE) fail(`${small} (${smallBytes} bytes) is over ${SMALL_LOOP_SHARE * 100}% of ${full} (${fullBytes} bytes)`);
 }
 
-for (const page of media.casaPages) {
-  if (!(page.desktop.captureHeight > 0 && page.mobile.captureHeight > 0)) fail(`${page.handle} has no captureHeight`);
-}
-
-// The 720 px desktop captures: right size, same page, and small enough to decode on a phone
-const SMALL_PIXELS = 6_000_000;
-for (const page of media.casaPages) {
-  const { capture, captureSmall } = page.desktop;
-  if (!captureSmall || !existsSync(`${publicDir}${captureSmall}`) || !existsSync(`${publicDir}${capture}`)) continue;
-  const full = await sharp(`${publicDir}${capture}`).metadata();
-  const small = await sharp(`${publicDir}${captureSmall}`).metadata();
-  if (small.width !== 720) fail(`${captureSmall} is ${small.width} px wide (need 720)`);
-  if (Math.abs(small.height - (full.height * small.width) / full.width) > 2) {
-    fail(`${captureSmall} is ${small.width}x${small.height}, not a copy of ${capture} (${full.width}x${full.height}): run npm run media:encode`);
-  }
-  if (small.width * small.height > SMALL_PIXELS) fail(`${captureSmall} is over ${SMALL_PIXELS / 1e6} MP`);
-}
-
-// Full-page captures: slice into viewport-height bands. A near-uniform band (other than the last)
-// means scroll-reveal or lazy images never loaded before the screenshot.
+// The banded captures: a near-uniform band (other than the last) means scroll-reveal or lazy
+// images never loaded before the screenshot, and the recordings made from it show a blank.
 const bandStd = async (file, left, top, width, height) => {
   const data = await sharp(file).extract({ left, top, width, height }).greyscale().raw().toBuffer();
   let sum = 0;
@@ -178,15 +159,15 @@ for (const page of media.casaPages) {
   }
 }
 for (const page of media.casaPages) {
-  for (const [kind, side, bandHeight] of [['desktop', page.desktop, 900], ['mobile', page.mobile, 844]]) {
-    const file = `${publicDir}${side.capture}`;
-    if (!existsSync(file)) continue;
-    const { width, height } = await sharp(file).metadata();
+  for (const [kind, side] of [['desktop', page.desktop], ['mobile', page.mobile]]) {
     const blank = [];
-    for (let top = 0; top + bandHeight < height; top += bandHeight) {
-      if ((await bandStd(file, 0, top, width, bandHeight)) < BAND_STD) blank.push(`${top}-${top + bandHeight}`);
+    for (const [index, tile] of side.tiles.slice(0, -1).entries()) {
+      const file = `${publicDir}${tile.srcs[0].src}`;
+      if (!existsSync(file)) continue;
+      const { width, height } = await sharp(file).metadata();
+      if ((await bandStd(file, 0, 0, width, height)) < BAND_STD) blank.push(index);
     }
-    if (blank.length) fail(`${side.capture} has blank bands (${kind}): ${blank.join(', ')}`);
+    if (blank.length) fail(`${page.handle} ${kind} has blank bands: ${blank.join(', ')}`);
   }
 }
 
