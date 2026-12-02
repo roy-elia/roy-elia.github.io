@@ -107,9 +107,14 @@ test.describe('iris', () => {
     await expect(page.getByRole('button', { name: /^lisbon-trip no-metadata\.jpg/ })).toBeVisible({ timeout: 4000 });
   });
 
-  test('iris tap opens the wheel and the hub turns the page', async ({ page }) => {
+  test('iris: a click selects, a wheel button opens that wheel, and the hub turns the page', async ({ page }) => {
     await page.goto('/demo/iris');
-    await page.getByRole('button', { name: /^aurora\.png/ }).click();
+    const aurora = page.getByRole('button', { name: /^aurora\.png/ });
+    await aurora.click();
+    // A click selects, as in Finder: no wheel until a wheel button is pressed
+    await expect(aurora).toHaveAttribute('data-selected', 'true');
+    await expect(page.getByRole('group', { name: /wheel, page/ })).toHaveCount(0);
+    await page.getByRole('group', { name: 'Wheel' }).getByRole('button', { name: /^Convert/ }).click();
     const wheel = page.getByRole('group', { name: /Convert wheel, page 1 of 2/ });
     await expect(wheel).toBeVisible();
     const hub = await centre(wheel);
@@ -124,6 +129,52 @@ test.describe('iris', () => {
     // Reset puts the folder back
     await page.getByRole('button', { name: 'Reset' }).click();
     await expect(page.getByRole('button', { name: /^aurora\.ico/ })).toHaveCount(0);
+  });
+
+  test('iris: a wheel button with nothing selected opens it on the first file', async ({ page }) => {
+    await page.goto('/demo/iris');
+    await page.getByRole('group', { name: 'Wheel' }).getByRole('button', { name: /^Actions/ }).click();
+    await expect(page.getByRole('group', { name: /Actions wheel/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^aurora\.png/ })).toHaveAttribute('data-selected', 'true');
+  });
+
+  test('iris: double-click opens Quick Look, Space and Esc close it', async ({ page }) => {
+    await page.goto('/demo/iris');
+    const checks = [
+      ['lisbon-trip.jpg', 'Open with Preview'],
+      ['sunset.mp4', 'Open with QuickTime Player'],
+      ['voice-memo.wav', 'Open with QuickTime Player'],
+      ['part1.pdf', 'Open with Preview'],
+    ];
+    for (const [name, app] of checks) {
+      const file = page.getByRole('button', { name: new RegExp(`^${name.replace('.', '\\.')}`) });
+      await file.dblclick();
+      const look = page.getByRole('dialog', { name });
+      await expect(look).toBeVisible();
+      await expect(look.getByText(app)).toBeVisible();
+      await expect(page.getByRole('group', { name: /wheel, page/ })).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(look).toHaveCount(0);
+      await expect(file).toBeFocused();
+    }
+    // Space on a focused file opens it, and again closes it
+    await page.keyboard.press(' ');
+    await expect(page.getByRole('dialog', { name: 'part1.pdf' })).toBeVisible();
+    await page.keyboard.press(' ');
+    await expect(page.getByRole('dialog', { name: 'part1.pdf' })).toHaveCount(0);
+  });
+
+  test('iris: Full screen puts the whole demo on the display, and Esc leaves', async ({ page }) => {
+    await page.goto('/demo/iris');
+    await page.getByRole('button', { name: 'Full screen' }).click();
+    await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);
+    await expect(page.getByRole('button', { name: 'Exit full screen' })).toBeVisible();
+    // The wheel buttons still work in full screen
+    await page.getByRole('group', { name: 'Wheel' }).getByRole('button', { name: /^Tools/ }).click();
+    await expect(page.getByRole('group', { name: /Tools wheel/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Exit full screen' }).click();
+    await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(false);
+    await expect(page.getByRole('button', { name: 'Full screen' })).toBeVisible();
   });
 
   test('iris keeps the real footage one click away, with chapters', async ({ page }) => {

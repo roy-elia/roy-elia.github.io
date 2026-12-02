@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 // The device frame is Casa's, so this laptop matches the other demos and the 3D laptop
 import frames from '../casa/pdp-viewer.module.css';
 import { FootagePlayer } from './footage-player';
@@ -62,15 +62,49 @@ export default function IrisDemo({ project }) {
   const [view, setView] = useState('try');
   const [kind, setKind] = useState('convert');
   const [round, setRound] = useState(0);
+  // A press of Convert, Tools or Actions: the desktop opens that wheel over the selection
+  const [request, setRequest] = useState(null);
   const links = project?.links ?? [];
 
   const reset = () => {
     setRound(value => value + 1);
     setKind('convert');
+    setRequest(null);
   };
 
+  const pickWheel = (id, event) => {
+    setRequest(current => ({
+      n: (current?.n ?? 0) + 1,
+      same: id === kind,
+      // detail is 0 for Enter or Space: the wheel's first petal takes focus
+      keyboard: event.detail === 0,
+    }));
+    setKind(id);
+  };
+
+  // Full screen: the whole demo (wheel buttons, screen and caption) fills the display. Esc
+  // leaves it; the demo sheet keeps that Esc from closing the demo too
+  const root = useRef(null);
+  const [full, setFull] = useState(false);
+  const [canFull, setCanFull] = useState(false);
+  useEffect(() => {
+    setCanFull(Boolean(document.fullscreenEnabled && root.current?.requestFullscreen));
+    const onChange = () => setFull(document.fullscreenElement === root.current);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  const toggleFull = useCallback(() => {
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    else root.current?.requestFullscreen?.().catch(() => {});
+  }, []);
+  // The recording has its own full screen: leave this one when switching to it
+  useEffect(() => {
+    if (view === 'real' && document.fullscreenElement === root.current)
+      document.exitFullscreen?.().catch(() => {});
+  }, [view]);
+
   return (
-    <div className={`${frames.viewer} ${styles.viewer}`}>
+    <div ref={root} className={`${frames.viewer} ${styles.viewer}`} data-full={full || undefined}>
       <div className={frames.controls}>
         {view === 'try' && (
           <div className={frames.modes} role="group" aria-label="Wheel">
@@ -80,8 +114,8 @@ export default function IrisDemo({ project }) {
                 type="button"
                 className={frames.mode}
                 aria-pressed={kind === item.id}
-                title={`Hold ${item.symbol} while dragging in the real app`}
-                onClick={() => setKind(item.id)}
+                title={`Open the ${item.title} wheel on the selected file. In the real app, hold ${item.symbol} while dragging`}
+                onClick={event => pickWheel(item.id, event)}
               >
                 {item.title} <span className={styles.key} aria-hidden>{item.symbol}</span>
               </button>
@@ -96,6 +130,22 @@ export default function IrisDemo({ project }) {
             Watch the real app
           </button>
         </div>
+        {view === 'try' && canFull && (
+          <button
+            type="button"
+            className={`${frames.mode} ${styles.full}`}
+            onClick={toggleFull}
+            aria-label={full ? 'Exit full screen' : 'Full screen'}
+            title={full ? 'Exit full screen (Esc)' : 'Full screen'}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden focusable="false">
+              <path
+                d={full ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'}
+              />
+            </svg>
+            {full ? 'Exit full screen' : 'Full screen'}
+          </button>
+        )}
       </div>
 
       {view === 'real' ? (
@@ -120,11 +170,12 @@ export default function IrisDemo({ project }) {
                     key={round}
                     wheelKind={kind}
                     onWheelKind={setKind}
+                    wheelRequest={request}
                     reduced={reduced}
                   />
                   {/* Stays up the whole time: the keys are the part a visitor forgets mid-drag */}
                   <p className={styles.hint}>
-                    Drag a file and hold ⇧, ⌘ or ⌃, or tap one
+                    Drag a file and hold ⇧, ⌘ or ⌃, or select it and pick a wheel above
                   </p>
                 </div>
               </div>
@@ -133,7 +184,7 @@ export default function IrisDemo({ project }) {
           </div>
           {/* Phones: the pill inside a ~300 px screen covered the file names and shrank to
               ~10 px, so the same instruction sits under the laptop instead */}
-          <p className={styles.hintBelow}>Drag a file and hold ⇧, ⌘ or ⌃, or tap one</p>
+          <p className={styles.hintBelow}>Drag a file, or tap it and pick a wheel above. Double-tap to preview</p>
           <div className={frames.caption}>
             <h3 className={frames.name}>Drag a file, pick a format on the wheel</h3>
             <button type="button" className={styles.reset} onClick={reset}>

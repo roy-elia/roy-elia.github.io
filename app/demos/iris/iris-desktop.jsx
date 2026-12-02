@@ -141,7 +141,7 @@ function useClock() {
  * wheel picked above the screen. A click, a tap or Enter opens it over the window instead.
  * Nothing is read or converted: outputs are names only.
  */
-export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
+export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onFirstUse }) {
   const screenRef = useRef(null);
   const contentRef = useRef(null);
   const wheelRef = useRef(null);
@@ -166,6 +166,7 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
   const [toast, setToast] = useState(null); // { text, outIds, info, id }
   const [meta, setMeta] = useState(null); // { fileId, values, removeLocation, removeAll, showAll }
   const [panel, setPanel] = useState(null); // { type, ids }: a tool window, sheet or Terminal
+  const [look, setLook] = useState(null); // a file id: the Quick Look preview
   const [renaming, setRenaming] = useState(null); // { id, value }
   const [floats, setFloats] = useState([]); // { key, fileId, x, y }
   const clip = useRef(null); // ids Copy put on the demo's pasteboard
@@ -200,7 +201,7 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
   const sorted = [...files].sort(byName);
   const fileById = id => files.find(file => file.id === id);
   // A window or sheet over Finder: the Finder goes inactive and drags wait
-  const modal = Boolean(meta || panel);
+  const modal = Boolean(meta || panel || look);
 
   const wheelFiles = wheel ? wheel.ids.map(fileById).filter(Boolean) : [];
   const allItems = wheelFiles.length
@@ -747,14 +748,38 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
       );
       return;
     }
-    // detail is 0 for a click from Enter or Space
+    // detail is 0 for a click from Enter: that opens the wheel over the selection. A click
+    // selects the file alone, as in Finder; the buttons above the screen open a wheel on it
     keyboard.current = event.detail === 0;
+    if (!keyboard.current) {
+      setSelected([file.id]);
+      return;
+    }
     const ids =
       selected.includes(file.id) && selected.length > 1
         ? sorted.filter(f => selected.includes(f.id)).map(f => f.id)
         : [file.id];
     setSelected(ids);
     openWheel(ids, windowCenter(), 'click');
+  };
+
+  // Double-click, or Space, opens the file in Quick Look, as in Finder
+  const openLook = file => {
+    if (job || modal || drag.current?.active) return;
+    if (wheel) closeWheel();
+    setSelected([file.id]);
+    setLook(file.id);
+  };
+  const closeLook = () => {
+    const id = look;
+    setLook(null);
+    refocus(id);
+  };
+  const onFileKeyDown = (event, file) => {
+    if (event.key !== ' ' || event.metaKey || event.ctrlKey) return;
+    // Not a click: Space previews, Enter opens the wheel
+    event.preventDefault();
+    if (!event.repeat) openLook(file);
   };
 
   const windowCenter = () => {
@@ -766,6 +791,26 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
         })
       : { x: size.w / 2, y: size.h / 2 };
   };
+
+  // Convert, Tools or Actions above the screen: opens that wheel over the selection, or over
+  // the first file when nothing is selected. Pressing the open wheel's own button turns its page.
+  const requestN = wheelRequest?.n;
+  useEffect(() => {
+    if (!requestN || job || modal || drag.current?.active) return;
+    keyboard.current = Boolean(wheelRequest.keyboard);
+    if (wheel) {
+      if (wheel.mode === 'click' && wheelRequest.same) turnPage();
+      return;
+    }
+    const ids = selected.length
+      ? sorted.filter(file => selected.includes(file.id)).map(file => file.id)
+      : sorted.slice(0, 1).map(file => file.id);
+    if (!ids.length) return;
+    setSelected(ids);
+    openWheel(ids, windowCenter(), 'click');
+    // Runs once per press: the rest is read from this render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestN]);
 
   // Control-click (or a right-click) on a file opens the Actions wheel, as a Mac user
   // expects a context menu there; the browser's own menu never shows over the screen
@@ -1217,6 +1262,12 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
                   onPointerUp={event => endDrag(event, true)}
                   onPointerCancel={event => endDrag(event, false)}
                   onClick={event => onFileClick(event, file)}
+                  onDoubleClick={event => {
+                    event.stopPropagation();
+                    openLook(file);
+                  }}
+                  onKeyDown={event => onFileKeyDown(event, file)}
+                  onKeyUp={event => event.key === ' ' && event.preventDefault()}
                   onContextMenu={event => onFileContextMenu(event, file)}
                 >
                   <span className={styles.icon}>
@@ -1230,8 +1281,8 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
         </div>
       </section>
       <span id="iris-file-hint" hidden>
-        Enter opens the {kindTitle} wheel for the selected files. Command-click adds a
-        file to the selection.
+        Enter opens the {kindTitle} wheel for the selected files, Space previews the file.
+        Command-click adds a file to the selection.
       </span>
 
       {band && (
@@ -1326,6 +1377,10 @@ export function IrisDesktop({ wheelKind, onWheelKind, reduced, onFirstUse }) {
           onSave={() => saveMeta(false)}
           onCopyFrom={copyMetaFrom}
         />
+      )}
+
+      {look && fileById(look) && (
+        <QuickLook file={fileById(look)} reduced={reduced} onClose={closeLook} />
       )}
 
       {panel && panelFiles.length > 0 && (
@@ -1698,6 +1753,150 @@ function Panel({ title, subtitle, size, dark, onClose, children }) {
         {children}
       </div>
     </div>
+  );
+}
+
+const AUDIO_NAME = /\.(wav|mp3|m4a|aac|aiff?|flac|ogg|opus)$/i;
+const LOOK_APP = { image: 'Preview', pdf: 'Preview', video: 'QuickTime Player', audio: 'QuickTime Player' };
+// The memo's waveform: fixed bar heights, so the server and the browser draw the same picture
+const WAVE = Array.from({ length: 56 }, (_, i) =>
+  Math.round(18 + 62 * Math.abs(Math.sin(i * 0.61) * Math.cos(i * 0.23 + 1)))
+);
+
+// Quick Look, as Space or a double-click opens it in Finder: the file at full size in a
+// window of its own. Clips and recordings play; nothing is read from the file itself.
+function QuickLook({ file, reduced, onClose }) {
+  const uid = useId();
+  const ref = useRef(null);
+  const kind = AUDIO_NAME.test(file.name) ? 'audio' : file.kind;
+  const plays = kind === 'video' || kind === 'audio';
+  const [playing, setPlaying] = useState(plays && !reduced);
+  const app = LOOK_APP[kind];
+
+  useEffect(() => {
+    ref.current?.querySelector('[data-autofocus]')?.focus({ preventScroll: true });
+  }, []);
+
+  const onKeyDown = event => {
+    event.stopPropagation();
+    // Space closes it again, as in Finder, unless it is pressing a button
+    if (event.key === 'Escape' || (event.key === ' ' && !event.target.closest('[data-play]'))) {
+      event.preventDefault();
+      onClose();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = [...ref.current.querySelectorAll('button:not([disabled])')];
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
+  let body;
+  if (kind === 'image' || kind === 'video')
+    body = (
+      <Thumb file={file} uid={`look-${file.id}`} className={styles.lookPicture}>
+        {kind === 'video' && <span className={styles.lookShade} aria-hidden />}
+      </Thumb>
+    );
+  else if (kind === 'audio')
+    body = (
+      <div className={styles.lookWave} aria-hidden>
+        {WAVE.map((height, i) => (
+          <i key={i} style={{ height: `${height}%` }} />
+        ))}
+      </div>
+    );
+  else if (kind === 'pdf')
+    body = (
+      <div className={styles.lookPage} aria-hidden>
+        <b>{splitName(file.name)[0].replace(/^part(\d)/i, 'Part $1')}</b>
+        {[92, 100, 96, 100, 64, 0, 100, 88, 97, 100, 72].map((width, i) => (
+          <i key={i} style={{ width: `${width}%` }} />
+        ))}
+      </div>
+    );
+  else
+    body = (
+      <div className={styles.lookPlain}>
+        <span className={styles.lookIcon}>
+          <FileIcon name={file.name} uid={`look-${file.id}`} />
+        </span>
+        <span>{file.name}</span>
+        <span className={styles.lookMeta}>{formatSize(file.size)}</span>
+      </div>
+    );
+
+  return (
+    <>
+      {/* A click outside closes it; Esc and the close button are the keyboard's way out */}
+      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
+      <div
+        className={styles.lookScrim}
+        aria-hidden
+        onClick={event => {
+          event.stopPropagation();
+          onClose();
+        }}
+        onPointerDown={event => event.stopPropagation()}
+      />
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
+      <div
+        ref={ref}
+        className={styles.look}
+        data-kind={kind}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`${uid}-title`}
+        onKeyDown={onKeyDown}
+        onClick={event => event.stopPropagation()}
+        onPointerDown={event => event.stopPropagation()}
+        onDoubleClick={event => event.stopPropagation()}
+      >
+        <div className={styles.lookBar}>
+          <button
+            type="button"
+            className={styles.lookClose}
+            aria-label="Close"
+            data-autofocus
+            onClick={onClose}
+          >
+            <svg viewBox="0 0 12 12" aria-hidden focusable="false">
+              <path d="M3 3l6 6M9 3l-6 6" />
+            </svg>
+          </button>
+          <h2 id={`${uid}-title`} className={styles.lookTitle}>
+            {file.name}
+          </h2>
+          {app && <span className={styles.lookApp}>Open with {app}</span>}
+        </div>
+        <div className={styles.lookBody}>{body}</div>
+        {plays && (
+          <div className={styles.lookControls} data-playing={playing || undefined}>
+            <button
+              type="button"
+              data-play
+              aria-label={playing ? 'Pause' : 'Play'}
+              onClick={() => setPlaying(value => !value)}
+            >
+              <svg viewBox="0 0 12 12" aria-hidden focusable="false">
+                {playing ? <path d="M3 2h2v8H3zM7 2h2v8H7z" /> : <path d="M3 1.5l7 4.5-7 4.5z" />}
+              </svg>
+            </button>
+            <span className={styles.lookTrack} aria-hidden>
+              <i />
+            </span>
+            <span className={styles.lookMeta}>{kind === 'video' ? '0:42' : '1:18'}</span>
+          </div>
+        )}
+      </div>
+    </>
   );
 }
 
