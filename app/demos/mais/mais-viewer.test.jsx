@@ -2,7 +2,7 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { QuickTry } from './mais-demo';
 import MaisDemo from './mais-demo';
-import { DEMO_URL, LIVE_URL, MaisViewer, liveStatus } from './mais-viewer';
+import { DEMO_URL, LIVE_URL, MaisViewer, isFrameEscape, liveStatus } from './mais-viewer';
 
 // The pressed mode button (the quick try's example chips use aria-pressed too)
 const pressed = html =>
@@ -71,5 +71,23 @@ describe('liveStatus', () => {
     expect(liveStatus('slow', 'error')).toBe('failed');
     expect(liveStatus('ready', 'error')).toBe('ready');
     expect(liveStatus('failed', 'load')).toBe('failed');
+  });
+});
+
+describe('isFrameEscape', () => {
+  const frame = {};
+  const origin = new URL(LIVE_URL).origin;
+  const message = { type: 'chronolex:escape' };
+
+  it('accepts the live site frame telling us Esc was pressed', () => {
+    expect(isFrameEscape({ source: frame, origin, data: message }, frame)).toBe(true);
+  });
+
+  it('ignores another window, another origin, another message, or no frame', () => {
+    expect(isFrameEscape({ source: {}, origin, data: message }, frame)).toBe(false);
+    expect(isFrameEscape({ source: frame, origin: 'https://evil.example', data: message }, frame)).toBe(false);
+    expect(isFrameEscape({ source: frame, origin, data: { type: 'other' } }, frame)).toBe(false);
+    expect(isFrameEscape({ source: frame, origin, data: null }, frame)).toBe(false);
+    expect(isFrameEscape({ source: undefined, origin, data: message }, undefined)).toBe(false);
   });
 });
