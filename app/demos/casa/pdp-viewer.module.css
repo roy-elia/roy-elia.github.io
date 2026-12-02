@@ -298,9 +298,14 @@
 /* Phone: a 6.9" Pro Max in natural titanium, matching the 3D model. Even 1.35%-of-height
    black bezels, round continuous corners, a light titanium band, and the 18 Pro's narrow
    island over a status bar in the store header's own colour (as Safari tints it), so the
-   screen reads as one surface. The page runs below the bar, as in iOS. */
+   screen reads as one surface. The page runs below the bar, as in iOS, and stops square
+   above Safari's bottom bar (82 pt, taller than the corners' radius), which the round
+   corners cut instead of the page. */
 [data-frame='phone'] {
   --status-h: calc(var(--h) * 0.0617);
+  --toolbar-h: calc(var(--h) * 0.0858);
+  /* Safari's frosted bar over a light page */
+  --toolbar: #ecebe9;
   --titanium: #b4b5b9;
   --titaniumShade: #8c8e93;
   /* The top of the store's header */
@@ -345,6 +350,7 @@
     height: var(--h);
     border-radius: calc(var(--h) * 0.0846);
     border-top: var(--status-h) solid var(--status);
+    border-bottom: var(--toolbar-h) solid var(--toolbar);
     /* Behind the page: the rounded inner corners under the bar would show the light
        screen colour as two slivers */
     background-color: var(--status);
@@ -392,12 +398,55 @@
   transform-origin: 0 0;
   background: #f4f2ee;
   opacity: 0;
+  /* Hidden, it lets the still above the poster take the visitor's scrolling */
+  pointer-events: none;
   transition: opacity 400ms ease;
+}
+
+/* The whole page as a picture, scrollable while the live page loads (PageStill) */
+.still {
+  position: absolute;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  touch-action: pan-y;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.band {
+  position: relative;
+  overflow: hidden;
+  background: #f4f2ee;
+
+  /* The first band shows the poster's still until its own image is in */
+  &:first-child {
+    background: transparent;
+  }
+}
+
+.bandFold,
+.bandImage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 100%;
+  user-select: none;
+}
+
+.bandImage {
+  height: 100%;
 }
 
 .live[data-loaded='true'] {
   .liveFrame {
     opacity: 1;
+    pointer-events: auto;
   }
 
   .livePoster,
@@ -526,10 +575,82 @@
   }
 }
 
+/* Near the end of a page: the next product, on the screen where the visitor is looking */
+.upNext {
+  position: absolute;
+  left: 50%;
+  bottom: 7%;
+  z-index: 2;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: var(--fontSizeBodyS);
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: #fff;
+  background: rgb(20 18 16 / 0.86);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+  transform: translateX(-50%);
+  animation: cue-in 400ms ease both;
+  transition: background var(--durationS) ease;
+
+  &:hover {
+    background: rgb(20 18 16 / 0.96);
+  }
+}
+
+.upNextLabel {
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+/* Clear of the store's sticky Add to cart bar */
+[data-frame='phone'] .upNext {
+  bottom: 15%;
+  padding: 6px 12px;
+  font-size: 11px;
+}
+
+/* The next arrow and the caption's Next button, once the visitor has explored a page and
+   until they move on: a soft ring that rings out every few seconds */
+.arrow[data-attention],
+.nextPage[data-attention] {
+  animation: next-ping 2.6s ease-out 600ms infinite;
+}
+
+.nextPage[data-attention] {
+  color: var(--background);
+  background: var(--primary);
+}
+
+@keyframes next-ping {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in lab, var(--primary) 45%, transparent);
+  }
+  45%,
+  100% {
+    box-shadow: 0 0 0 12px color-mix(in lab, var(--primary) 0%, transparent);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cue,
   .cueIcon,
-  .cueIcon::after {
+  .cueIcon::after,
+  .upNext,
+  .arrow[data-attention],
+  .nextPage[data-attention] {
     animation: none;
   }
 }
@@ -539,6 +660,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: top;
   background: #f4f2ee;
 }
 

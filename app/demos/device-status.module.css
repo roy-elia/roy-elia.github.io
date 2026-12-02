@@ -110,3 +110,59 @@
     width: calc(var(--pt) * 23);
   }
 }
+
+/* Safari's bottom bar on the phone: the screen's bottom border is its frosted background
+   (so the screen's round corners round it, not the page), and this lays the address pill
+   and the home indicator over it. iOS sizes in points: a 44 pt pill, the 134 x 5 pt home
+   indicator 8 pt from the bottom. */
+.toolbar {
+  --pt: calc(var(--h) / 956);
+
+  position: absolute;
+  z-index: 2;
+  bottom: calc(var(--h) * 0.0135);
+  left: calc(var(--h) * 0.0135);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: calc(var(--h) * 0.4603);
+  height: var(--toolbar-h);
+  padding-top: calc(var(--pt) * 8);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  pointer-events: none;
+  user-select: none;
+}
+
+.address {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--pt) * 5);
+  width: calc(100% - var(--pt) * 32);
+  height: calc(var(--pt) * 44);
+  border-radius: 999px;
+  font-size: calc(var(--pt) * 15);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: #1c1c1e;
+  background: #fff;
+  box-shadow: 0 calc(var(--pt) * 1) calc(var(--pt) * 4) rgb(0 0 0 / 0.1),
+    0 0 0 0.5px rgb(0 0 0 / 0.06);
+  white-space: nowrap;
+}
+
+.lock {
+  width: calc(var(--pt) * 9);
+  fill: #6c6c72;
+}
+
+.homeIndicator {
+  position: absolute;
+  bottom: calc(var(--pt) * 8);
+  left: 50%;
+  width: calc(var(--pt) * 134);
+  height: calc(var(--pt) * 5);
+  border-radius: 999px;
+  background: #111;
+  transform: translateX(-50%);
+}
