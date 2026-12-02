@@ -82,6 +82,9 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
         return;
       }
       el.addEventListener('loadedmetadata', go, { once: true });
+      // The poster is the first part's opening: shown again while the next part loads, it
+      // would flash over the footage
+      el.removeAttribute('poster');
       el.src = src;
     },
     [parts]
@@ -241,8 +244,7 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
                   ref={video}
                   className={styles.video}
                   style={zoomStyle}
-                  // Only before the first play: switching parts would flash it over the footage
-                  poster={started ? undefined : clip.poster}
+                  poster={clip.poster}
                   width={clip.width / 2}
                   height={clip.height / 2}
                   muted

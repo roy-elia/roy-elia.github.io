@@ -81,7 +81,6 @@ export default function ClipperDemo({ project, active = true }) {
           captions={captions}
           focus={focus}
           links={links}
-          layout="wide"
         />
       ) : (
         <>

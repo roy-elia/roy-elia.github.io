@@ -381,11 +381,14 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         // Fades in over the first 200 ms, and out over the last 200 ms of a close
         style.opacity = String(clamp01((p * EXPAND_MS) / 200));
         const frames = getFrames();
-        // A laptop moving onto its 3D twin: the window around it (side panels, controls)
-        // fades over most of the move, not just its end, so only the laptop is seen to travel;
-        // the laptop lands on the 3D one showing the same still, so it may fade with it
-        if (frames && state.frameKinds?.length === 1)
-          style.opacity = String(clamp01(p / 0.65));
+        // A laptop moving onto its 3D twin: the window around it (header, side panels,
+        // controls, background) is gone in the first half of a close, so it never sits
+        // half-faded over the page while the laptop travels; the laptop itself stays solid
+        // until it is nearly on its twin, which shows the same still. An open runs it backwards
+        if (frames && state.frameKinds?.length === 1) {
+          style.opacity = String(clamp01(p / 0.2));
+          style.setProperty('--chrome', String(clamp01((p - 0.5) / 0.4)));
+        }
         if (frames) {
           style.clipPath = '';
           style.transform = '';
@@ -433,6 +436,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
     const layer = layerRef.current;
     if (!layer) return;
     layer.style.opacity = '';
+    layer.style.removeProperty('--chrome');
     layer.style.clipPath = '';
     layer.style.transform = '';
   }, []);
