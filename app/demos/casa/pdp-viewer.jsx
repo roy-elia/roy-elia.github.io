@@ -106,7 +106,13 @@ function watchFirstScreen(doc) {
           const area = win.innerWidth * win.innerHeight;
           for (const entry of entries) {
             const { width, height } = entry.intersectionRect;
-            if (entry.isIntersecting && width * height >= area * LARGE_SHARE) {
+            // Visibility is read here, as the browser renders: style is already up to date,
+            // where a read in the poll laid out the loading page every 150 ms (~18 ms)
+            if (
+              entry.isIntersecting &&
+              width * height >= area * LARGE_SHARE &&
+              win.getComputedStyle(entry.target).visibility !== 'hidden'
+            ) {
               large.add(entry.target);
             } else {
               large.delete(entry.target);
@@ -123,11 +129,7 @@ function watchFirstScreen(doc) {
     }
   }
   return {
-    drawn: () =>
-      seen &&
-      [...large].every(
-        img => img.complete || win.getComputedStyle(img).visibility === 'hidden'
-      ),
+    drawn: () => seen && [...large].every(img => img.complete),
     stop: () => observer?.disconnect(),
   };
 }
