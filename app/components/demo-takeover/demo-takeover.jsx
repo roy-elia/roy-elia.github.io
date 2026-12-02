@@ -191,6 +191,47 @@ function returnFocus(element) {
   element.focus({ preventScroll: true, focusVisible: false });
 }
 
+// The home laptop plays a screen recording loop, so no fixed still matches its 3D screen at
+// the moment a dive hands over. While a laptop demo opens by a dive, its screen draws that
+// same <video> (data-screen, see home.jsx), framed as the 3D screen frames it (cover), so the
+// two show the very same frame; it removes itself once the live demo has faded in over it,
+// or as soon as the demo closes
+function mirrorScreenVideo(layer, id) {
+  const video = document.querySelector(`video[data-screen="${id}"]`);
+  const screen = layer?.querySelector('[data-frame="laptop"] [data-frame-screen]');
+  if (!video || !screen || video.readyState < 2 || !video.videoWidth) return;
+  const canvas = document.createElement('canvas');
+  canvas.dataset.screenMirror = '';
+  canvas.setAttribute('aria-hidden', 'true');
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  screen.prepend(canvas);
+  let openSince = 0;
+  const draw = now => {
+    const phase = layer.dataset.phase;
+    if (phase === 'open') openSince ||= now;
+    if (!canvas.isConnected || phase === 'closing' || phase === 'closed' || (openSince && now - openSince > 900)) {
+      canvas.remove();
+      return;
+    }
+    const width = Math.round(screen.clientWidth * devicePixelRatio);
+    const height = Math.round(screen.clientHeight * devicePixelRatio);
+    if (width && height) {
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
+      // Cover, centred: as background-size: cover draws the stills
+      const scale = Math.max(width / video.videoWidth, height / video.videoHeight);
+      const w = video.videoWidth * scale;
+      const h = video.videoHeight * scale;
+      context.drawImage(video, (width - w) / 2, (height - h) / 2, w, h);
+    }
+    requestAnimationFrame(draw);
+  };
+  requestAnimationFrame(draw);
+}
+
 // The still a laptop demo's screen shows while it moves (see `still` below), decoded before
 // the move so its first paint does not decode it mid-crossfade
 function decodeStill(project) {
@@ -807,6 +848,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
           }
           live.landing = target?.landing ?? null;
           live.handle.beginDive(target ?? {});
+          if (live.landing && live.frameKinds?.length === 1) mirrorScreenVideo(layerRef.current, id);
           live.diving = true;
           // Frame 0 of the dive looks exactly like the device at rest. Its one-off costs
           // (the canvas resized to the window, the demo's layout and first raster) land
