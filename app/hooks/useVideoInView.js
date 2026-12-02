@@ -6,12 +6,13 @@ import { useEffect, useRef } from 'react';
  * prefers-reduced-motion.
  * A video the visitor paused by hand (a pause the hook did not make) stays paused until they
  * press play. `canResume` (optional, read at each check) lets a caller veto playback too.
- * Pass `enabled: false` to leave the element alone.
+ * Pass `enabled: false` to leave the element alone. `observeRef` (optional) measures another
+ * element's visibility instead, e.g. the box a zoomed or cropped video is shown in.
  * Everything runs in an observer, so scrolling causes no React renders.
  */
 export function useVideoInView(
   videoRef,
-  { threshold = 0.4, rootMargin = '0px', enabled = true, canResume } = {}
+  { threshold = 0.4, rootMargin = '0px', enabled = true, canResume, observeRef } = {}
 ) {
   const resumeRef = useRef(canResume);
   resumeRef.current = canResume;
@@ -51,7 +52,7 @@ export function useVideoInView(
       },
       { threshold, rootMargin }
     );
-    observer.observe(el);
+    observer.observe(observeRef?.current ?? el);
     document.addEventListener('visibilitychange', sync);
     motion.addEventListener('change', sync);
 
@@ -62,5 +63,5 @@ export function useVideoInView(
       document.removeEventListener('visibilitychange', sync);
       motion.removeEventListener('change', sync);
     };
-  }, [videoRef, enabled, threshold, rootMargin]);
+  }, [videoRef, observeRef, enabled, threshold, rootMargin]);
 }

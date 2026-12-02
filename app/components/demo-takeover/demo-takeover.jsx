@@ -320,6 +320,11 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       layerRef.current.querySelector(`[data-frame="${kind}"]`)
     );
     if (nodes.some(node => !node)) return null;
+    // Measure the frames at their own size: the frames' demo can mount mid-expand, while the
+    // layer is still scaled as one piece, and a frame measured inside that scale would start
+    // off its 3D screen by the same factor
+    layerRef.current.style.transform = '';
+    layerRef.current.style.clipPath = '';
     state.frames = nodes.map(node => {
       node.style.transform = '';
       node.style.transformOrigin = '0 0';
