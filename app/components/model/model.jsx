@@ -127,6 +127,8 @@ function sizeRenderer(renderer, width, height) {
 // A screen recording whose play() was refused is tried again this often, this many times
 const playRetryDelay = 2000;
 const maxPlayRetries = 3;
+// From this density up, the canvas's own pixels are fine enough that MSAA adds nothing
+const noMsaaPixelRatio = 2.5;
 // The contact shadow is re-baked this long after the tilt stops moving
 const shadowSettleDelay = 150;
 // The contact shadow is drawn on a flat plane behind the devices. The canvas cuts that
@@ -311,8 +313,11 @@ export const Model = forwardRef(function Model(
       canvas: canvas.current,
       alpha: true,
       // The devices are mostly long thin edges (bezels, the island, keys): without MSAA
-      // they stair-step, worst on 1x screens
-      antialias: true,
+      // they stair-step, worst on 1x screens. A phone's canvas already draws at 3x, where
+      // a step is a third of a CSS px: there MSAA quadrupled the samples (~44 MB of GPU
+      // memory per canvas, one per device scene) for no visible change, and the phone
+      // spent its frames on it while scrolling.
+      antialias: getPixelRatio(clientWidth, clientHeight) < noMsaaPixelRatio,
       powerPreference: 'high-performance',
     });
 
