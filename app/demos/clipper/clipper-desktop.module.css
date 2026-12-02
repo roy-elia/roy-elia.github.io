@@ -1804,20 +1804,41 @@
 /* Short landscape screens (a phone on its side): the 16:10 desktop is laid out at 704 × 440 and scaled
    down to the height left over, ~222 px for the sheet's header, the view toggle and the step chips, over
    1.115 screen heights for the screen, bezel and base. The laptop keeps its proportions and the steps
-   stay above the fold. --s is --h / 440px as a number (tan(atan2()) divides two lengths). */
-@media (max-height: 500px) and (min-width: 768px) {
+   stay above the fold. --s is --h / 440px as a number (tan(atan2()) divides two lengths). Below 768 px
+   wide this also undoes the phone rule above: on its side a phone has room for the laptop and its base. */
+@media (max-height: 500px) and (orientation: landscape) {
   .figure[data-frame] {
     --h: min(calc(100cqi / 1.85), calc((100vh - 222px) / 1.115));
     --h: min(calc(100cqi / 1.85), calc((100svh - 222px) / 1.115));
     --s: tan(atan2(var(--h), 440px));
   }
 
+  /* Below 768 px the sheet's header is ~16 px shorter, so the screen gets that back */
+  @media (max-width: 767px) {
+    .figure[data-frame] {
+      --h: min(calc(100cqi / 1.85), calc((100vh - 206px) / 1.115));
+      --h: min(calc(100cqi / 1.85), calc((100svh - 206px) / 1.115));
+    }
+  }
+
+  .bezel {
+    width: calc(var(--h) * 1.67);
+    padding: calc(var(--h) * 0.035) calc(var(--h) * 0.035) calc(var(--h) * 0.045);
+    border-radius: calc(var(--h) * 0.045) calc(var(--h) * 0.045) 6px 6px;
+  }
+
+  .base {
+    display: block;
+  }
+
   .screen {
     width: calc(var(--h) * 1.6);
     height: var(--h);
+    border-radius: 3px;
   }
 
   .desktop {
+    display: block;
     width: 704px;
     height: 440px;
     min-height: 0;
