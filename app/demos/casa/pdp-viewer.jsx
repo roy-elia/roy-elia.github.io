@@ -17,115 +17,24 @@ const ratioOf = el => {
   return max > 0 ? el.scrollTop / max : 0;
 };
 
-// The desktop captures come in 1440 and 720 px. Below 768 px (the stacked layout) the
-// laptop screen is ~350 px wide, so a phone always gets the 720 px copy, whatever its
-// pixel ratio: a ~16 MP capture decodes to ~64 MB. Wider, the screen is
-// min(58vh, (100vw - 140px) / 2.15, 620px) x 1.6 wide (the stage's --h), and srcset picks.
-const NARROW = '(max-width: 767px)';
-const LAPTOP_SIZES = 'min(92.8vh, calc((100vw - 140px) * 0.744), 992px)';
+// The two ways to see a page. The label says what you do; the line under the switch
+// says what you are looking at.
+const MODES = [
+  [
+    'live',
+    'Scroll it yourself',
+    'Live: the real store page, running. Scroll it, tap the gallery, open the cart.',
+  ],
+  ['watch', 'Watch a tour', 'Recorded: each page scrolls itself, top to bottom.'],
+];
 
-const captureSources = side =>
-  side.captureSmall
-    ? {
-        srcSet: `${side.captureSmall} 720w, ${side.capture} ${LAPTOP_WIDTH}w`,
-        sizes: LAPTOP_SIZES,
-      }
-    : null;
+// The scroll cue's nudge: how far the live page dips, and when
+const PEEK_PX = 260;
+const PEEK_DELAY_MS = 900;
+const PEEK_HOLD_MS = 900;
 
-// Shown in a frame whose capture or recording failed to load
+// Shown in a frame whose recording failed to load
 const Unavailable = () => <p className={styles.unavailable}>Preview unavailable</p>;
-
-// The banded 2x captures (scripts/casa-tiles.mjs): srcset gives each band its width at the
-// screen's density, so text is sharp on 2x screens without decoding a ~64 MP page; the
-// bands below the first screen load as the frame scrolls to them
-const TILE_SIZES = {
-  desktop: `(max-width: 767px) 100vw, ${LAPTOP_SIZES}`,
-  // The phone screen is ~260-330 CSS px wide at every layout
-  mobile: '330px',
-};
-const EAGER_TILES = 2;
-
-const tileSources = (tile, cssWidth) => ({
-  src: (tile.srcs.find(item => item.width === cssWidth) ?? tile.srcs[0]).src,
-  srcSet: tile.srcs.map(item => `${item.src} ${item.width}w`).join(', '),
-});
-
-// Full-page capture of one side of a page, or a placeholder when it fails to load
-function Capture({ side, kind, width, alt, failed, onError }) {
-  if (failed) return <Unavailable />;
-  if (side.tiles?.length) {
-    return (
-      <div className={styles.tiles} role="img" aria-label={alt} data-capture>
-        {side.tiles.map((tile, index) => (
-          <img
-            key={tile.srcs[0].src}
-            className={styles.capture}
-            {...tileSources(tile, width)}
-            sizes={TILE_SIZES[kind]}
-            width={width}
-            height={tile.height}
-            alt=""
-            loading={index < EAGER_TILES ? 'eager' : 'lazy'}
-            decoding="async"
-            draggable={false}
-            onError={onError}
-          />
-        ))}
-      </div>
-    );
-  }
-  const sources = captureSources(side);
-  const img = (
-    <img
-      className={styles.capture}
-      src={side.capture}
-      srcSet={sources?.srcSet}
-      sizes={sources?.sizes}
-      width={width}
-      height={side.captureHeight || undefined}
-      alt={alt}
-      loading="eager"
-      decoding="async"
-      draggable={false}
-      onError={onError}
-    />
-  );
-  if (!sources) return img;
-  return (
-    <picture className={styles.picture}>
-      <source media={NARROW} srcSet={side.captureSmall} />
-      {img}
-    </picture>
-  );
-}
-
-// Downloads the first screen of a capture into the HTTP cache, choosing the files the
-// frame above would. Returns the detached images, so a caller can cancel them.
-function prefetchCapture(side, kind, width) {
-  if (side.tiles?.length) {
-    return side.tiles.slice(0, EAGER_TILES).map(tile => {
-      const img = new Image();
-      img.decoding = 'async';
-      img.sizes = TILE_SIZES[kind];
-      const { src, srcSet } = tileSources(tile, width);
-      img.srcset = srcSet;
-      img.src = src;
-      return img;
-    });
-  }
-  const img = new Image();
-  img.decoding = 'async';
-  const sources = captureSources(side);
-  if (sources && window.matchMedia(NARROW).matches) {
-    img.src = side.captureSmall;
-  } else if (sources) {
-    img.sizes = sources.sizes;
-    img.srcset = sources.srcSet;
-  } else {
-    img.src = side.capture;
-  }
-  return [img];
-}
 
 // useLayoutEffect warns during the build-time render
 const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -370,6 +279,17 @@ function Recording({ clip, videoRef, failed, onError, onPlaying, onTimeUpdate })
   );
 }
 
+// Over a live screen until the visitor scrolls: a mouse wheel on the laptop, a swipe on
+// the phone. It lets every pointer through to the page under it.
+function ScrollCue({ kind }) {
+  return (
+    <div className={styles.cue} data-scroll-cue={kind} aria-hidden>
+      <span className={styles.cueIcon} data-kind={kind} />
+      {kind === 'laptop' ? 'Scroll the page, it’s live' : 'Swipe to scroll'}
+    </div>
+  );
+}
+
 // active: false while the demo is still opening: the frames show each page's still first
 // screen and no live page starts until the move has ended
 export function PdpViewer({ active = true }) {
@@ -382,21 +302,17 @@ export function PdpViewer({ active = true }) {
   const tabId = handle => `${uid}-tab-${handle}`;
 
   const tabRefs = useRef([]);
-  const laptopRef = useRef(null);
-  const phoneRef = useRef(null);
   const laptopLive = useRef(null);
   const phoneLive = useRef(null);
   const laptopVideo = useRef(null);
   const phoneVideo = useRef(null);
-  // Scroll sync: the frame the user moved, the pending frame, and the write we expect back
-  const source = useRef(null);
-  const frame = useRef(0);
-  const syncing = useRef(null);
   // The laptop recording's last time, to tell when it loops
   const laptopTime = useRef(0);
 
   const page = casaPages[index];
   const next = casaPages[(index + 1) % casaPages.length];
+  const prev = casaPages[(index - 1 + casaPages.length) % casaPages.length];
+  const hintId = `${uid}-hint`;
 
   const select = useCallback((target, focus = false) => {
     const count = casaPages.length;
@@ -420,16 +336,6 @@ export function PdpViewer({ active = true }) {
       select(casaPages.length - 1, true);
     }
   };
-
-  // A new page starts at the top of both frames
-  useEffect(() => {
-    syncing.current = null;
-    for (const el of [laptopRef.current, phoneRef.current]) {
-      if (el) el.scrollTop = 0;
-    }
-  }, [index, mode]);
-
-  useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
   // Once the first live page shows, fetch the other pages' first-screen stills and HTML
   // at low priority: switching then shows a sharp still at once and the page swaps in
@@ -472,15 +378,58 @@ export function PdpViewer({ active = true }) {
     return () => clearTimeout(timer);
   }, [active, mode, page.handle]);
 
+  // The scroll cue: shown over the live screens once the laptop's page is up, until the
+  // visitor scrolls, swipes or keys through either page. The devices alone read as a
+  // picture; the cue (and one short dip of the page) says the page inside is real.
+  const [readyHandle, setReadyHandle] = useState(null);
+  const [explored, setExplored] = useState(false);
+  const exploredRef = useRef(false);
+  const peek = useRef({ done: false, timers: [] });
+  const markExplored = useCallback(() => {
+    if (exploredRef.current) return;
+    exploredRef.current = true;
+    setExplored(true);
+    peek.current.timers.forEach(clearTimeout);
+  }, []);
+  useEffect(() => () => peek.current.timers.forEach(clearTimeout), []);
+
+  // Once per viewer: the laptop page dips a little and comes back, and the phone follows
+  // through the scroll sync. Skipped for reduced motion and once the visitor has scrolled.
+  const peekAt = useCallback(win => {
+    const state = peek.current;
+    if (state.done || exploredRef.current) return;
+    state.done = true;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const go = top => {
+      if (exploredRef.current) return;
+      try {
+        win.scrollTo({ top, behavior: 'smooth' });
+      } catch {
+        // The frame's window is gone
+      }
+    };
+    state.timers.push(
+      setTimeout(() => go(PEEK_PX), PEEK_DELAY_MS),
+      setTimeout(() => go(0), PEEK_DELAY_MS + PEEK_HOLD_MS)
+    );
+  }, []);
+
   // Live mode: keep the two running pages at the same share of their length
   const liveSync = useRef({ busy: null, frame: 0 });
   const attachLive = useCallback(iframe => {
     if (iframe === laptopLive.current) {
-      setPhoneStart(iframe.getAttribute('data-handle'));
+      const handle = iframe.getAttribute('data-handle');
+      setPhoneStart(handle);
+      setReadyHandle(handle);
+      if (iframe.contentWindow) peekAt(iframe.contentWindow);
     }
     const win = iframe?.contentWindow;
     if (!win || win.__casaSync) return;
     win.__casaSync = true;
+    // The visitor's own input, not the sync's or the peek's scrolling
+    for (const type of ['wheel', 'touchmove', 'keydown']) {
+      win.addEventListener(type, markExplored, { passive: true });
+    }
     const doc = () => win.document.scrollingElement;
     win.addEventListener(
       'scroll',
@@ -507,46 +456,9 @@ export function PdpViewer({ active = true }) {
       },
       { passive: true }
     );
-  }, []);
+  }, [markExplored, peekAt]);
 
   useEffect(() => () => cancelAnimationFrame(liveSync.current.frame), []);
-
-  // Fetch the next page's captures so switching feels instant. A detached Image downloads
-  // into the HTTP cache without being decoded; hidden <img> tags kept two more ~16 MP
-  // bitmaps alive and cost a long task on every frame of the home scene behind the sheet.
-  useEffect(() => {
-    if (mode !== 'scroll' || next === page) return;
-    const images = [
-      ...prefetchCapture(next.desktop, 'desktop', LAPTOP_WIDTH),
-      ...prefetchCapture(next.mobile, 'mobile', PHONE_WIDTH),
-    ];
-    return () =>
-      images.forEach(img => {
-        img.removeAttribute('srcset');
-        img.removeAttribute('src');
-      });
-  }, [mode, next, page]);
-
-  const handleScroll = event => {
-    const el = event.currentTarget;
-    // This event is the echo of our own write to this frame: drop it
-    if (syncing.current?.el === el && Math.abs(el.scrollTop - syncing.current.top) < 2) {
-      syncing.current = null;
-      return;
-    }
-    source.current = el;
-    if (frame.current) return;
-    frame.current = requestAnimationFrame(() => {
-      frame.current = 0;
-      const from = source.current;
-      const to = from === laptopRef.current ? phoneRef.current : laptopRef.current;
-      if (!from || !to) return;
-      const top = Math.round(ratioOf(from) * (to.scrollHeight - to.clientHeight));
-      if (Math.abs(to.scrollTop - top) < 1) return;
-      syncing.current = { el: to, top };
-      to.scrollTop = top;
-    });
-  };
 
   // Line the second recording up with whichever one starts first
   const syncVideo = other => event => {
@@ -577,7 +489,6 @@ export function PdpViewer({ active = true }) {
       kind: 'laptop',
       side: page.desktop,
       width: LAPTOP_WIDTH,
-      scrollRef: laptopRef,
       liveRef: laptopLive,
       videoRef: laptopVideo,
       peerVideo: phoneVideo,
@@ -589,7 +500,6 @@ export function PdpViewer({ active = true }) {
       kind: 'phone',
       side: page.mobile,
       width: PHONE_WIDTH,
-      scrollRef: phoneRef,
       liveRef: phoneLive,
       videoRef: phoneVideo,
       peerVideo: laptopVideo,
@@ -623,22 +533,23 @@ export function PdpViewer({ active = true }) {
           ))}
         </div>
         <div className={styles.modes} role="group" aria-label="View">
-          {[
-            ['live', 'Live'],
-            ['scroll', 'Snapshot'],
-            ['watch', 'Watch'],
-          ].map(([value, label]) => (
+          {MODES.map(([value, label, hint]) => (
             <button
               key={value}
               className={styles.mode}
               type="button"
               aria-pressed={mode === value}
+              aria-describedby={mode === value ? hintId : undefined}
+              title={hint}
               onClick={() => setMode(value)}
             >
               {label}
             </button>
           ))}
         </div>
+        <p className={styles.hint} id={hintId} aria-live="polite" data-mode-hint>
+          {MODES.find(([value]) => value === mode)[2]}
+        </p>
       </div>
 
       <div
@@ -646,7 +557,7 @@ export function PdpViewer({ active = true }) {
         id={stageId}
         role="tabpanel"
         aria-labelledby={tabId(page.handle)}
-        // The frames are the panel's focusable content in scroll mode; videos have none
+        // The live frames are the panel's focusable content; videos have none
         tabIndex={mode === 'watch' ? 0 : undefined}
       >
         {frames.map(item => (
@@ -657,12 +568,6 @@ export function PdpViewer({ active = true }) {
                 className={styles.screen}
                 data-frame-screen
                 data-mode={mode}
-                ref={mode === 'scroll' ? item.scrollRef : undefined}
-                data-scroller={mode === 'scroll' ? '' : undefined}
-                onScroll={mode === 'scroll' ? handleScroll : undefined}
-                tabIndex={mode === 'scroll' ? 0 : undefined}
-                aria-label={mode === 'scroll' ? item.label : undefined}
-                role={mode === 'scroll' ? 'region' : undefined}
               >
                 {mode === 'live' ? (
                   <LiveFrame
@@ -677,16 +582,6 @@ export function PdpViewer({ active = true }) {
                     // The home page's devices open on the first page: their still is cached
                     underlay={index === 0 ? loops[`casa-${item.kind}`]?.poster : undefined}
                   />
-                ) : mode === 'scroll' ? (
-                  <Capture
-                    key={item.side.capture}
-                    side={item.side}
-                    kind={item.kind === 'laptop' ? 'desktop' : 'mobile'}
-                    width={item.width}
-                    alt={item.label}
-                    failed={failed[item.failKey]}
-                    onError={fail(item.failKey)}
-                  />
                 ) : (
                   <Recording
                     key={item.side.webm}
@@ -698,6 +593,9 @@ export function PdpViewer({ active = true }) {
                     onTimeUpdate={item.onTimeUpdate}
                   />
                 )}
+                {mode === 'live' && readyHandle === page.handle && !explored && (
+                  <ScrollCue kind={item.kind} />
+                )}
               </div>
             </div>
             {item.kind === 'laptop' && <div className={styles.base} aria-hidden />}
@@ -705,8 +603,39 @@ export function PdpViewer({ active = true }) {
         ))}
       </div>
 
+      {/* After the stage: Tab goes switch, then panel, then these */}
+      {casaPages.length > 1 && (
+        <>
+          <button
+            className={styles.arrow}
+            data-side="prev"
+            type="button"
+            aria-label={`Previous product: ${prev.name}`}
+            title={`Previous: ${prev.name}`}
+            onClick={() => select(index - 1)}
+            onPointerEnter={() => warmUp(prev)}
+          >
+            ‹
+          </button>
+          <button
+            className={styles.arrow}
+            data-side="next"
+            type="button"
+            aria-label={`Next product: ${next.name}`}
+            title={`Next: ${next.name}`}
+            onClick={() => select(index + 1)}
+            onPointerEnter={() => warmUp(next)}
+          >
+            ›
+          </button>
+        </>
+      )}
+
       <div className={styles.caption}>
         <h3 className={styles.name}>{page.name}</h3>
+        <span className={styles.count} data-page-count>
+          {index + 1} of {casaPages.length}
+        </span>
         <a
           className={styles.link}
           href={page.url}
@@ -715,6 +644,16 @@ export function PdpViewer({ active = true }) {
         >
           Open on casadilumo.com ↗
         </a>
+        {casaPages.length > 1 && (
+          <button
+            className={styles.nextPage}
+            type="button"
+            onClick={() => select(index + 1)}
+            onPointerEnter={() => warmUp(next)}
+          >
+            Next: {next.name} →
+          </button>
+        )}
         {page.note != null && (
           <p className={styles.note} data-note>
             {page.note}

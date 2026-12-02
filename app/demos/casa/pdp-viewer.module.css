@@ -1,4 +1,4 @@
-/* Side-by-side laptop and phone frames showing captures of the live store pages */
+/* Side-by-side laptop and phone frames showing the live store pages, or a recorded tour */
 
 .viewer {
   container-type: inline-size;
@@ -19,7 +19,7 @@
   );
 }
 
-/* Chips and the Scroll / Watch toggle */
+/* Chips and the Live / Watch switch */
 .controls {
   display: flex;
   flex-wrap: wrap;
@@ -85,6 +85,86 @@
     color: var(--textTitle);
     background: var(--background);
     box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  }
+}
+
+/* What the selected view is, in one line under the switch */
+.hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--fontSizeBodyXS);
+  color: var(--textLight);
+  text-align: center;
+}
+
+/* Previous and next product, at the sides of the stage. The stage leaves ~70 px a side */
+.arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0 0 3px;
+  border: 1px solid color-mix(in lab, var(--text) 16%, transparent);
+  border-radius: 50%;
+  font: inherit;
+  font-size: 28px;
+  line-height: 1;
+  color: var(--textTitle);
+  background: color-mix(in lab, var(--background) 80%, transparent);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: background var(--durationS) ease, transform var(--durationS) ease;
+
+  &[data-side='prev'] {
+    left: var(--spaceS);
+  }
+
+  &[data-side='next'] {
+    right: var(--spaceS);
+  }
+
+  &:hover {
+    background: var(--background);
+    transform: translateY(-50%) scale(1.08);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+.count {
+  font-size: var(--fontSizeBodyS);
+  color: var(--textLight);
+  font-variant-numeric: tabular-nums;
+}
+
+.nextPage {
+  padding: 7px 14px;
+  border: 1px solid var(--primary);
+  border-radius: 999px;
+  font: inherit;
+  font-size: var(--fontSizeBodyS);
+  line-height: 1.2;
+  color: var(--primary);
+  background: transparent;
+  cursor: pointer;
+  transition: color var(--durationS) ease, background var(--durationS) ease;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--background);
+    background: var(--primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
   }
 }
 
@@ -339,21 +419,119 @@
   }
 }
 
-/* The <picture> around a desktop capture adds no box of its own (no :has(), which
-   Firefox before 121 drops) */
-.picture {
-  display: contents;
+/* The scroll cue: a pill low on each live screen, with a mouse whose wheel rolls (laptop)
+   or a fingertip that swipes up (phone). Pointers pass through to the page. */
+.cue {
+  position: absolute;
+  left: 50%;
+  bottom: 9%;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px 7px 10px;
+  border-radius: 999px;
+  font-size: var(--fontSizeBodyXS);
+  line-height: 1.2;
+  white-space: nowrap;
+  color: #fff;
+  background: rgb(20 18 16 / 0.78);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.28);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: cue-in 500ms ease both, cue-float 2.4s ease-in-out 500ms infinite;
 }
 
-.tiles {
-  display: block;
+[data-frame='phone'] .cue {
+  padding: 6px 11px 6px 8px;
+  font-size: 11px;
 }
 
-.capture {
-  display: block;
-  width: 100%;
-  height: auto;
-  user-select: none;
+.cueIcon {
+  position: relative;
+  flex-shrink: 0;
+  width: 14px;
+  height: 21px;
+  border: 1.6px solid currentColor;
+  border-radius: 8px;
+
+  /* The wheel, rolling down */
+  &::after {
+    content: '';
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    width: 2px;
+    height: 5px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: currentColor;
+    animation: cue-wheel 1.4s ease-in-out infinite;
+  }
+
+  /* The phone's: a fingertip moving up the glass */
+  &[data-kind='phone'] {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 0;
+    background: currentColor;
+    animation: cue-swipe 1.4s ease-in-out infinite;
+
+    &::after {
+      display: none;
+    }
+  }
+}
+
+@keyframes cue-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+@keyframes cue-float {
+  50% {
+    translate: 0 -3px;
+  }
+}
+
+@keyframes cue-wheel {
+  0% {
+    opacity: 0;
+    translate: 0 -2px;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 7px;
+  }
+}
+
+@keyframes cue-swipe {
+  0% {
+    opacity: 0;
+    translate: 0 6px;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 -8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cue,
+  .cueIcon,
+  .cueIcon::after {
+    animation: none;
+  }
 }
 
 .video {
@@ -436,6 +614,16 @@
   .controls {
     width: 100%;
     flex-direction: column;
+  }
+
+  /* In the column, a 100% basis is the full height and wrapped the line off to the right */
+  .hint {
+    flex-basis: auto;
+  }
+
+  /* No room beside the stacked devices: the caption's Next button stands in */
+  .arrow {
+    display: none;
   }
 
   .stage {

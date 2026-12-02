@@ -64,7 +64,7 @@ const side = (handle, kind) => ({
   captureSmall: kind === 'desktop' ? `/media/casa/${handle}-${kind}-capture-720.jpg` : null,
   captureHeight: heights[handle]?.[kind] ?? 0,
   // The same page at 2x in screen-high bands, each in 1x and 2x widths (scripts/casa-tiles.mjs):
-  // what Snapshot mode shows. Each band: its height in CSS px and its files by pixel width.
+  // what the removed Snapshot view showed (kept until the files are cleaned up). Each band: its height in CSS px and its files by pixel width.
   tiles: (tiles[handle]?.[kind] ?? []).map((height, index) => ({
     height,
     srcs: (kind === 'desktop' ? [720, 1440, 2880] : [390, 780]).map(width => ({
