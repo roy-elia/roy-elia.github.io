@@ -12,6 +12,9 @@ export const STANDBY_LEAD = 10;
 // The longest a clip's end waits for a standby still buffering the next clip, before it
 // loads that clip on screen instead
 export const PENDING_SWAP_MS = 4000;
+// A refused play() of the clip on screen is tried again this often, this many times
+export const PLAY_RETRY_MS = 1000;
+export const PLAY_RETRIES = 5;
 
 // A phone-sized viewport draws the 3D laptop's screen ~680 device px wide (226 CSS px at
 // 3x). Its 1920 px loop reached that size through the GPU's box-filtered mipmaps, which
@@ -184,6 +187,19 @@ export function createScreenVideo({
     clearTimeout(pendingTimer);
   };
 
+  // Plays the clip on screen after a swap or a load. A refused play() (Safari deciding late,
+  // a moment in the background) left the screen paused for good: the caller believes it is
+  // playing and never asks again. Try again while it is still wanted and still on screen.
+  const playActive = (attempt = 0) => {
+    const element = active;
+    element.play().catch(() => {
+      if (!wanted || failed || element !== active || attempt >= PLAY_RETRIES) return;
+      setTimeout(() => {
+        if (wanted && element === active && element.paused) playActive(attempt + 1);
+      }, PLAY_RETRY_MS);
+    });
+  };
+
   const swap = () => {
     clearPending();
     const finished = active;
@@ -193,7 +209,7 @@ export function createScreenVideo({
     active.currentTime = 0;
     texture.image = active;
     texture.needsUpdate = true;
-    if (wanted) active.play().catch(() => {});
+    if (wanted) playActive();
     swapListeners.forEach(cb => cb(active, finished));
   };
 
@@ -225,7 +241,7 @@ export function createScreenVideo({
   function loadOnScreen(index) {
     load(active, clips[index]);
     active.load();
-    if (wanted) active.play().catch(() => {});
+    if (wanted) playActive();
   }
 
   const onEnded = event => {

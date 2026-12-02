@@ -184,6 +184,7 @@ function whenScrollQuiet(work, canStart) {
 // A screen recording whose play() was refused is tried again this often, this many times
 const playRetryDelay = 2000;
 const maxPlayRetries = 3;
+const slowPlayRetryDelay = 10_000;
 // From this density up, the canvas's own pixels are fine enough that MSAA adds nothing
 const noMsaaPixelRatio = 2.5;
 // The contact shadow is re-baked this long after the tilt stops moving
@@ -1730,15 +1731,15 @@ const Device = ({
     const hasVideoFrameCallback = 'requestVideoFrameCallback' in video;
     let generation = 0;
     let playing = false;
-    let failed = false;
     let cancelled = false;
     let frameHandle;
     let frameElement;
     let retries = 0;
     let retryTimer;
+    let retryPending = false;
 
     const shouldPlay = () =>
-      isInPlayZone && !document.hidden && canRender(sceneId) && !failed;
+      isInPlayZone && !document.hidden && canRender(sceneId);
 
     const cancelFrame = () => {
       if (frameHandle === undefined) return;
@@ -1772,7 +1773,9 @@ const Device = ({
     };
 
     const start = async () => {
-      if (playing || !shouldPlay() || !acquireSlot(slotId)) return;
+      // A retry is scheduled: wait for it. Freeing the slot below calls update at once, and
+      // without this a refused play() would be tried again in a tight loop
+      if (playing || retryPending || !shouldPlay() || !acquireSlot(slotId)) return;
       playing = true;
       // Scrolled back to: the clip resumes from where it was paused
       const current = ++generation;
@@ -1787,17 +1790,22 @@ const Device = ({
       if (!ok) {
         // Autoplay refused or the file failed: keep the still and give the slot back.
         // A refusal is often brief (a tab switch, Safari deciding late that the muted
-        // clip may play), so try again a few times before giving up until the model
-        // scrolls out and back in. A screen should never sit frozen while in view.
+        // clip may play), so try again: a few times quickly, then slowly for as long as
+        // the model stays in view. A screen should never sit frozen while in view.
         playing = false;
         generation += 1;
         releaseSlot(slotId);
-        if (retries < maxPlayRetries) {
-          retries += 1;
-          retryTimer = setTimeout(update, playRetryDelay);
-        } else {
-          failed = true;
-        }
+        // After the quick tries, keep trying slowly while it stays in view: a loop must not
+        // stop for good because the browser said no once
+        retries += 1;
+        retryPending = true;
+        retryTimer = setTimeout(
+          () => {
+            retryPending = false;
+            update();
+          },
+          retries <= maxPlayRetries ? playRetryDelay : slowPlayRetryDelay
+        );
         return;
       }
       retries = 0;

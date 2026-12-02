@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LinearMipmapLinearFilter } from 'three';
 import {
   PENDING_SWAP_MS,
+  PLAY_RETRY_MS,
   SCREEN_PLAYBACK_RATE,
   createScreenVideo,
   screenClip,
@@ -226,6 +227,56 @@ describe('createScreenVideo', () => {
       first.dispatch('ended');
       expect(screen.video).toBe(second);
       expect(srcs(second)).toEqual(['/media/a.mp4', '/media/a.webm']);
+    });
+
+    it('tries the next clip again when the browser refuses to play it after a swap', async () => {
+      vi.useFakeTimers();
+      try {
+        const screen = createScreenVideo({ ...pages[0], playlist: pages });
+        const [first, second] = screen.elements;
+        screen.play();
+        nearEnd(first);
+        second.readyState = 4;
+        // The browser says no twice (a moment in the background), then plays
+        let refusals = 2;
+        const realPlay = second.play.bind(second);
+        second.play = vi.fn(() => {
+          if (refusals > 0) {
+            refusals -= 1;
+            second.paused = true;
+            return Promise.reject(new DOMException('not allowed', 'NotAllowedError'));
+          }
+          return realPlay();
+        });
+        first.dispatch('ended');
+        expect(screen.video).toBe(second);
+        await vi.advanceTimersByTimeAsync(PLAY_RETRY_MS * 3);
+        expect(second.play).toHaveBeenCalledTimes(3);
+        expect(second.paused).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('stops trying once the screen is paused (scrolled away)', async () => {
+      vi.useFakeTimers();
+      try {
+        const screen = createScreenVideo({ ...pages[0], playlist: pages });
+        const [first, second] = screen.elements;
+        screen.play();
+        nearEnd(first);
+        second.readyState = 4;
+        second.play = vi.fn(() => {
+          second.paused = true;
+          return Promise.reject(new DOMException('not allowed', 'NotAllowedError'));
+        });
+        first.dispatch('ended');
+        screen.pause();
+        await vi.advanceTimersByTimeAsync(PLAY_RETRY_MS * 10);
+        expect(second.play).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('without a ready standby, loads the next clip into the element on screen', () => {
