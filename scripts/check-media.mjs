@@ -2,16 +2,16 @@
 // The home page's whole-page passes (Casa, scripts/encode-media.mjs; Chronolex, scripts/capture-chronolex.mjs;
 // the Pipeline channel, scripts/capture-pipeline-laptop.mjs) may run 15-40 s, up to 4 MB.
 // Laptop loops must be at least 1920 px wide (the 3D screen spans ~1640 device px on a 2x display).
-// Each laptop loop's phone copy (app/media.js, small) must exist at SMALL_LOOP_SIZE, last as
+// Each laptop loop's and Casa phone loop's phone copy (app/media.js, small) must exist at smallLoopSize, last as
 // long as the full loop (Casa's laptop and phone playlists switch pages in step), and weigh
-// at most SMALL_LOOP_SHARE of it.
+// at most smallLoopShare of it.
 import { execFileSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ffmpeg, ffprobe } from './ffmpeg-bin.mjs';
 import sharp from 'sharp';
 import { createServer } from 'vite';
-import { SMALL_LOOP_SHARE, SMALL_LOOP_SIZE } from '../app/media-pages.js';
+import { smallLoopShare, smallLoopSize } from '../app/media-pages.js';
 
 const LIMIT = 2_621_440;
 const CASA_LIMIT = 4_194_304;
@@ -62,6 +62,8 @@ for (const entry of [...Object.values(media.loops), ...Object.values(media.real)
     addSmall(item);
   }
 }
+// A phone copy's base under public/media/, without -small or its extension
+const smallBase = path => path.replace(/^\/media\//, '').replace(/-small\.(mp4|webm)$/, '');
 const smallFiles = new Set(smallPairs.map(([, small]) => small));
 for (const page of media.casaPages) {
   for (const side of [page.desktop, page.mobile]) {
@@ -104,7 +106,7 @@ for (const path of new Set(files)) {
     .split('x')
     .map(Number);
   if (smallFiles.has(path)) {
-    const [sw, sh] = SMALL_LOOP_SIZE;
+    const [sw, sh] = smallLoopSize(smallBase(path));
     if (w !== sw || h !== sh) fail(`${path} is ${w}x${h} (need ${sw}x${sh}): run SMALL_ONLY=1 npm run media:encode`);
   } else if (isLaptopLoop(path) && w < LAPTOP_LOOP_WIDTH) fail(`${path} is ${w} px wide (need ${LAPTOP_LOOP_WIDTH})`);
   if (h > w) {
@@ -128,7 +130,8 @@ for (const [full, small] of smallPairs) {
   const [a, b] = [full, small].map(path => seconds(`${publicDir}${path}`));
   if (Math.abs(a - b) > 0.05) fail(`${small} is ${b.toFixed(2)} s, ${full} ${a.toFixed(2)} s: run SMALL_ONLY=1 npm run media:encode`);
   const [fullBytes, smallBytes] = [full, small].map(path => statSync(`${publicDir}${path}`).size);
-  if (smallBytes > fullBytes * SMALL_LOOP_SHARE) fail(`${small} (${smallBytes} bytes) is over ${SMALL_LOOP_SHARE * 100}% of ${full} (${fullBytes} bytes)`);
+  const share = smallLoopShare(smallBase(small));
+  if (smallBytes > fullBytes * share) fail(`${small} (${smallBytes} bytes) is over ${share * 100}% of ${full} (${fullBytes} bytes)`);
 }
 
 // The banded captures: a near-uniform band (other than the last) means scroll-reveal or lazy

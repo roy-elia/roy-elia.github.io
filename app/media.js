@@ -21,12 +21,12 @@ const laptopClip = key => ({ ...clip(key), small: small(`/media/${key}`) });
 // Casa's home devices scroll down each product page in turn and start over after the
 // last (scripts/encode-media.mjs, step 2): the first page is casa-laptop / casa-phone
 // (the laptop's pages each with their phone-sized copy)
+// Every page of both playlists has its phone-sized copy (app/media-pages.js)
 const casaHome = device => {
-  const laptop = device === 'laptop';
-  const first = laptop ? laptopClip('casa-laptop') : clip('casa-phone');
+  const first = { ...clip(`casa-${device}`), small: small(`/media/casa-${device}`) };
   const rest = casaHandles.slice(1).map(([handle]) => {
     const path = `/media/casa-home/${handle}-${device}`;
-    return { webm: `${path}.webm`, mp4: `${path}.mp4`, ...(laptop && { small: small(path) }) };
+    return { webm: `${path}.webm`, mp4: `${path}.mp4`, small: small(path) };
   });
   return { ...first, playlist: [first, ...rest] };
 };

@@ -12,7 +12,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { SMALL_LOOP_SHARE, SMALL_LOOP_SIZE, casaHandles, smallLoopBases, smallLoopPath, smallLoopSharpen } from '../app/media-pages.js';
+import { casaHandles, smallLoopBases, smallLoopPath, smallLoopShare, smallLoopSharpen, smallLoopSize } from '../app/media-pages.js';
 import sharp from 'sharp';
 import { readTiles, stitchTiles } from './casa-tiles.mjs';
 import { ffmpeg, ffprobe } from './ffmpeg-bin.mjs';
@@ -113,9 +113,14 @@ function run(segments, size, outFile, codec, fps) {
 // since media-src/ does not keep every raw recording: at half its width the loop's
 // compression noise falls below a pixel. A quarter of the pixels should cost well under the
 // full loop's bytes (at CRF 18 a copy kept that noise as detail and outweighed its loop), so
-// the CRF steps up until each copy is at most SMALL_LOOP_SHARE of its full loop's file.
+// the CRF steps up until each copy is at most smallLoopShare of its full loop's file.
 const SMALL_CRF_TRIES = { vp9: [30, 32, 34, 36, 38], h264: [18, 20, 22, 24, 26, 28] };
-function encodeSmall(input, [w, h], base, sharpen = 0) {
+// The Casa phone pages are already compact whole-page scrolls, so their copies only fit the
+// share at higher CRFs. A phone draws that screen ~165 device px wide: at that size H.264
+// CRF 30 matched the full loop frame for frame, and CRF 33 began to ghost. VP9 (only for
+// browsers without H.264; mp4 is listed first) steps further.
+const SMALL_PHONE_CRF_TRIES = { vp9: [40, 42, 44, 46, 48], h264: [26, 28, 30] };
+function encodeSmall(input, [w, h], base, sharpen = 0, share = 0.6) {
   const fps = sourceFps(input);
   const keySeconds = /casa/.test(base) ? 4 : KEY_SECONDS;
   const filter =
@@ -124,10 +129,10 @@ function encodeSmall(input, [w, h], base, sharpen = 0) {
   const lines = [];
   for (const [codec, ext] of [['vp9', 'webm'], ['h264', 'mp4']]) {
     const out = `${base}.${ext}`;
-    const limit = statSync(input.replace(/\.mp4$/, `.${ext}`)).size * SMALL_LOOP_SHARE;
+    const limit = statSync(input.replace(/\.mp4$/, `.${ext}`)).size * share;
     let bytes;
     let used;
-    for (const crf of SMALL_CRF_TRIES[codec]) {
+    for (const crf of (h > w ? SMALL_PHONE_CRF_TRIES : SMALL_CRF_TRIES)[codec]) {
       execFileSync(
         ffmpeg,
         ['-y', '-v', 'error', '-i', input, '-vf', filter,
@@ -138,7 +143,7 @@ function encodeSmall(input, [w, h], base, sharpen = 0) {
       used = crf;
       if (bytes <= limit) break;
     }
-    if (bytes > limit) throw new Error(`${out} is still over ${limit} bytes (${SMALL_LOOP_SHARE} of its full loop)`);
+    if (bytes > limit) throw new Error(`${out} is still over ${limit} bytes (${share} of its full loop)`);
     lines.push(`${ext} ${(bytes / 1024).toFixed(0)} KB (CRF ${used})`);
   }
   console.log(`${base.replace(outDir, '')}: ${lines.join(', ')}, ${duration(`${base}.mp4`).toFixed(1)} s`);
@@ -237,7 +242,7 @@ function encodeSmallLoops(filter = () => true) {
       console.warn(`missing ${input}`);
       continue;
     }
-    encodeSmall(input, SMALL_LOOP_SIZE, `${outDir}${smallLoopPath(base)}`, smallLoopSharpen[base]);
+    encodeSmall(input, smallLoopSize(base), `${outDir}${smallLoopPath(base)}`, smallLoopSharpen[base], smallLoopShare(base));
   }
 }
 // SMALL_ONLY=1 makes just the phone copies, from the loops already in public/media/ (run it

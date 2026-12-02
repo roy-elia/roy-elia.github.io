@@ -426,14 +426,18 @@ describe('screenClip', () => {
     expect(screenClip(loops.iris, false)).toBe(loops.iris);
   });
 
-  it('swaps every page of the Casa laptop playlist, and leaves the phone alone', () => {
+  it('swaps every page of both Casa playlists, and leaves the Telegram phone alone', () => {
     const clip = screenClip(loops['casa-laptop'], true);
     expect(clip.mp4).toBe('/media/casa-laptop-small.mp4');
     expect(clip.playlist).toHaveLength(loops['casa-laptop'].playlist.length);
     for (const item of clip.playlist) expect(item.mp4).toMatch(/-laptop-small\.mp4$/);
     expect(clip.playlist[0].mp4).toBe(clip.mp4);
-    // The phone's clips are already phone-sized
-    expect(screenClip(loops['casa-phone'], true)).toBe(loops['casa-phone']);
+    const phone = screenClip(loops['casa-phone'], true);
+    expect(phone.mp4).toBe('/media/casa-phone-small.mp4');
+    for (const item of phone.playlist) expect(item.mp4).toMatch(/-phone-small\.mp4$/);
+    // Wider viewports keep the full phone loops
+    expect(screenClip(loops['casa-phone'], false)).toBe(loops['casa-phone']);
+    // The Telegram recording is short and has no copy
     expect(screenClip(loops['pipeline-phone'], true)).toBe(loops['pipeline-phone']);
   });
 

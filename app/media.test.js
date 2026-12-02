@@ -32,19 +32,18 @@ describe('media manifest', () => {
     for (const key of Object.keys(real)) expect(['iris', 'clipper', 'pipeline-telegram']).toContain(key);
   });
 
-  it('every laptop loop, and every page of the Casa laptop playlist, has a small copy', () => {
-    for (const key of ['casa-laptop', 'pipeline-laptop', 'mais', 'iris', 'clipper']) {
+  it('every laptop loop, and every page of both Casa playlists, has a small copy', () => {
+    for (const key of ['casa-laptop', 'casa-phone', 'pipeline-laptop', 'mais', 'iris', 'clipper']) {
       const { mp4, webm, small } = loops[key];
       expect(small).toEqual({
         mp4: mp4.replace(/\.mp4$/, '-small.mp4'),
         webm: webm.replace(/\.webm$/, '-small.webm'),
       });
     }
-    for (const item of loops['casa-laptop'].playlist) {
+    for (const item of [...loops['casa-laptop'].playlist, ...loops['casa-phone'].playlist]) {
       expect(item.small.mp4).toBe(item.mp4.replace(/\.mp4$/, '-small.mp4'));
     }
-    // Phone screens play their own phone-sized clips
-    for (const key of ['casa-phone', 'pipeline-phone']) expect(loops[key].small).toBeUndefined();
-    for (const item of loops['casa-phone'].playlist) expect(item.small).toBeUndefined();
+    // The Telegram recording is short and already phone-sized
+    expect(loops['pipeline-phone'].small).toBeUndefined();
   });
 });
