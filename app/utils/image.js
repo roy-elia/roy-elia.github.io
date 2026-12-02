@@ -60,6 +60,18 @@ export async function generateImage(width = 1, height = 1) {
   });
 }
 
+// One blank stand-in per width, made once: each is a canvas encoded to a blob (toBlob),
+// and every device's still asked for the same few widths again
+const blankImages = new Map();
+function blankImage(width) {
+  if (!blankImages.has(width)) {
+    const image = generateImage(width);
+    image.catch(() => blankImages.delete(width));
+    blankImages.set(width, image);
+  }
+  return blankImages.get(width);
+}
+
 /**
  * Use native html image `srcSet` resolution for non-html images
  */
@@ -68,7 +80,7 @@ export async function resolveSrcFromSrcSet({ srcSet, sizes }) {
     srcSet.split(', ').map(async srcString => {
       const [src, width] = srcString.split(' ');
       const size = Number(width.replace('w', ''));
-      const image = await generateImage(size);
+      const image = await blankImage(size);
       return { src, image, width };
     })
   );

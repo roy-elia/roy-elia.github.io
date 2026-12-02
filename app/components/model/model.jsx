@@ -80,6 +80,11 @@ const nearViewportOptions = { rootMargin: '50%' };
 const compileCamera = new PerspectiveCamera();
 // Module constant: inline options would recreate the observer on every render
 const inViewportOptions = { threshold: 0.2 };
+// The reveal (a phone springing up, a lid swinging open): about critically damped, so it
+// settles in ~0.75 s with no visible overshoot. The old overdamped springs (k 60-80,
+// c 20) crept in for 1.2-1.7 s after a 1 s wait, and a demo opened before they settled
+// fell back to a plain fade instead of the dive. Devices start 150 ms apart.
+const revealStagger = 150;
 // A screen recording plays only once its device reaches the middle of the window
 // (the project has been scrolled to), not while it is still entering at an edge
 const playZoneOptions = { rootMargin: '-30% 0px -30% 0px' };
@@ -120,9 +125,51 @@ function sizeRenderer(renderer, width, height) {
   snapToPixelGrid(renderer.domElement);
   const ratio = getPixelRatio(width, height);
   const size = renderer.getSize(sizeScratch);
-  if (renderer.getPixelRatio() === ratio && size.x === width && size.y === height) return;
+  if (renderer.getPixelRatio() === ratio && size.x === width && size.y === height) {
+    // The buffer may already be this size (grown for a dive by growForDive) under a
+    // smaller box: only the box changes
+    const { style } = renderer.domElement;
+    style.width = `${width}px`;
+    style.height = `${height}px`;
+    return;
+  }
   renderer.setPixelRatio(ratio);
   renderer.setSize(width, height);
+}
+// Grows the drawing buffer to the dive's full-window size ahead of a likely dive (hover,
+// press, focus). Reallocating a 4x MSAA buffer of ~5M px blocks the page for 30-50 ms;
+// done on the dive's first frame it showed as a stall right as the zoom set off. The
+// canvas keeps its box and the camera its aspect, so the picture is the same, only drawn
+// with more pixels. Returns whether the buffer changed (it is cleared: draw at once).
+function growForDive(renderer) {
+  const { clientWidth: width, clientHeight: height } = document.documentElement;
+  const ratio = getPixelRatio(width, height);
+  const size = renderer.getSize(sizeScratch);
+  if (renderer.getPixelRatio() === ratio && size.x === width && size.y === height) return false;
+  renderer.setDrawingBufferSize(width, height, ratio);
+  return true;
+}
+// A grown buffer goes back to the box's size this long after the pointer leaves
+const diveReleaseDelay = 1500;
+// Growing or shrinking the buffer blocks the page for a moment: never mid-scroll (a wheel
+// scroll carries devices under a still pointer, which fires pointerenter on each)
+const scrollQuietMs = 200;
+let lastScrollAt = -Infinity;
+if (typeof window !== 'undefined') {
+  window.addEventListener('scroll', () => (lastScrollAt = performance.now()), {
+    passive: true,
+    capture: true,
+  });
+}
+const scrollQuietFor = () => scrollQuietMs - (performance.now() - lastScrollAt);
+// Runs work once the page has been still for scrollQuietMs and canStart() allows it
+function whenScrollQuiet(work, canStart) {
+  const wait = scrollQuietFor();
+  if (wait > 0 || !canStart()) {
+    setTimeout(() => whenScrollQuiet(work, canStart), Math.max(wait, 200));
+    return;
+  }
+  work();
 }
 // A screen recording whose play() was refused is tried again this often, this many times
 const playRetryDelay = 2000;
@@ -935,6 +982,60 @@ export const Model = forwardRef(function Model(
     drawDive();
   }, [drawDive, fitDiveViewport, rotationX, rotationY, sceneId]);
 
+  // A dive is likely (the pointer is on the device, or it has focus): grow the buffer now
+  const releaseTimer = useRef();
+  const diveIntent = useRef(false);
+  const growTimer = useRef();
+  const prepareDive = useCallback(() => {
+    diveIntent.current = true;
+    clearTimeout(releaseTimer.current);
+    clearTimeout(growTimer.current);
+    const grow = () => {
+      if (!diveIntent.current || dive.current || !renderer.current || !canRender(sceneId)) {
+        return;
+      }
+      const wait = scrollQuietFor();
+      if (wait > 0) {
+        growTimer.current = setTimeout(grow, wait);
+        return;
+      }
+      if (growForDive(renderer.current)) renderFrame({ shadow: false });
+    };
+    grow();
+  }, [renderFrame, sceneId]);
+
+  // Shrinks a grown buffer back to the box once no dive is likely: the scene is back on
+  // the page (no demo over it) and the pointer has left the device
+  const scheduleShrink = useCallback(() => {
+    clearTimeout(releaseTimer.current);
+    releaseTimer.current = setTimeout(() => {
+      const element = container.current;
+      if (dive.current || !renderer.current || !element) return;
+      if (diveIntent.current || !canRender(sceneId) || scrollQuietFor() > 0) {
+        scheduleShrink();
+        return;
+      }
+      const { clientWidth, clientHeight } = element;
+      const size = renderer.current.getSize(sizeScratch);
+      if (size.x === clientWidth && size.y === clientHeight) return;
+      sizeRenderer(renderer.current, clientWidth, clientHeight);
+      renderFrame({ shadow: false });
+    }, diveReleaseDelay);
+  }, [renderFrame, sceneId]);
+
+  // No dive after all (the pointer left, or focus moved on)
+  const releaseDive = useCallback(() => {
+    diveIntent.current = false;
+    scheduleShrink();
+  }, [scheduleShrink]);
+  useEffect(
+    () => () => {
+      clearTimeout(releaseTimer.current);
+      clearTimeout(growTimer.current);
+    },
+    []
+  );
+
   const setDiveProgress = useCallback(
     (t, index = 0) => {
       const state = dive.current;
@@ -977,16 +1078,23 @@ export const Model = forwardRef(function Model(
     cam.up.copy(state.rest.up);
 
     const { clientWidth, clientHeight } = element;
-    sizeRenderer(renderer.current, clientWidth, clientHeight);
+    // The buffer stays at the window's size under the box: shrinking it now would block
+    // the page as long as growing it did, at the handover or as a close sets off.
+    // releaseDive shrinks it once the scene is back and the visitor has moved on.
+    const { style } = renderer.current.domElement;
+    style.width = `${clientWidth}px`;
+    style.height = `${clientHeight}px`;
+    snapToPixelGrid(renderer.current.domElement);
     cam.aspect = clientWidth / clientHeight;
     cam.updateProjectionMatrix();
+    scheduleShrink();
 
     // Other scenes redraw on the gate change; this one redraws once, untilted
     setActiveScene(holdGate ? sceneId : null);
     dive.current = null;
     renderFrame();
     if (holdGate) setActiveScene(holdGate);
-  }, [renderFrame, rotationX, rotationY, sceneId]);
+  }, [renderFrame, rotationX, rotationY, scheduleShrink, sceneId]);
 
   useImperativeHandle(
     ref,
@@ -994,6 +1102,8 @@ export const Model = forwardRef(function Model(
       const handle = {
         getScreenRect,
         beginDive,
+        prepareDive,
+        releaseDive,
         setDiveProgress,
         endDive,
         // The id this scene uses with the render gate
@@ -1015,7 +1125,16 @@ export const Model = forwardRef(function Model(
       }
       return handle;
     },
-    [beginDive, endDive, getScreenRect, models, sceneId, setDiveProgress]
+    [
+      beginDive,
+      endDive,
+      getScreenRect,
+      models,
+      prepareDive,
+      releaseDive,
+      sceneId,
+      setDiveProgress,
+    ]
   );
 
   // Handle window resize
@@ -1195,7 +1314,9 @@ const Device = ({
   };
 
   useEffect(() => {
-    const applyScreenTexture = async (texture, node) => {
+    // Sends a still to the GPU (with its mipmaps), once
+    const uploadScreenTexture = texture => {
+      if (texture.userData.uploaded) return;
       texture.colorSpace = SRGBColorSpace;
       texture.flipY = false;
       texture.anisotropy = Math.min(
@@ -1208,8 +1329,12 @@ const Device = ({
       texture.minFilter = LinearMipmapLinearFilter;
 
       // Decode the texture to prevent jank on first render
-      await renderer.current.initTexture(texture);
+      renderer.current.initTexture(texture);
+      texture.userData.uploaded = true;
+    };
 
+    const applyScreenTexture = async (texture, node) => {
+      uploadScreenTexture(texture);
       node.material.color = new Color(0xffffff);
       node.material.transparent = true;
       node.material.map = texture;
@@ -1313,6 +1438,24 @@ const Device = ({
       await compileInBackground(renderer.current, gltf.scene, compileCamera, scene).catch(() => {});
       modelGroup.current.add(gltf.scene);
 
+      // The device's vertex buffers and its sharp still go to the GPU now, in a pause in
+      // the scrolling, while the scene is still hidden. Left to the first frame the device
+      // shows on, they held that frame up as each section scrolled in: the buffers'
+      // upload (~25 ms a scene) and a 2560 px still with its mipmaps (~30 ms).
+      // Ends at once if the scene unmounts; waits while another scene dives
+      const whenQuiet = work =>
+        whenScrollQuiet(
+          () => renderer.current && work(),
+          () => !renderer.current || canRender(sceneId)
+        );
+      // A first draw uploads every buffer it uses, and readies the contact shadow's
+      // passes (its targets and depth and blur programs) too
+      whenQuiet(() => renderFrame());
+      stillTexture?.then(
+        fullSize => whenQuiet(() => uploadScreenTexture(fullSize)),
+        () => {}
+      );
+
       const targetPosition = new Vector3(position.x, position.y, position.z);
 
       if (model.scale) gltf.scene.scale.setScalar(model.scale);
@@ -1334,9 +1477,9 @@ const Device = ({
 
           animate(startPosition.y, targetPosition.y, {
             type: 'spring',
-            delay: (300 * index + showDelay) / 1000,
-            stiffness: 60,
-            damping: 20,
+            delay: (revealStagger * index + showDelay) / 1000,
+            stiffness: 120,
+            damping: 22,
             mass: 1,
             restSpeed: 0.0001,
             restDelta: 0.0001,
@@ -1367,9 +1510,9 @@ const Device = ({
 
           return animate(startRotation.x, endRotation.x, {
             type: 'spring',
-            delay: (300 * index + showDelay + 300) / 1000,
-            stiffness: 80,
-            damping: 20,
+            delay: (revealStagger * index + showDelay + revealStagger) / 1000,
+            stiffness: 150,
+            damping: 24,
             restSpeed: 0.0001,
             restDelta: 0.0001,
             onUpdate: value => {
@@ -1539,12 +1682,33 @@ const Device = ({
   // Near the viewport: let the browser start buffering
   useEffect(() => {
     if (!screenVideo || !isNearViewport) return;
-    const { video } = screenVideo;
-    if (video.preload === 'auto') return;
-    video.preload = 'auto';
-    // Some browsers keep a preload="none" element idle until load() is called
-    if (video.paused && video.readyState === 0) video.load();
-  }, [screenVideo, isNearViewport]);
+    const { video, texture } = screenVideo;
+    // Once a frame is in, its texture goes to the GPU in a pause in the scrolling: the
+    // first upload allocates a 1920 px texture and its mipmaps, which held up the frame
+    // the clip started playing on (the reveal). Not shown until the clip plays a frame.
+    let cancelled = false;
+    const warmTexture = () =>
+      whenScrollQuiet(
+        () => {
+          if (cancelled || !renderer.current || texture.userData.warmed) return;
+          texture.userData.warmed = true;
+          texture.needsUpdate = true;
+          renderer.current.initTexture(texture);
+        },
+        () => cancelled || !renderer.current || canRender(sceneId)
+      );
+    if (video.readyState >= 2) warmTexture();
+    else video.addEventListener('loadeddata', warmTexture, { once: true });
+    if (video.preload !== 'auto') {
+      video.preload = 'auto';
+      // Some browsers keep a preload="none" element idle until load() is called
+      if (video.paused && video.readyState === 0) video.load();
+    }
+    return () => {
+      cancelled = true;
+      video.removeEventListener('loadeddata', warmTexture);
+    };
+  }, [screenVideo, isNearViewport, sceneId]);
 
   // Play only while on screen, the tab is visible, the scene may render and a slot is free
   useEffect(() => {

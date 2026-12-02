@@ -327,6 +327,20 @@ test('home first load does not fetch media', async ({ page }, testInfo) => {
   await page.goto('/', { waitUntil: 'networkidle' });
   await page.waitForTimeout(3000);
 
+  // Once the intro has played and the page is idle, the first project's scene warms up
+  // (project-summary.jsx sets __sceneWarmAt): only what started before that is first load
+  const firstLoad = new Set(
+    await page.evaluate(() =>
+      performance
+        .getEntriesByType('resource')
+        .filter(entry => entry.startTime < (window.__sceneWarmAt ?? Infinity))
+        .map(entry => entry.name)
+    )
+  );
+  const isFirstLoad = url => firstLoad.has(url) || !/^https?:/.test(url);
+  started.splice(0, started.length, ...started.filter(isFirstLoad));
+  requests.splice(0, requests.length, ...requests.filter(request => isFirstLoad(request.url)));
+
   const lazy = started.filter(url => /\/media\/|pdp-viewer/.test(url));
   expect(lazy).toEqual([]);
   const scripts = requests.filter(request => request.type === 'script');
@@ -336,4 +350,17 @@ test('home first load does not fetch media', async ({ page }, testInfo) => {
   testInfo.annotations.push({ type: 'first load', description: summary });
   console.log('first load', summary);
   expect(js).toBeLessThanOrEqual(JS_BUDGET_BYTES);
+});
+
+test('the first project warms up while the visitor reads the intro', async ({ page }) => {
+  // A visitor who scrolls fast, or takes the Projects link, should find the first
+  // project's devices ready instead of waiting on the 3D code, models and stills
+  test.setTimeout(90_000);
+  await page.goto('/');
+  // No scroll at all: the warm-up starts once the intro has played and the page is idle
+  await expect(page.locator('#project-1 [data-devices-ready]')).toHaveCount(1, {
+    timeout: 30_000,
+  });
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(await page.evaluate(() => typeof window.__sceneWarmAt)).toBe('number');
 });
