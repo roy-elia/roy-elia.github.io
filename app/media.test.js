@@ -19,11 +19,9 @@ describe('media manifest', () => {
     ]);
     for (const p of casaPages) {
       expect(p.note).toBeNull();
-      expect(p.desktop.captureHeight).toBeGreaterThan(0);
-      expect(p.mobile.captureHeight).toBeGreaterThan(0);
-      // Phones and narrow frames decode a 720 px copy of the 1440 px desktop capture
-      expect(p.desktop.captureSmall).toBe(`/media/casa/${p.handle}-desktop-capture-720.jpg`);
-      expect(p.mobile.captureSmall).toBeNull();
+      // Every page has its banded capture, the source of its recordings
+      expect(p.desktop.tiles.length).toBeGreaterThan(0);
+      expect(p.mobile.tiles.length).toBeGreaterThan(0);
     }
   });
 

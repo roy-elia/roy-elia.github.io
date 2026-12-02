@@ -1,19 +1,16 @@
 // Records the five Casa Di Lumo product pages (desktop + mobile) and saves full-page captures.
-// Raw recordings: media-src/casa/<handle>-<kind>.webm. Captures: public/media/casa/<handle>-<kind>-capture.jpg,
-// plus <handle>-desktop-capture-720.jpg (a 720 px copy for phones and narrow frames).
-// Writes app/media-casa-heights.json. Sequential and paced on purpose: it is a live store.
+// Raw recordings: media-src/casa/<handle>-<kind>.webm. Captures: the page in 2x bands,
+// public/media/casa/tiles/ (scripts/casa-tiles.mjs), the source of the Watch and home
+// recordings. Sequential and paced on purpose: it is a live store.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium, devices } from '@playwright/test';
-import sharp from 'sharp';
-import { writeSmallCapture } from './casa-small-capture.mjs';
-import { TILE_KINDS, stitchTiles, writeTiles } from './casa-tiles.mjs';
+import { TILE_KINDS, writeTiles } from './casa-tiles.mjs';
 import { casaHandles } from '../app/media-pages.js';
 
 const rootUrl = new URL('..', import.meta.url);
 const srcDir = fileURLToPath(new URL('media-src/casa/', rootUrl));
 const outDir = fileURLToPath(new URL('public/media/casa/', rootUrl));
-const heightsFile = fileURLToPath(new URL('app/media-casa-heights.json', rootUrl));
 mkdirSync(srcDir, { recursive: true });
 mkdirSync(outDir, { recursive: true });
 
@@ -188,14 +185,12 @@ const onlyHandles = process.env.HANDLES ? process.env.HANDLES.split(',') : null;
 const shotsOnly = !!process.env.SHOTS_ONLY; // skip the recordings, redo the full-page captures
 const videoOnly = !!process.env.VIDEO_ONLY;
 const readJson = file => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return {}; } };
-const heights = readJson(heightsFile);
 // Seconds into each raw recording where the page has loaded; the encoder trims from here.
 const offsets = readJson(`${srcDir}offsets.json`);
 try {
   for (const [handle] of casaHandles) {
     if (onlyHandles && !onlyHandles.includes(handle)) continue;
     const page = { handle, url: `https://casadilumo.com/products/${handle}` };
-    heights[page.handle] ??= {};
     for (const [kind, cfg] of Object.entries(kinds)) {
       if (onlyKinds && !onlyKinds.includes(kind)) continue;
       if (!shotsOnly) {
@@ -241,22 +236,12 @@ try {
         );
       }
       await writeTiles(page.handle, kind, bands);
-      // The single 1x file (and its 720 px copy) for scripts and older clients
-      const jpg = await (await stitchTiles(page.handle, kind, cfg.width))
-        .jpeg({ quality: 72 })
-        .toBuffer();
-      const meta = await sharp(jpg, { limitInputPixels: false }).metadata();
-      const captureFile = `${outDir}${page.handle}-${kind}-capture.jpg`;
-      writeFileSync(captureFile, jpg);
-      if (kind === 'desktop') await writeSmallCapture(captureFile);
-      heights[page.handle][kind] = meta.height;
       await shotContext.close();
-      console.log(`captured ${page.handle} ${kind} (${meta.width}x${meta.height})`);
+      console.log(`captured ${page.handle} ${kind} (${cfg.width}x${pageHeight}, ${bands.length} bands)`);
       await pause(1500);
     }
   }
   writeFileSync(`${srcDir}offsets.json`, JSON.stringify(offsets, null, 2) + '\n');
-  writeFileSync(heightsFile, JSON.stringify(heights, null, 2) + '\n');
 } finally {
   await browser.close();
 }
