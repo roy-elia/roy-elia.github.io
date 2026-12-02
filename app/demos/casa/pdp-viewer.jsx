@@ -32,6 +32,17 @@ const captureSources = side =>
       }
     : null;
 
+// The three ways to see a page, and the line under the switch that says what each one is
+const MODES = [
+  ['live', 'Live', 'Live: the real store page, running. Scroll and click it as a shopper would.'],
+  [
+    'scroll',
+    'Snapshot',
+    'Snapshot: full-page screenshots. Instant and sharp, but nothing on them is clickable.',
+  ],
+  ['watch', 'Watch', 'Watch: a recorded scroll down each page. Sit back, nothing to do.'],
+];
+
 // Shown in a frame whose capture or recording failed to load
 const Unavailable = () => <p className={styles.unavailable}>Preview unavailable</p>;
 
@@ -397,6 +408,8 @@ export function PdpViewer({ active = true }) {
 
   const page = casaPages[index];
   const next = casaPages[(index + 1) % casaPages.length];
+  const prev = casaPages[(index - 1 + casaPages.length) % casaPages.length];
+  const hintId = `${uid}-hint`;
 
   const select = useCallback((target, focus = false) => {
     const count = casaPages.length;
@@ -623,22 +636,23 @@ export function PdpViewer({ active = true }) {
           ))}
         </div>
         <div className={styles.modes} role="group" aria-label="View">
-          {[
-            ['live', 'Live'],
-            ['scroll', 'Snapshot'],
-            ['watch', 'Watch'],
-          ].map(([value, label]) => (
+          {MODES.map(([value, label, hint]) => (
             <button
               key={value}
               className={styles.mode}
               type="button"
               aria-pressed={mode === value}
+              aria-describedby={mode === value ? hintId : undefined}
+              title={hint}
               onClick={() => setMode(value)}
             >
               {label}
             </button>
           ))}
         </div>
+        <p className={styles.hint} id={hintId} aria-live="polite" data-mode-hint>
+          {MODES.find(([value]) => value === mode)[2]}
+        </p>
       </div>
 
       <div
@@ -705,8 +719,39 @@ export function PdpViewer({ active = true }) {
         ))}
       </div>
 
+      {/* After the stage: Tab goes switch, then panel, then these */}
+      {casaPages.length > 1 && (
+        <>
+          <button
+            className={styles.arrow}
+            data-side="prev"
+            type="button"
+            aria-label={`Previous product: ${prev.name}`}
+            title={`Previous: ${prev.name}`}
+            onClick={() => select(index - 1)}
+            onPointerEnter={() => warmUp(prev)}
+          >
+            ‹
+          </button>
+          <button
+            className={styles.arrow}
+            data-side="next"
+            type="button"
+            aria-label={`Next product: ${next.name}`}
+            title={`Next: ${next.name}`}
+            onClick={() => select(index + 1)}
+            onPointerEnter={() => warmUp(next)}
+          >
+            ›
+          </button>
+        </>
+      )}
+
       <div className={styles.caption}>
         <h3 className={styles.name}>{page.name}</h3>
+        <span className={styles.count} data-page-count>
+          {index + 1} of {casaPages.length}
+        </span>
         <a
           className={styles.link}
           href={page.url}
@@ -715,6 +760,16 @@ export function PdpViewer({ active = true }) {
         >
           Open on casadilumo.com ↗
         </a>
+        {casaPages.length > 1 && (
+          <button
+            className={styles.nextPage}
+            type="button"
+            onClick={() => select(index + 1)}
+            onPointerEnter={() => warmUp(next)}
+          >
+            Next: {next.name} →
+          </button>
+        )}
         {page.note != null && (
           <p className={styles.note} data-note>
             {page.note}
