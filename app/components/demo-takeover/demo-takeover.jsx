@@ -20,7 +20,7 @@ import { createFrameMonitor } from '~/components/dive/frame-monitor';
 import { setActiveScene } from '~/components/model/render-gate';
 import { projects } from '~/content';
 import { decodePoster, demos, posterFor, preloadDemo } from '~/demos';
-import { screenStillFor } from '~/demos/posters';
+import { homeStillFor, screenStillFor } from '~/demos/posters';
 import { logos } from '~/demos/logos';
 import { useFocusTrap } from '~/hooks/useFocusTrap';
 import { real } from '~/media';
@@ -193,11 +193,15 @@ function returnFocus(element) {
 // The still a laptop demo's screen shows while it moves (see `still` below), decoded before
 // the move so its first paint does not decode it mid-crossfade
 function decodeStill(project) {
-  const src = LAPTOP_DEMOS.has(project?.id) ? screenStillFor(project) : null;
-  if (!src) return Promise.resolve();
-  const image = new Image();
-  image.src = src;
-  return image.decode().catch(() => {});
+  if (!LAPTOP_DEMOS.has(project?.id)) return Promise.resolve();
+  const sources = [...new Set([screenStillFor(project), homeStillFor(project)])].filter(Boolean);
+  return Promise.all(
+    sources.map(src => {
+      const image = new Image();
+      image.src = src;
+      return image.decode().catch(() => {});
+    })
+  );
 }
 
 function measureViewport() {
@@ -1087,6 +1091,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   // A laptop demo's screen shows its device's still while it moves, the same image the 3D
   // laptop shows: the live demo under it is not drawn until it lands, then fades in
   const still = LAPTOP_DEMOS.has(shown.id) ? screenStillFor(shown) : null;
+  const homeStill = LAPTOP_DEMOS.has(shown.id) ? homeStillFor(shown) : null;
   const posterSources = posterFor(shown);
   const poster = posterSources ? (
     <img
@@ -1111,7 +1116,11 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       data-phase={phase}
       data-path={path}
       data-still={still ? true : undefined}
-      style={still ? { '--frame-still': `url(${still})` } : undefined}
+      style={
+        still
+          ? { '--frame-still': `url(${still})`, '--frame-still-home': `url(${homeStill ?? still})` }
+          : undefined
+      }
     >
       <header className={styles.header}>
         <Heading level={5} as="h2" id={titleId} className={styles.title}>

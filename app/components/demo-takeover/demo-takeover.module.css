@@ -153,6 +153,22 @@
   animation: stillOut 180ms ease-out 80ms both;
 }
 
+/* A dive flies the camera into the 3D laptop, which shows the home texture: the screen takes
+   over from that same picture, so the hand-over is seamless, then crossfades to the live demo
+   (a little slower: the two screens differ, and it is a fade, not a cut) */
+.takeover[data-still][data-path='dive']:is([data-phase='opening'], [data-phase='open']) [data-frame-screen] {
+  background-image: var(--frame-still-home, var(--frame-still));
+}
+
+.takeover[data-still][data-path='dive'][data-phase='open'] [data-frame-screen] {
+  animation-delay: 480ms;
+}
+
+.takeover[data-still][data-path='dive'][data-phase='open'] [data-frame-screen] > * {
+  animation-duration: 340ms;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
 @keyframes stillOut {
   from {
     opacity: 0;
