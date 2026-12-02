@@ -18,9 +18,26 @@ export const PENDING_SWAP_MS = 4000;
 // left thin text soft; the clip's `small` copy (app/media.js) is pre-scaled with Lanczos to
 // about the drawn size, so the GPU samples it nearly 1:1. Wider viewports, tablets
 // included, keep the full loop: their screen spans up to ~1640 device px.
+//
+// A slow connection takes the small copies at any width. The full loops run 0.9-3.2 Mbps
+// and several screens load at once: on a 1.4 Mbps link they stopped to buffer every few
+// seconds (Mais moved 0.6 s in 8 s), where a softer picture that plays is the better
+// trade. Read from the Network Information API (Chrome, Edge, Android); a browser without
+// it (Safari) is taken to be fast.
+export const SLOW_DOWNLINK_MBPS = 5;
+export const isSlowConnection = (
+  connection = typeof navigator !== 'undefined' ? navigator.connection : undefined
+) => {
+  if (!connection) return false;
+  if (connection.saveData) return true;
+  if (connection.effectiveType && connection.effectiveType !== '4g') return true;
+  return connection.downlink > 0 && connection.downlink < SLOW_DOWNLINK_MBPS;
+};
+
 export const usesSmallScreenClips = (
-  viewportWidth = typeof window !== 'undefined' ? window.innerWidth : Infinity
-) => viewportWidth <= media.mobile;
+  viewportWidth = typeof window !== 'undefined' ? window.innerWidth : Infinity,
+  connection = typeof navigator !== 'undefined' ? navigator.connection : undefined
+) => viewportWidth <= media.mobile || isSlowConnection(connection);
 
 // The clip to play: its small copy (and each playlist entry's, so a Casa playlist keeps
 // all its pages at one size) when the viewport calls for it and the clip has one

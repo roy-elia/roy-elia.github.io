@@ -6,8 +6,12 @@ import { DeviceStatus } from '../device-status';
 import { useVideoInView } from '~/hooks/useVideoInView';
 
 const LAPTOP_WIDTH = 1440;
-// The longest the phone's live page waits for the laptop's to show before it starts
-const PHONE_DELAY_MS = 2500;
+// The phone's live page starts once the laptop's has finished loading and its peek is
+// over: both copies share this page's main thread, and loading them together held it for
+// 150-1600 ms at a time (the peek and the takeover's controls stuttered). This long at most.
+const PHONE_DELAY_MS = 8000;
+// After the laptop's load: the peek's dip and return, and a moment for its last tasks
+const PHONE_AFTER_LOAD_MS = 2400;
 const PHONE_WIDTH = 390;
 // The most the phone recording may run apart from the laptop's before it is pulled back
 const MAX_DRIFT_S = 0.3;
@@ -82,6 +86,52 @@ function firstScreenDrawn(doc) {
   });
 }
 
+// The same answer without forcing a layout. firstScreenDrawn reads every waiting image's
+// box, and asked every 150 ms of a store page still loading (scripts changing it between
+// asks) that laid the whole page out each time, ~35 ms of this page's thread. An
+// IntersectionObserver on the frame's own viewport learns which images fill the first
+// screen as the browser renders; the poll then only reads .complete.
+function watchFirstScreen(doc) {
+  const win = doc.defaultView;
+  const Observer = win?.IntersectionObserver;
+  if (!Observer) return { drawn: () => firstScreenDrawn(doc), stop: () => {} };
+  const waiting = [...doc.images].filter(img => !img.complete);
+  const large = new Set();
+  let seen = waiting.length === 0;
+  let observer = null;
+  if (!seen) {
+    try {
+      observer = new Observer(
+        entries => {
+          const area = win.innerWidth * win.innerHeight;
+          for (const entry of entries) {
+            const { width, height } = entry.intersectionRect;
+            if (entry.isIntersecting && width * height >= area * LARGE_SHARE) {
+              large.add(entry.target);
+            } else {
+              large.delete(entry.target);
+            }
+          }
+          seen = true;
+        },
+        { root: doc }
+      );
+      waiting.forEach(img => observer.observe(img));
+    } catch {
+      // A browser without a document root: ask the old way
+      return { drawn: () => firstScreenDrawn(doc), stop: () => {} };
+    }
+  }
+  return {
+    drawn: () =>
+      seen &&
+      [...large].every(
+        img => img.complete || win.getComputedStyle(img).visibility === 'hidden'
+      ),
+    stop: () => observer?.disconnect(),
+  };
+}
+
 // CSS zoom on the <iframe> scales the page inside it as the browser draws it: the page
 // keeps its 1440 / 390 px viewport, sees a matching devicePixelRatio (so it picks images
 // for the pixels it fills) and paints at the final size. A transform: scale() made the
@@ -151,6 +201,7 @@ function LiveFrame({
     const el = iframeRef.current;
     if (!el || loaded) return;
     let parsedAt = 0;
+    let watch = null;
     let attached = null;
     const reveal = () => {
       setLoaded(true);
@@ -170,11 +221,12 @@ function LiveFrame({
       if (!parsedAt) {
         parsedAt = performance.now();
         attached = doc.defaultView;
+        watch = watchFirstScreen(doc);
         for (const type of ['wheel', 'pointerdown', 'touchstart', 'keydown']) {
           attached?.addEventListener(type, reveal, { capture: true, passive: true });
         }
       }
-      if (firstScreenDrawn(doc) || performance.now() - parsedAt > REVEAL_CAP_MS) reveal();
+      if (watch?.drawn() || performance.now() - parsedAt > REVEAL_CAP_MS) reveal();
     };
     el.addEventListener('load', check);
     const timer = setInterval(check, 150);
@@ -182,6 +234,7 @@ function LiveFrame({
     return () => {
       el.removeEventListener('load', check);
       clearInterval(timer);
+      watch?.stop();
       for (const type of ['wheel', 'pointerdown', 'touchstart', 'keydown']) {
         try {
           attached?.removeEventListener(type, reveal, { capture: true });
@@ -419,9 +472,20 @@ export function PdpViewer({ active = true }) {
   const attachLive = useCallback(iframe => {
     if (iframe === laptopLive.current) {
       const handle = iframe.getAttribute('data-handle');
-      setPhoneStart(handle);
+      // The peek waits for the load too: during it the theme's scripts hold the thread
+      const startPhone = () => {
+        if (iframe.contentWindow) peekAt(iframe.contentWindow);
+        setTimeout(() => setPhoneStart(handle), PHONE_AFTER_LOAD_MS);
+      };
+      let complete = false;
+      try {
+        complete = iframe.contentDocument?.readyState === 'complete';
+      } catch {
+        complete = true;
+      }
+      if (complete) startPhone();
+      else iframe.addEventListener('load', startPhone, { once: true });
       setReadyHandle(handle);
-      if (iframe.contentWindow) peekAt(iframe.contentWindow);
     }
     const win = iframe?.contentWindow;
     if (!win || win.__casaSync) return;
@@ -456,6 +520,32 @@ export function PdpViewer({ active = true }) {
       },
       { passive: true }
     );
+    // A page still loading grows under the sync (the phone's starts after the laptop's has
+    // loaded): its offset then stands for a smaller share of its length, and the two drift.
+    // When its height changes it takes the other page's share again.
+    let height = 0;
+    let follow = 0;
+    try {
+      new win.ResizeObserver(() => {
+        const from = doc();
+        if (!from || from.scrollHeight === height) return;
+        height = from.scrollHeight;
+        cancelAnimationFrame(follow);
+        follow = requestAnimationFrame(() => {
+          const other = [laptopLive.current, phoneLive.current].find(
+            el => el && el.contentWindow !== win
+          )?.contentWindow;
+          const to = other?.document?.scrollingElement;
+          if (!to || !(to.scrollHeight > to.clientHeight)) return;
+          const top = Math.round(ratioOf(to) * (from.scrollHeight - from.clientHeight));
+          if (Math.abs(from.scrollTop - top) < 2) return;
+          liveSync.current.busy = win;
+          win.scrollTo({ top, behavior: 'instant' });
+        });
+      }).observe(win.document.body);
+    } catch {
+      // The frame's window is gone, or has no ResizeObserver
+    }
   }, [markExplored, peekAt]);
 
   useEffect(() => () => cancelAnimationFrame(liveSync.current.frame), []);

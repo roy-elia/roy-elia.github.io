@@ -6,6 +6,7 @@ import {
   createScreenVideo,
   screenClip,
   usesSmallScreenClips,
+  isSlowConnection,
 } from './screen-video';
 import { loops } from '~/media';
 
@@ -352,6 +353,16 @@ describe('screenClip', () => {
     // Tablets and desktops keep the 1920 px loops
     expect(usesSmallScreenClips(768)).toBe(false);
     expect(usesSmallScreenClips(1440)).toBe(false);
+  });
+
+  it('picks the small copies at any width on a slow connection', () => {
+    const fast = { effectiveType: '4g', downlink: 10 };
+    expect(usesSmallScreenClips(1440, fast)).toBe(false);
+    expect(usesSmallScreenClips(1440, undefined)).toBe(false);
+    expect(usesSmallScreenClips(1440, { effectiveType: '3g', downlink: 1.4 })).toBe(true);
+    expect(usesSmallScreenClips(1440, { effectiveType: '4g', downlink: 2.5 })).toBe(true);
+    expect(usesSmallScreenClips(1440, { ...fast, saveData: true })).toBe(true);
+    expect(isSlowConnection({})).toBe(false);
   });
 
   it('swaps a laptop loop for its small copy, keeping its poster and flags', () => {

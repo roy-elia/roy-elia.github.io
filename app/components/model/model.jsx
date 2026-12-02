@@ -1046,9 +1046,27 @@ export const Model = forwardRef(function Model(
       snapTimer = setTimeout(snapCanvas, 150);
     };
     window.addEventListener('scroll', onScroll, { passive: true });
+    // A layout shift with no scroll (a section above growing as its content loads, the
+    // Casa section settling) moves it too: a change in the page's height re-snaps it. The
+    // container can also change size with no window resize: the drawing buffer is sized
+    // to it again, or it stays at the old size, stretched. Neither during a dive, which
+    // sizes the canvas itself (redrawing there cost the opening a frame).
+    let resizeFrame;
+    const layoutObserver = new ResizeObserver(entries => {
+      if (dive.current) return;
+      onScroll();
+      if (entries.some(entry => entry.target !== document.body)) {
+        cancelAnimationFrame(resizeFrame);
+        resizeFrame = requestAnimationFrame(handleResize);
+      }
+    });
+    layoutObserver.observe(document.body);
+    if (container.current) layoutObserver.observe(container.current);
 
     return () => {
       clearTimeout(snapTimer);
+      cancelAnimationFrame(resizeFrame);
+      layoutObserver.disconnect();
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', handleResize);
     };
