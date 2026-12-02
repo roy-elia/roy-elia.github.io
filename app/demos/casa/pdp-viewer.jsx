@@ -6,12 +6,6 @@ import { DeviceStatus } from '../device-status';
 import { useVideoInView } from '~/hooks/useVideoInView';
 
 const LAPTOP_WIDTH = 1440;
-// The phone's live page starts once the laptop's has finished loading and its peek is
-// over: both copies share this page's main thread, and loading them together held it for
-// 150-1600 ms at a time (the peek and the takeover's controls stuttered). This long at most.
-const PHONE_DELAY_MS = 8000;
-// After the laptop's load: the peek's dip and return, and a moment for its last tasks
-const PHONE_AFTER_LOAD_MS = 2400;
 const PHONE_WIDTH = 390;
 // The most the phone recording may run apart from the laptop's before it is pulled back
 const MAX_DRIFT_S = 0.3;
@@ -423,15 +417,15 @@ export function PdpViewer({ active = true }) {
     [mode]
   );
 
-  // The phone's copy of a page starts once the laptop's has shown (or after a moment): the
-  // two load the same ~100 store images in two sizes, and the laptop's first screen should
-  // not queue behind the phone's
-  const [phoneStart, setPhoneStart] = useState(null);
-  useEffect(() => {
-    if (mode !== 'live' || !active) return;
-    const timer = setTimeout(() => setPhoneStart(page.handle), PHONE_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [active, mode, page.handle]);
+  // The phone's copy of a page starts once the laptop's first screen is up and the visitor reaches
+  // for the demo (a pointer over it, a touch, a scroll, a key or focus in it). Both copies
+  // run on this page's main thread, and booting the phone's while a visitor only watched
+  // held it for 100-200 ms at a time for seconds. Until then the phone shows its still of
+  // the same first screen. Once reached for, every page's phone starts with its laptop.
+  const [laptopLoaded, setLaptopLoaded] = useState(null);
+  const [reached, setReached] = useState(false);
+  const reach = useCallback(() => setReached(true), []);
+  const phoneStart = reached ? laptopLoaded : null;
 
   // The scroll cue: shown over the live screens once the laptop's page is up, until the
   // visitor scrolls, swipes or keys through either page. The devices alone read as a
@@ -477,7 +471,6 @@ export function PdpViewer({ active = true }) {
       // The peek waits for the load too: during it the theme's scripts hold the thread
       const startPhone = () => {
         if (iframe.contentWindow) peekAt(iframe.contentWindow);
-        setTimeout(() => setPhoneStart(handle), PHONE_AFTER_LOAD_MS);
       };
       let complete = false;
       try {
@@ -488,6 +481,8 @@ export function PdpViewer({ active = true }) {
       if (complete) startPhone();
       else iframe.addEventListener('load', startPhone, { once: true });
       setReadyHandle(handle);
+      // Its first screen is up: a phone already reached for may start now
+      setLaptopLoaded(handle);
     }
     const win = iframe?.contentWindow;
     if (!win || win.__casaSync) return;
@@ -495,6 +490,9 @@ export function PdpViewer({ active = true }) {
     // The visitor's own input, not the sync's or the peek's scrolling
     for (const type of ['wheel', 'touchmove', 'keydown']) {
       win.addEventListener(type, markExplored, { passive: true });
+    }
+    for (const type of ['pointermove', 'pointerdown', 'wheel', 'touchstart', 'keydown']) {
+      win.addEventListener(type, reach, { passive: true, once: true });
     }
     const doc = () => win.document.scrollingElement;
     win.addEventListener(
@@ -548,7 +546,7 @@ export function PdpViewer({ active = true }) {
     } catch {
       // The frame's window is gone, or has no ResizeObserver
     }
-  }, [markExplored, peekAt]);
+  }, [markExplored, peekAt, reach]);
 
   useEffect(() => () => cancelAnimationFrame(liveSync.current.frame), []);
 
@@ -647,6 +645,12 @@ export function PdpViewer({ active = true }) {
       <div
         className={styles.stage}
         id={stageId}
+        // Over: a pointer that comes to rest on a live page sends its moves into that page
+        onPointerOver={reached ? undefined : reach}
+        onPointerMove={reached ? undefined : reach}
+        onPointerDown={reached ? undefined : reach}
+        onWheel={reached ? undefined : reach}
+        onFocus={reached ? undefined : reach}
         role="tabpanel"
         aria-labelledby={tabId(page.handle)}
         // The live frames are the panel's focusable content; videos have none

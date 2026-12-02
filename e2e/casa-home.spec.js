@@ -73,6 +73,8 @@ test('Casa opens from the home page after a slow frame, and its live pages run',
   await expect(dialog.locator('[data-frame="laptop"] [data-loaded="true"]')).toBeVisible({
     timeout: 30_000,
   });
+  // The phone's live page starts once the visitor reaches for the demo
+  await dialog.locator('[data-frame="laptop"]').hover();
   await expect(dialog.locator('[data-frame="phone"] [data-loaded="true"]')).toBeVisible({
     timeout: 30_000,
   });
@@ -199,6 +201,9 @@ test('from the home page at phone width, Casa opens with its frames', async ({
   await page.setViewportSize({ width: 375, height: 812 });
   const dialog = await openCasaFromHome(page);
   await expect(dialog.locator('[data-frame="laptop"] iframe')).toHaveCount(1);
+  // The phone runs live once the visitor reaches for the demo (the click that opened it
+  // already counts when the pointer is over the stage)
+  await dialog.locator('[data-frame="laptop"]').hover();
   await expect(dialog.locator('[data-frame="phone"] iframe')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
@@ -228,6 +233,8 @@ test('a page switch shows a sharp still of the new page at once, then the live p
   await expect(page.locator('[data-frame="laptop"] [data-loaded="true"]')).toBeVisible({
     timeout: 15_000,
   });
+  // The phone's live page starts once the visitor reaches for the demo
+  await page.locator('[data-frame="laptop"]').hover();
   await expect(page.locator('[data-frame="phone"] [data-loaded="true"]')).toBeVisible({
     timeout: 15_000,
   });
