@@ -78,10 +78,18 @@ test('demo route', async ({ page }) => {
   // the no-fallback server returns the real 404 status for an unknown path.
   await page.goto('/demo/nope');
   await expect(page.getByRole('heading', { name: '404' })).toBeVisible();
-  const res = await page.request.get(
-    `http://localhost:${process.env.PORT2 || 4174}/demo/nope`
-  );
-  expect(res.status()).toBe(404);
+  // With BASE_URL (a post-deploy check) no second server runs: the deployed site
+  // (GitHub Pages) answers with the real status itself. A local BASE_URL is an SPA
+  // server that rewrites every path to 200, so it has no status to check.
+  const base = process.env.BASE_URL;
+  const local = base && /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(base);
+  if (!local) {
+    const origin = base
+      ? base.replace(/\/$/, '')
+      : `http://localhost:${process.env.PORT2 || 4174}`;
+    const res = await page.request.get(`${origin}/demo/nope`);
+    expect(res.status()).toBe(404);
+  }
 });
 
 test('Iris in the sheet: Esc closes the wheel first, then the sheet', async ({ page }) => {
