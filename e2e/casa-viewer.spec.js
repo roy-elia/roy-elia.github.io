@@ -17,19 +17,11 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-// The static captures live behind the Snapshot toggle; Live is the default
-const openSnapshot = async page => {
-  await page.goto('/demo/casa');
-  await page.getByRole('button', { name: 'Snapshot' }).click();
-  await expect(page.getByRole('button', { name: 'Snapshot' })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  );
-};
-
-// Scroll position of a frame as a share of its scrollable range
+// Scroll position of a live frame's page as a share of its scrollable range
 const ratio = frame =>
-  frame.evaluate(el => {
+  frame.evaluate(iframe => {
+    const el = iframe.contentDocument?.scrollingElement;
+    if (!el || iframe.closest('[data-loaded]')?.dataset.loaded !== 'true') return -1;
     const max = el.scrollHeight - el.clientHeight;
     return max > 0 ? el.scrollTop / max : -1;
   });
@@ -56,30 +48,29 @@ test('links point at the exact URLs', async ({ page }) => {
   }
 });
 
-test('scroll stays in sync', async ({ page }) => {
-  await openSnapshot(page);
-  const laptop = page.locator('[data-frame="laptop"] [data-scroller]');
-  const phone = page.locator('[data-frame="phone"] [data-scroller]');
-  await expect.poll(() => ratio(laptop)).toBeGreaterThanOrEqual(0);
-  await expect.poll(() => ratio(phone)).toBeGreaterThanOrEqual(0);
-  await laptop.evaluate(el => {
-    el.scrollTop = (el.scrollHeight - el.clientHeight) * 0.5;
+test('the live pages scroll in sync', async ({ page }) => {
+  await page.goto('/demo/casa');
+  const laptop = page.locator('[data-frame="laptop"] iframe');
+  const phone = page.locator('[data-frame="phone"] iframe');
+  await expect.poll(() => ratio(laptop), { timeout: 20_000 }).toBeGreaterThanOrEqual(0);
+  await expect.poll(() => ratio(phone), { timeout: 20_000 }).toBeGreaterThanOrEqual(0);
+  // A visitor's own scroll first: it also ends the scroll cue's one-time dip
+  const box = await laptop.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 200);
+  await expect(page.locator('[data-scroll-cue]')).toHaveCount(0);
+  await laptop.evaluate(iframe => {
+    const el = iframe.contentDocument.scrollingElement;
+    iframe.contentWindow.scrollTo({ top: (el.scrollHeight - el.clientHeight) * 0.5, behavior: 'instant' });
   });
   await expect
     .poll(async () => Math.abs((await ratio(phone)) - 0.5))
-    .toBeLessThanOrEqual(0.03);
-  // And back the other way
-  await phone.evaluate(el => {
-    el.scrollTop = (el.scrollHeight - el.clientHeight) * 0.2;
-  });
-  await expect
-    .poll(async () => Math.abs((await ratio(laptop)) - 0.2))
     .toBeLessThanOrEqual(0.03);
 });
 
 test('live mode runs the saved store pages in both frames', async ({ page }) => {
   await page.goto('/demo/casa');
-  await expect(page.getByRole('button', { name: 'Live' })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Scroll it yourself' })).toHaveAttribute(
     'aria-pressed',
     'true'
   );
@@ -129,8 +120,8 @@ test('a live page starts loading only once its first-screen still is in', async 
 
 test('watch mode plays both', async ({ page }) => {
   await page.goto('/demo/casa');
-  await page.getByRole('button', { name: 'Watch' }).click();
-  await expect(page.getByRole('button', { name: 'Watch' })).toHaveAttribute(
+  await page.getByRole('button', { name: 'Watch a tour' }).click();
+  await expect(page.getByRole('button', { name: 'Watch a tour' })).toHaveAttribute(
     'aria-pressed',
     'true'
   );
@@ -164,11 +155,48 @@ test('arrow keys switch pages', async ({ page }) => {
   await expect(last).toHaveAttribute('aria-selected', 'true');
 });
 
-test('missing capture', async ({ page }) => {
-  await page.route(/infinity-cube-desktop-(capture(-720)?\.jpg|\d+-\d+\.webp)$/, route =>
-    route.fulfill({ status: 404 })
-  );
-  await openSnapshot(page);
+test('two views, each saying what it is', async ({ page }) => {
+  await page.goto('/demo/casa');
+  const views = page.getByRole('group', { name: 'View' }).getByRole('button');
+  await expect(views).toHaveText(['Scroll it yourself', 'Watch a tour']);
+  const hint = page.locator('[data-mode-hint]');
+  await expect(views.first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(hint).toContainText('real store page');
+  await views.last().click();
+  await expect(views.last()).toHaveAttribute('aria-pressed', 'true');
+  await expect(hint).toContainText('scrolls itself');
+});
+
+test('a scroll cue sits over the live page until the visitor scrolls it', async ({ page }) => {
+  await page.goto('/demo/casa');
+  const cues = page.locator('[data-scroll-cue]');
+  await expect(cues).toHaveCount(2, { timeout: 20_000 });
+  // It lets the pointer through to the page under it
+  await expect(cues.first()).toHaveCSS('pointer-events', 'none');
+  const laptop = await page.locator('[data-frame="laptop"] iframe').boundingBox();
+  await page.mouse.move(laptop.x + laptop.width / 2, laptop.y + laptop.height / 2);
+  await page.mouse.wheel(0, 300);
+  await expect(cues).toHaveCount(0);
+  // Gone for good in this viewer, on the next page too
+  await page.getByRole('tab', { name: 'Infinity Cube' }).click();
+  await expect(page.locator('[data-frame="laptop"] [data-loaded="true"]')).toHaveCount(1, {
+    timeout: 20_000,
+  });
+  await expect(cues).toHaveCount(0);
+});
+
+test('no scroll cue over the recordings', async ({ page }) => {
+  await page.goto('/demo/casa');
+  await page.getByRole('button', { name: 'Watch a tour' }).click();
+  await expect(page.locator('[data-frame] video')).toHaveCount(2);
+  await page.waitForTimeout(1000);
+  await expect(page.locator('[data-scroll-cue]')).toHaveCount(0);
+});
+
+test('missing recording', async ({ page }) => {
+  await page.route(/infinity-cube-desktop\.(mp4|webm)$/, route => route.fulfill({ status: 404 }));
+  await page.goto('/demo/casa');
+  await page.getByRole('button', { name: 'Watch a tour' }).click();
   await page.getByRole('tab', { name: 'Infinity Cube' }).click();
   await expect(
     page.locator('[data-frame="laptop"]').getByText('Preview unavailable')
@@ -188,41 +216,6 @@ test('no note text when note is null', async ({ page }) => {
   await expect(page.locator('[data-note]')).toHaveCount(0);
 });
 
-// The capture bands (scripts/casa-tiles.mjs) the page asks for, as "<handle>-<kind>-<band>-<width>"
-const tileRequests = page => {
-  const requested = new Set();
-  page.on('request', req => {
-    const match = req.url().match(/\/media\/casa\/tiles\/([^/?]+)\.webp/);
-    if (match) requested.add(match[1]);
-  });
-  return requested;
-};
-
-test('only the first screens of the current and next page load, sized to the frame', async ({
-  page,
-}) => {
-  const requested = tileRequests(page);
-  await openSnapshot(page);
-  const shown = page.locator('[data-frame] [data-capture] img');
-  expect(await shown.count()).toBeGreaterThan(10);
-  for (const img of await shown.all()) await expect(img).toHaveAttribute('decoding', 'async');
-  await expect(shown.nth(0)).toHaveAttribute('loading', 'eager');
-  await expect(shown.nth(5)).toHaveAttribute('loading', 'lazy');
-  // The default 1280 x 720 window at 1x: the laptop screen is ~670 px wide, the phone ~250
-  await expect
-    .poll(() => [...requested].filter(name => /^phoenix-floor-lamp-(desktop|mobile)-0-/.test(name)).sort())
-    .toEqual(['phoenix-floor-lamp-desktop-0-720', 'phoenix-floor-lamp-mobile-0-390']);
-  const phoenix = [...requested].filter(name => name.startsWith('phoenix'));
-  expect(phoenix.every(name => /-(720|390)$/.test(name))).toBe(true);
-  // Bands far down the page wait until the frame scrolls to them
-  expect(phoenix.some(name => /-desktop-1[0-9]-/.test(name))).toBe(false);
-  const laptop = page.locator('[data-frame="laptop"] [data-scroller]');
-  await laptop.evaluate(el => (el.scrollTop = el.scrollHeight));
-  await expect
-    .poll(() => [...requested].some(name => /^phoenix-floor-lamp-desktop-1[0-9]-/.test(name)))
-    .toBe(true);
-});
-
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
@@ -235,39 +228,9 @@ test.describe('on a phone', () => {
   });
 });
 
-test.describe('on a 3x phone', () => {
-  test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 3 });
-
-  test('both frames show sharp 2x bands', async ({ page }) => {
-    await openSnapshot(page);
-    const laptop = page.locator('[data-frame="laptop"] [data-capture] img').first();
-    const phone = page.locator('[data-frame="phone"] [data-capture] img').first();
-    await expect.poll(() => laptop.evaluate(img => img.complete && img.currentSrc)).toMatch(
-      /phoenix-floor-lamp-desktop-0-1440\.webp$/
-    );
-    await expect.poll(() => phone.evaluate(img => img.complete && img.currentSrc)).toMatch(
-      /phoenix-floor-lamp-mobile-0-780\.webp$/
-    );
-  });
-});
-
-test.describe('on a large 2x screen', () => {
-  test.use({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2 });
-
-  test('the laptop frame decodes the 2x (2880 px) bands, never an upscaled 1x one', async ({
-    page,
-  }) => {
-    await openSnapshot(page);
-    const laptop = page.locator('[data-frame="laptop"] [data-capture] img').first();
-    await expect.poll(() => laptop.evaluate(img => img.complete && img.currentSrc)).toMatch(
-      /phoenix-floor-lamp-desktop-0-2880\.webp$/
-    );
-  });
-});
-
 test('watch mode pulls a drifting phone clip back in line', async ({ page }) => {
   await page.goto('/demo/casa');
-  await page.getByRole('button', { name: 'Watch' }).click();
+  await page.getByRole('button', { name: 'Watch a tour' }).click();
   const videos = page.locator('[data-frame] video');
   await expect
     .poll(() => videos.evaluateAll(list => list.filter(v => !v.paused && v.currentTime > 0).length), {
@@ -290,7 +253,7 @@ test('watch mode pulls a drifting phone clip back in line', async ({ page }) => 
 test('watch mode shows a placeholder for a missing recording', async ({ page }) => {
   await page.route(/infinity-cube-desktop\.(mp4|webm)$/, route => route.fulfill({ status: 404 }));
   await page.goto('/demo/casa');
-  await page.getByRole('button', { name: 'Watch' }).click();
+  await page.getByRole('button', { name: 'Watch a tour' }).click();
   await page.getByRole('tab', { name: 'Infinity Cube' }).click();
   await expect(
     page.locator('[data-frame="laptop"]').getByText('Preview unavailable')
@@ -314,10 +277,10 @@ test('the tabpanel is focusable in watch mode, and not in scroll mode', async ({
   const panel = page.getByRole('tabpanel');
   // Scroll mode: the frames themselves are the panel's focusable content
   await expect(panel).not.toHaveAttribute('tabindex', /.*/);
-  await page.getByRole('button', { name: 'Watch' }).click();
+  await page.getByRole('button', { name: 'Watch a tour' }).click();
   await expect(panel).toHaveAttribute('tabindex', '0');
   // The panel comes after the Scroll / Watch toggle in tab order
-  await page.getByRole('button', { name: 'Watch' }).focus();
+  await page.getByRole('button', { name: 'Watch a tour' }).focus();
   await page.keyboard.press('Tab');
   await expect(panel).toBeFocused();
 });

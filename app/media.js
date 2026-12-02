@@ -3,7 +3,7 @@
 import heights from './media-casa-heights.json';
 import tiles from './media-casa-tiles.json';
 import realIds from './media-real.json';
-import { casaHandles } from './media-pages.js';
+import { casaHandles, smallLoopPath } from './media-pages.js';
 
 const clip = key => ({
   webm: `/media/${key}.webm`,
@@ -11,14 +11,24 @@ const clip = key => ({
   poster: `/media/${key}.jpg`,
 });
 
+// A phone draws the 3D laptop's screen ~680 device px wide: a 1920 px loop reached it
+// through the GPU's box-filtered mipmaps, and its thin text went soft. Each laptop loop has
+// a copy pre-scaled with Lanczos to about that size (scripts/encode-media.mjs, step 4),
+// which a phone-sized viewport plays instead (components/model/screen-video.js, screenClip).
+// Its size and list: app/media-pages.js
+const small = path => ({ webm: `${smallLoopPath(path)}.webm`, mp4: `${smallLoopPath(path)}.mp4` });
+const laptopClip = key => ({ ...clip(key), small: small(`/media/${key}`) });
+
 // Casa's home devices scroll down each product page in turn and start over after the
 // last (scripts/encode-media.mjs, step 2): the first page is casa-laptop / casa-phone
+// (the laptop's pages each with their phone-sized copy)
 const casaHome = device => {
-  const first = clip(`casa-${device}`);
-  const rest = casaHandles.slice(1).map(([handle]) => ({
-    webm: `/media/casa-home/${handle}-${device}.webm`,
-    mp4: `/media/casa-home/${handle}-${device}.mp4`,
-  }));
+  const laptop = device === 'laptop';
+  const first = laptop ? laptopClip('casa-laptop') : clip('casa-phone');
+  const rest = casaHandles.slice(1).map(([handle]) => {
+    const path = `/media/casa-home/${handle}-${device}`;
+    return { webm: `${path}.webm`, mp4: `${path}.mp4`, ...(laptop && { small: small(path) }) };
+  });
   return { ...first, playlist: [first, ...rest] };
 };
 
@@ -27,16 +37,16 @@ export const loops = {
   'casa-phone': casaHome('phone'),
   // The laptop scrolls the channel page and plays its most viewed Short
   // (scripts/capture-pipeline-laptop.mjs); the phone plays the real Telegram review recording
-  'pipeline-laptop': clip('pipeline-laptop'),
+  'pipeline-laptop': laptopClip('pipeline-laptop'),
   'pipeline-phone': {
     webm: '/media/pipeline-telegram-real.webm',
     mp4: '/media/pipeline-telegram-real.mp4',
     poster: '/media/pipeline-telegram-real.jpg',
   },
-  mais: clip('mais'),
+  mais: laptopClip('mais'),
   // Real Mac recordings: their own menu bar (with the app's icon) replaces the model's
-  iris: { ...clip('iris'), ownMenuBar: true },
-  clipper: { ...clip('clipper'), ownMenuBar: true },
+  iris: { ...laptopClip('iris'), ownMenuBar: true },
+  clipper: { ...laptopClip('clipper'), ownMenuBar: true },
 };
 
 // Roy's own Mac recordings. An entry exists only once its clip is encoded.
@@ -54,7 +64,7 @@ const side = (handle, kind) => ({
   captureSmall: kind === 'desktop' ? `/media/casa/${handle}-${kind}-capture-720.jpg` : null,
   captureHeight: heights[handle]?.[kind] ?? 0,
   // The same page at 2x in screen-high bands, each in 1x and 2x widths (scripts/casa-tiles.mjs):
-  // what Snapshot mode shows. Each band: its height in CSS px and its files by pixel width.
+  // what the removed Snapshot view showed (kept until the files are cleaned up). Each band: its height in CSS px and its files by pixel width.
   tiles: (tiles[handle]?.[kind] ?? []).map((height, index) => ({
     height,
     srcs: (kind === 'desktop' ? [720, 1440, 2880] : [390, 780]).map(width => ({

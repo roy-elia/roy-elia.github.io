@@ -1,5 +1,13 @@
 import { animate, cubicBezier, useMotionValue } from 'framer-motion';
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Button } from '~/components/button';
 import { Heading } from '~/components/heading';
 import { Icon } from '~/components/icon';
@@ -15,8 +23,10 @@ import { decodePoster, demos, posterFor, preloadDemo } from '~/demos';
 import { screenStillFor } from '~/demos/posters';
 import { logos } from '~/demos/logos';
 import { useFocusTrap } from '~/hooks/useFocusTrap';
-import { useVideoInView } from '~/hooks/useVideoInView';
 import { real } from '~/media';
+
+// Loaded when the visitor asks to watch the real app (real-video.jsx)
+const RealVideo = lazy(() => import('./real-video'));
 
 // The pipeline's phone plays its real Telegram recording
 const FOOTAGE_DEMOS = new Set(['iris', 'clipper', 'pipeline']);
@@ -260,7 +270,6 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   // it starts (Casa's live pages), would otherwise land in the middle of the move
   const [contentShown, setContentShown] = useState(false);
   const layerRef = useRef();
-  const realVideoRef = useRef();
   const closeRef = useRef();
   const progress = useMotionValue(0);
   // Everything the running transition needs, kept out of React state
@@ -275,8 +284,6 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   const Demo = shown ? demos[shown.id] : null;
   // These demos already play the real footage, so they need no "Watch the real app" toggle
   const realClip = shown && !FOOTAGE_DEMOS.has(shown.id) ? real[shown.id] : null;
-  // The real-app clip plays only while it is on screen and the tab is visible
-  useVideoInView(realVideoRef, { threshold: 0.25, enabled: showReal && !!realClip });
   const realLabel = 'Watch the real app';
 
   const setPhaseBoth = useCallback(next => {
@@ -377,7 +384,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         // A laptop moving onto its 3D twin: the window around it (side panels, controls)
         // fades over most of the move, not just its end, so only the laptop is seen to travel;
         // the laptop lands on the 3D one showing the same still, so it may fade with it
-        if (frames && state.frameKinds?.length === 1) style.opacity = String(clamp01(p / 0.65));
+        if (frames && state.frameKinds?.length === 1)
+          style.opacity = String(clamp01(p / 0.65));
         if (frames) {
           style.clipPath = '';
           style.transform = '';
@@ -410,7 +418,10 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
           frames.forEach(({ node, rect, screen }, index) => {
             const target = state.handle.getScreenRect(index);
             if (!target) return;
-            node.style.transform = rectTransform(lerpRect(screenToFrame(rect, screen, target), rect, s), rect);
+            node.style.transform = rectTransform(
+              lerpRect(screenToFrame(rect, screen, target), rect, s),
+              rect
+            );
           });
         }
       }
@@ -497,7 +508,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       const seq = state.seq;
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
-          if (run.current.seq === seq && run.current.phase === 'closed') setActiveScene(null);
+          if (run.current.seq === seq && run.current.phase === 'closed')
+            setActiveScene(null);
         })
       );
     }
@@ -598,7 +610,10 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
                 live.dropToFade(value, 'gone');
                 return;
               }
-              if (live.monitor && tickMonitor(live.monitor, performance.now()) === 'drop') {
+              if (
+                live.monitor &&
+                tickMonitor(live.monitor, performance.now()) === 'drop'
+              ) {
                 live.dropToFade(value, 'drop');
                 return;
               }
@@ -623,7 +638,9 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       state.guard = setTimeout(() => {
         const live = run.current;
         if (live.anim !== anim) return;
-        console.warn('demo-takeover: the transition stalled, finishing it without animation');
+        console.warn(
+          'demo-takeover: the transition stalled, finishing it without animation'
+        );
         anim.stop();
         live.anim = null;
         progress.set(target);
@@ -747,48 +764,54 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
 
       let waits = 0;
       const begin = () => {
-          const live = run.current;
-          if (live.seq !== seq || live.phase !== 'opening') return;
-          if (live.path === 'dive') {
-            syncHandle();
-            if (!live.handle) {
-              setRunPath(measureExpandFrom() ? 'expand' : 'fade');
-              tween(1, finishOpen);
-              return;
-            }
-            // A demo with device frames lands the dive on its own frames, which mount (at
-            // rest, nothing live) with the opening: give them a few frames to render. The
-            // camera then stops with the 3D screen exactly on the demo's screen, so the move
-            // zooms into the demo instead of past it.
-            let target = null;
-            if (live.frameKinds) {
-              target = measureLanding(layerRef.current, live.frameKinds);
-              if (!target && waits++ < 4) {
-                requestAnimationFrame(begin);
-                return;
-              }
-            }
-            live.landing = target?.landing ?? null;
-            live.handle.beginDive(target ?? {});
-            live.diving = true;
-            // Frame 0 of the dive looks exactly like the device at rest. Its one-off costs
-            // (the canvas resized to the window, the demo's layout and first raster) land
-            // here, before the move's clock starts, so they never show as a jump mid-move
-            // or make the monitor give up on a device that keeps up fine afterwards.
-            draw(0);
-          }
-          // Test probe only: hold at the start so a test can step through the move
-          if (window.__takeoverProbe?.hold) {
-            exposeProbe();
-            return;
-          }
-          if (live.path !== 'dive') {
+        const live = run.current;
+        if (live.seq !== seq || live.phase !== 'opening') return;
+        if (live.path === 'dive') {
+          syncHandle();
+          if (!live.handle) {
+            setRunPath(measureExpandFrom() ? 'expand' : 'fade');
             tween(1, finishOpen);
             return;
           }
-          waitForSmoothFrames(frameNow => {
+          // A demo with device frames lands the dive on its own frames, which mount (at
+          // rest, nothing live) with the opening: give them a few frames to render. The
+          // camera then stops with the 3D screen exactly on the demo's screen, so the move
+          // zooms into the demo instead of past it.
+          let target = null;
+          if (live.frameKinds) {
+            target = measureLanding(layerRef.current, live.frameKinds);
+            if (!target && waits++ < 4) {
+              requestAnimationFrame(begin);
+              return;
+            }
+          }
+          live.landing = target?.landing ?? null;
+          live.handle.beginDive(target ?? {});
+          live.diving = true;
+          // Frame 0 of the dive looks exactly like the device at rest. Its one-off costs
+          // (the canvas resized to the window, the demo's layout and first raster) land
+          // here, before the move's clock starts, so they never show as a jump mid-move
+          // or make the monitor give up on a device that keeps up fine afterwards.
+          draw(0);
+        }
+        // Test probe only: hold at the start so a test can step through the move
+        if (window.__takeoverProbe?.hold) {
+          exposeProbe();
+          return;
+        }
+        if (live.path !== 'dive') {
+          tween(1, finishOpen);
+          return;
+        }
+        waitForSmoothFrames(
+          frameNow => {
             const settled = run.current;
-            if (settled.seq !== seq || settled.phase !== 'opening' || settled.path !== 'dive') return;
+            if (
+              settled.seq !== seq ||
+              settled.phase !== 'opening' ||
+              settled.path !== 'dive'
+            )
+              return;
             // Test probe only: noDrop keeps the dive on a loaded test machine, for tests
             // about the dive itself rather than the slow-device fade
             if (!window.__takeoverProbe?.noDrop) {
@@ -796,7 +819,9 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
               tickMonitor(settled.monitor, frameNow);
             }
             tween(1, finishOpen);
-          }, () => run.current.seq !== seq);
+          },
+          () => run.current.seq !== seq
+        );
       };
       ready.then(() => requestAnimationFrame(begin));
 
@@ -964,7 +989,11 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   useEffect(() => {
     if (phase !== 'open') return;
     const made = [];
-    for (let node = layerRef.current; node && node !== document.body; node = node.parentElement) {
+    for (
+      let node = layerRef.current;
+      node && node !== document.body;
+      node = node.parentElement
+    ) {
       for (const sibling of node.parentElement?.children ?? []) {
         if (sibling === node || sibling.inert || sibling.tagName === 'SCRIPT') continue;
         sibling.inert = true;
@@ -1016,7 +1045,11 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   const escape = useCallback(() => {
     if (!escLeavesFullscreen()) requestClose();
   }, [requestClose]);
-  useFocusTrap(layerRef, { active: phase !== 'closed', onEscape: escape });
+  // Not while closing: the close hands focus back to the page, which the trap would undo
+  useFocusTrap(layerRef, {
+    active: phase === 'opening' || phase === 'open',
+    onEscape: escape,
+  });
 
   // The focus trap only listens once a demo has rendered as open. Note the clicks that open
   // demos and any Esc in between, so startOpen can honor an Esc that came first, and close
@@ -1026,7 +1059,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       run.current.lastActivationAt = performance.now();
     };
     const onKeyDown = event => {
-      if (event.key !== 'Escape' || event.defaultPrevented || escLeavesFullscreen()) return;
+      if (event.key !== 'Escape' || event.defaultPrevented || escLeavesFullscreen())
+        return;
       if (run.current.phase === 'closed') run.current.lastEscapeAt = performance.now();
       // startOpen has begun but the trap only listens after the next render: close here
       // (requestClose ignores the trap's second call for the same Esc)
@@ -1109,18 +1143,9 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       </header>
       <div className={styles.body}>
         {showReal && realClip ? (
-          <video
-            ref={realVideoRef}
-            className={styles.realVideo}
-            controls
-            muted
-            loop
-            playsInline
-            preload="auto"
-          >
-            <source src={realClip.mp4} type="video/mp4" />
-            <source src={realClip.webm} type="video/webm" />
-          </video>
+          <Suspense fallback={null}>
+            <RealVideo clip={realClip} />
+          </Suspense>
         ) : (
           <DemoErrorBoundary key={shown.id}>
             <Suspense fallback={poster}>

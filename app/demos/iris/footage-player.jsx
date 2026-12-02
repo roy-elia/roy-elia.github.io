@@ -73,7 +73,7 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
       const go = () => {
         el.currentTime = offset;
         setTime(next.start + offset);
-        if (play) el.play()?.catch(() => {});
+        if (play) el.play()?.catch(() => setPlaying(false));
       };
       part.current = index;
       if (current && new URL(current).pathname === src) {
@@ -119,6 +119,8 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
       frame.current = requestAnimationFrame(tick);
     };
     const onPause = () => {
+      // The end of a part is a hand-over to the next, not a stop: no Play button flash
+      if (multi && el.ended) return;
       setPlaying(false);
       cancelAnimationFrame(frame.current);
       setTime(now(el));
@@ -134,7 +136,7 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
       el.removeEventListener('pause', onPause);
       el.removeEventListener('seeked', onSeeked);
     };
-  }, []);
+  }, [multi]);
 
   const toggle = useCallback(() => {
     const el = video.current;
@@ -164,8 +166,33 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
     el.scrollTo({ left, behavior: reduced ? 'auto' : 'smooth' });
   }, [chapter, reduced]);
   // Full screen: the screen itself (video and zoom), so nothing else shows around it
+  // Focus follows: into the full-screen view (its Exit button), and back to where it was after
+  const exitButton = useRef(null);
+  const focusBefore = useRef(null);
+  const fullButton = useRef(null);
   useEffect(() => {
-    const onChange = () => setFull(document.fullscreenElement === screen.current);
+    const onChange = () => {
+      const entered = document.fullscreenElement === screen.current;
+      setFull(entered);
+      if (entered) {
+        // Chrome may already have blurred it by now: keep what toggleFull recorded, else the button
+        const active = document.activeElement;
+        if (!focusBefore.current)
+          focusBefore.current = active && active !== document.body ? active : fullButton.current;
+        requestAnimationFrame(() => exitButton.current?.focus({ preventScroll: true }));
+      } else if (focusBefore.current) {
+        // After the render that leaves full screen: until then the control can still be hidden,
+        // and focus() on it fails silently, leaving focus on the page
+        const target = focusBefore.current;
+        focusBefore.current = null;
+        const restore = (tries) => {
+          if (!target.isConnected || document.activeElement === target) return;
+          target.focus({ preventScroll: true });
+          if (document.activeElement !== target && tries > 0) requestAnimationFrame(() => restore(tries - 1));
+        };
+        requestAnimationFrame(() => restore(5));
+      }
+    };
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
@@ -173,7 +200,13 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
   // iPhone, which has no element full screen, the video's own player
   const toggleFull = useCallback(() => {
     if (document.fullscreenElement) document.exitFullscreen?.();
-    else if (screen.current?.requestFullscreen) screen.current.requestFullscreen().catch(() => {});
+    else if (screen.current?.requestFullscreen) {
+      const active = document.activeElement;
+      focusBefore.current = active && active !== document.body ? active : fullButton.current;
+      screen.current.requestFullscreen().catch(() => {
+        focusBefore.current = null;
+      });
+    }
     else video.current?.webkitEnterFullscreen?.();
   }, []);
   const [canFull, setCanFull] = useState(false);
@@ -208,7 +241,8 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
                   ref={video}
                   className={styles.video}
                   style={zoomStyle}
-                  poster={clip.poster}
+                  // Only before the first play: switching parts would flash it over the footage
+                  poster={started ? undefined : clip.poster}
                   width={clip.width / 2}
                   height={clip.height / 2}
                   muted
@@ -224,7 +258,7 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
                   <source src={parts[0].webm} type="video/webm" />
                 </video>
                 {full && (
-                  <button type="button" className={styles.exitFull} onClick={toggleFull}>
+                  <button ref={exitButton} type="button" className={styles.exitFull} onClick={toggleFull}>
                     Exit full screen
                   </button>
                 )}
@@ -340,6 +374,7 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
             type="button"
             className={styles.toolButton}
             data-icon-only
+            ref={fullButton}
             onClick={toggleFull}
             aria-label={full ? 'Exit full screen' : 'Full screen'}
             title={full ? 'Exit full screen' : 'Full screen'}
