@@ -21,6 +21,7 @@ import {
   Vector2,
 } from 'three';
 import { media } from '~/utils/style';
+import { CANVAS_HEIGHT_FACTOR, sphereLayout } from './sphere-layout';
 import { throttle } from '~/utils/throttle';
 import { createFrameWatchdog } from '~/utils/render-tier';
 import { cleanRenderer, cleanScene, removeLights, createRenderer } from '~/utils/three';
@@ -90,10 +91,12 @@ export const DisplacementSphere = props => {
       powerPreference: 'high-performance',
     });
     renderer.current.setSize(innerWidth, innerHeight);
-    // Phones get a slightly lighter mesh, but the same full-resolution canvas: at half
-    // resolution and 48 segments the sphere broke into visible blocks and jagged facets
+    // Phones get a slightly lighter mesh. Their canvas draws at up to 2x: at 1x a 3x
+    // screen stretched every pixel three ways and the sphere's edge broke into soft
+    // blocks. The sphere covers only part of a phone's canvas, so that stays cheap.
+    // Wider windows keep 1x: the canvas is the whole window there.
     const light = innerWidth <= media.mobile;
-    renderer.current.setPixelRatio(1);
+    renderer.current.setPixelRatio(light ? Math.min(window.devicePixelRatio || 1, 2) : 1);
     renderer.current.outputColorSpace = LinearSRGBColorSpace;
 
     camera.current = new PerspectiveCamera(
@@ -151,7 +154,7 @@ export const DisplacementSphere = props => {
   useEffect(() => {
     const { width, height } = windowSize;
 
-    const adjustedHeight = height + height * 0.3;
+    const adjustedHeight = height * CANVAS_HEIGHT_FACTOR;
     renderer.current.setSize(width, adjustedHeight);
     camera.current.aspect = width / adjustedHeight;
     camera.current.updateProjectionMatrix();
@@ -161,19 +164,13 @@ export const DisplacementSphere = props => {
       renderer.current.render(scene.current, camera.current);
     }
 
-    if (capture) {
-      sphere.current.position.x = SPHERE_DESKTOP.x;
-      sphere.current.position.y = SPHERE_DESKTOP.y;
-    } else if (width <= media.mobile) {
-      sphere.current.position.x = 14;
-      sphere.current.position.y = 10;
-    } else if (width <= media.tablet) {
-      sphere.current.position.x = 18;
-      sphere.current.position.y = 14;
-    } else {
-      sphere.current.position.x = SPHERE_DESKTOP.x;
-      sphere.current.position.y = SPHERE_DESKTOP.y;
-    }
+    // A portrait phone shrinks the sphere so its whole silhouette shows, as on a laptop
+    const layout = capture
+      ? { scale: 1, ...SPHERE_DESKTOP }
+      : sphereLayout({ width, height, ...SPHERE_CAMERA, desktop: SPHERE_DESKTOP });
+    sphere.current.scale.setScalar(layout.scale);
+    sphere.current.position.x = layout.x;
+    sphere.current.position.y = layout.y;
   }, [reduceMotion, windowSize]);
 
   useEffect(() => {
