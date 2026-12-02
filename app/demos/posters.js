@@ -24,10 +24,21 @@ export function posterFor({ id, device }) {
   return { src, srcSet: large ? `${src} 1280w, ${large} 2560w` : undefined, sizes: POSTER_SIZES };
 }
 
-// The device's own screen texture (demo-{id}.jpg), what the 3D laptop shows: the image a
-// laptop demo's screen shows while it moves (a demo's own poster may be its whole window)
+// What a laptop demo's screen shows while it moves (a demo's own poster may be its whole
+// window): the demo's own first screen (demo-{id}-screen.jpg, captured from the live demo), so
+// the live demo takes over from the same picture at full size; the device's home texture
+// (demo-{id}.jpg) only where there is none. Any difference from the 3D laptop is then seen
+// only where the frame meets it, at its smallest
+// A phone lays the demo out for its own width: there, its own capture (-screen-narrow.jpg)
 export function screenStillFor({ id }) {
-  return posters[`../assets/demo-${id}.jpg`] ?? null;
+  const narrow =
+    typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches;
+  return (
+    (narrow && posters[`../assets/demo-${id}-screen-narrow.jpg`]) ||
+    posters[`../assets/demo-${id}-screen.jpg`] ||
+    posters[`../assets/demo-${id}.jpg`] ||
+    null
+  );
 }
 
 const decoded = new Map();

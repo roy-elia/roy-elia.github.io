@@ -12,6 +12,14 @@
   &[data-phase='opening'],
   &[data-phase='closing'] {
     will-change: opacity, transform;
+    /* --chrome (set while a laptop flies alone): the window around the laptop fades on its
+       own, so the laptop can stay solid. Each sibling along the path to the frame fades once */
+    background: color-mix(in srgb, var(--background) calc(var(--chrome, 1) * 100%), transparent);
+
+    &:has([data-frame]) > :not([data-frame], :has([data-frame])),
+    & :has([data-frame]) > :not([data-frame], :has([data-frame])) {
+      opacity: var(--chrome, 1);
+    }
   }
 }
 
@@ -112,9 +120,11 @@
   outline: none;
 }
 
-/* A laptop demo on the move: its screen shows the device's still and the live demo stays
-   hidden (not painted), then fades in once the demo has landed */
-.takeover[data-still]:is([data-phase='opening'], [data-phase='closing']) [data-frame-screen] {
+/* A laptop demo opening: its screen shows the demo's own first screen as a still and the live
+   demo stays hidden (not painted), then fades in once the demo has landed. A close moves the
+   live demo itself (on its own layer, not repainted): a still captured at one size would not
+   match a demo laid out for another, and the two would swap at full size */
+.takeover[data-still][data-phase='opening'] [data-frame-screen] {
   background-image: var(--frame-still);
   background-position: center;
   background-size: cover;
@@ -143,12 +153,6 @@
   animation: stillOut 180ms ease-out 80ms both;
 }
 
-/* Closing: the live demo gives way to the still at once, so the frame shrinks onto the 3D
-   laptop showing the same image it does, never two different screens on top of each other */
-.takeover[data-still][data-phase='closing'] [data-frame-screen] > * {
-  animation: stillIn 90ms ease-in both;
-}
-
 @keyframes stillOut {
   from {
     opacity: 0;
@@ -161,14 +165,8 @@
   }
 }
 
-@keyframes stillIn {
-  to {
-    opacity: 0;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .takeover[data-still]:is([data-phase='open'], [data-phase='closing']) [data-frame-screen] > * {
+  .takeover[data-still][data-phase='open'] [data-frame-screen] > * {
     animation: none;
   }
 }
