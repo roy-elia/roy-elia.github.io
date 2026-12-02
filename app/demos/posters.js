@@ -29,6 +29,12 @@ export function posterFor({ id, device }) {
 // the live demo takes over from the same picture at full size; the device's home texture
 // (demo-{id}.jpg) only where there is none. Any difference from the 3D laptop is then seen
 // only where the frame meets it, at its smallest
+// The device's home texture (demo-{id}.jpg), what the 3D laptop shows: a dive's camera flies
+// into it, so the demo's screen takes over from the very same picture
+export function homeStillFor({ id }) {
+  return posters[`../assets/demo-${id}.jpg`] ?? null;
+}
+
 // A phone lays the demo out for its own width: there, its own capture (-screen-narrow.jpg)
 export function screenStillFor({ id }) {
   const narrow =
