@@ -8,6 +8,8 @@ import {
   DETAILS_ACTION,
   DETAILS_LINES,
   DETAILS_TITLE,
+  HASH_MISMATCH,
+  HASH_STEP,
   PUBLISH_STEPS,
   REJECT_LABEL,
   REJECT_REASONS,
@@ -19,8 +21,9 @@ import styles from './telegram-chat.module.css';
 
 const STEP_MS = 750;
 const TOAST_MS = 1400;
-// Autoplay: until the visitor touches the demo it reviews the Short by itself, approving on
-// even runs and rejecting on odd ones, so both outcomes show without a tap
+// Autoplay: until the visitor touches the demo it reviews the Short by itself, in turn
+// approving it, rejecting it, and approving it when the file changed after approval, so each
+// outcome shows without a tap
 const AUTO_START_MS = 3400;
 const AUTO_PRESS_MS = 450;
 const AUTO_REASON_MS = 1500;
@@ -35,7 +38,7 @@ const reducedMotion = () =>
 // A Telegram chat with the pipeline's bot, drawn in HTML so it stays sharp at any size.
 // It posts the real approval request for a Short; Approve walks the publish steps the
 // pipeline runs and then calls onPublished, Reject asks why, as the bot does.
-// phase: review -> publishing -> published | review -> why -> rejected
+// phase: review -> publishing -> published | failed  ·  review -> why -> rejected
 // autoplay: true until the visitor interacts; the chat then taps its own keys in a loop
 export function TelegramChat({
   active = true,
@@ -46,6 +49,7 @@ export function TelegramChat({
   onProgress,
 }) {
   const [phase, setPhase] = useState('review');
+  const ended = phase === 'published' || phase === 'rejected' || phase === 'failed';
   const [step, setStep] = useState(-1);
   const [reason, setReason] = useState(null);
   const [toast, setToast] = useState(null);
@@ -55,6 +59,7 @@ export function TelegramChat({
   const [banner, setBanner] = useState(false);
   const [videoOn, setVideoOn] = useState(false);
   const [videoReady, setVideoReady] = useState(false);
+  const origin = typeof window === 'undefined' ? '' : window.location.origin;
   const runs = useRef(0);
   // Autoplay never moves focus: only a visitor's own tap does
   const autoRef = useRef(autoplay);
@@ -63,6 +68,7 @@ export function TelegramChat({
   const chatRef = useRef(null);
   const approveRef = useRef(null);
   const keyboardRef = useRef(null);
+  const videoRef = useRef(null);
   const requestRef = useRef(null);
   const reasonRef = useRef(null);
   const endRef = useRef(null);
@@ -88,7 +94,8 @@ export function TelegramChat({
   const keysInView = () => {
     const chat = chatRef.current;
     const keys = keyboardRef.current;
-    if (chat && keys) scrollChat(keys.offsetTop + keys.offsetHeight + 12 - chat.clientHeight);
+    if (chat && keys)
+      scrollChat(keys.offsetTop + keys.offsetHeight + 12 - chat.clientHeight);
   };
 
   // Keep the newest message in view. In review the request and its keys don't fit on screen
@@ -98,7 +105,8 @@ export function TelegramChat({
     const chat = chatRef.current;
     if (!chat) return;
     if (phase === 'review' && keyboardRef.current) {
-      if (autoRef.current && requestRef.current) scrollChat(requestRef.current.offsetTop - 8);
+      if (autoRef.current && requestRef.current)
+        scrollChat(requestRef.current.offsetTop - 8);
       else keysInView();
       return;
     }
@@ -106,17 +114,25 @@ export function TelegramChat({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, step, arrived]);
 
-  const approve = () => {
+  // tampered: the file changed after approval, so the SHA-256 check stops the run there
+  const approve = ({ tampered = false } = {}) => {
     clear();
     showToast(TOAST.approved);
     setPhase('publishing');
     setStep(0);
     if (!autoRef.current) statusRef.current?.focus({ preventScroll: true });
     const ms = reducedMotion() ? 150 : STEP_MS;
+    const stopAt = tampered
+      ? PUBLISH_STEPS.findIndex(item => item.id === HASH_STEP)
+      : PUBLISH_STEPS.length;
     PUBLISH_STEPS.forEach((_, index) => {
-      if (index === 0) return;
+      if (index === 0 || index > stopAt) return;
       later(ms * index, () => setStep(index));
     });
+    if (tampered) {
+      later(ms * (stopAt + 1), () => setPhase('failed'));
+      return;
+    }
     later(ms * PUBLISH_STEPS.length, () => {
       setPhase('published');
       onPublished?.(REVIEW.id);
@@ -169,6 +185,44 @@ export function TelegramChat({
     };
   }, [arrived, active]);
 
+  // Show the Short only once YouTube says it is playing, and a beat later, when the player's
+  // start-up overlay (title, play state) has cleared; the still stays up until then. The
+  // embed's postMessage API reports the state without loading YouTube's script here.
+  useEffect(() => {
+    if (!videoOn) return undefined;
+    let shown;
+    const reveal = delay => {
+      clearTimeout(shown);
+      shown = setTimeout(() => setVideoReady(true), delay);
+    };
+    const onMessage = event => {
+      if (event.source !== videoRef.current?.contentWindow) return;
+      let data;
+      try {
+        data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+      } catch {
+        return;
+      }
+      const state =
+        data?.info?.playerState ?? (data?.event === 'onStateChange' ? data.info : null);
+      if (state === 1) reveal(1600);
+    };
+    window.addEventListener('message', onMessage);
+    // If the player never reports (blocked autoplay, an extension), the still stays
+    const fallback = setTimeout(() => reveal(0), 9000);
+    return () => {
+      window.removeEventListener('message', onMessage);
+      clearTimeout(fallback);
+      clearTimeout(shown);
+    };
+  }, [videoOn]);
+
+  const listen = () =>
+    videoRef.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: 'listening', id: 'review', channel: 'widget' }),
+      '*'
+    );
+
   // Autoplay: tap through one review, wait on the outcome, start the next run
   useEffect(() => {
     if (!active || !autoplay || !arrived || reducedMotion()) return undefined;
@@ -182,13 +236,14 @@ export function TelegramChat({
       });
     };
     if (phase === 'review') {
-      const rejectRun = runs.current % 2 === 1;
+      const turn = runs.current % 3;
       at(AUTO_START_MS - 900, keysInView);
-      tap(AUTO_START_MS, rejectRun ? 'reject' : 'approve', rejectRun ? reject : approve);
+      if (turn === 1) tap(AUTO_START_MS, 'reject', reject);
+      else tap(AUTO_START_MS, 'approve', () => approve({ tampered: turn === 2 }));
     } else if (phase === 'why') {
       const picked = REJECT_REASONS.find(item => item.id === AUTO_REASON);
       tap(AUTO_REASON_MS, picked.id, () => pickReason(picked));
-    } else if (phase === 'published' || phase === 'rejected') {
+    } else if (ended) {
       at(AUTO_REPLAY_MS, () => {
         runs.current += 1;
         reset();
@@ -206,17 +261,19 @@ export function TelegramChat({
   useEffect(() => {
     if (autoRef.current) return;
     if (phase === 'why') reasonRef.current?.focus({ preventScroll: true });
-    if (phase === 'published' || phase === 'rejected')
-      endRef.current?.focus({ preventScroll: true });
+    if (ended) endRef.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
-  const decided = phase === 'publishing' || phase === 'published' || phase === 'rejected';
-  const approved = phase === 'publishing' || phase === 'published';
+  const approved = phase === 'publishing' || phase === 'published' || phase === 'failed';
+  const decided = approved || phase === 'rejected';
   const statusLines =
     phase === 'publishing'
       ? STATUS.publishing
       : phase === 'published'
       ? STATUS.published
+      : phase === 'failed'
+      ? STATUS.stopped
       : phase === 'rejected'
       ? reason?.route
         ? STATUS.revising
@@ -276,13 +333,20 @@ export function TelegramChat({
             {/* The Short itself, muted and looping, in YouTube's own player */}
             {videoOn && (
               <iframe
+                ref={videoRef}
                 className={styles.videoLive}
                 data-ready={videoReady || undefined}
-                src={`https://www.youtube-nocookie.com/embed/${REVIEW.id}?autoplay=1&mute=1&loop=1&playlist=${REVIEW.id}&controls=0&playsinline=1&rel=0&modestbranding=1&disablekb=1`}
+                src={`https://www.youtube-nocookie.com/embed/${
+                  REVIEW.id
+                }?autoplay=1&mute=1&loop=1&playlist=${
+                  REVIEW.id
+                }&controls=0&playsinline=1&rel=0&modestbranding=1&disablekb=1&iv_load_policy=3&enablejsapi=1&origin=${encodeURIComponent(
+                  origin
+                )}`}
                 title={`${REVIEW.title}, playing muted`}
                 allow="autoplay; encrypted-media"
                 tabIndex={-1}
-                onLoad={() => setVideoReady(true)}
+                onLoad={listen}
               />
             )}
             <span className={styles.videoMeta} aria-hidden>
@@ -322,7 +386,7 @@ export function TelegramChat({
                 type="button"
                 className={`${styles.key} ${styles.approve}`}
                 data-pressed={pressing === 'approve' || undefined}
-                onClick={approve}
+                onClick={() => approve()}
                 disabled={!active}
               >
                 {APPROVE_LABEL}
@@ -427,20 +491,34 @@ export function TelegramChat({
                     index < step || phase === 'published'
                       ? 'done'
                       : index === step
-                      ? 'active'
+                      ? phase === 'failed'
+                        ? 'failed'
+                        : 'active'
                       : 'todo'
                   }
                 >
                   <span className={styles.dot} aria-hidden />
                   <span className={styles.stepText}>
-                    <b>{item.label}</b>
-                    <span>{item.detail}</span>
+                    <b>
+                      {phase === 'failed' && index === step
+                        ? 'SHA-256 mismatch'
+                        : item.label}
+                    </b>
+                    <span>
+                      {phase === 'failed' && index === step ? (
+                        <code>ValueError: {HASH_MISMATCH}</code>
+                      ) : (
+                        item.detail
+                      )}
+                    </span>
                   </span>
                 </li>
               ))}
             </ol>
             <p className={styles.stepsNote}>
-              Any failed check stops the run before the upload: publishing fails closed.
+              {phase === 'failed'
+                ? 'This run shows a file changed after approval: the check stops it before the upload, and nothing is published.'
+                : 'Any failed check stops the run before the upload: publishing fails closed.'}
             </p>
           </section>
         )}
@@ -465,7 +543,7 @@ export function TelegramChat({
       </div>
 
       <footer className={styles.composer}>
-        {phase === 'published' || phase === 'rejected' ? (
+        {ended ? (
           <button ref={endRef} type="button" className={styles.replay} onClick={reset}>
             ↺ Replay the review
           </button>

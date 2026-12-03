@@ -127,7 +127,15 @@ export const STATUS = {
     '[PIPELINE UPDATE] Review complete',
     'Update: Rejected. Feedback was saved and nothing was published.',
   ],
+  // _review_status_message for a run that stopped at publish
+  stopped: ['[PIPELINE UPDATE] Run stopped', 'Update: The pipeline stopped at publish.'],
 };
+
+// services/media_integrity.py -> require_matching_sha256: the error when the file about to
+// upload no longer hashes to the approved render. The demo's third run shows this case (the
+// Kyrgios run itself passed the check).
+export const HASH_MISMATCH = 'rendered asset changed after it was created or approved';
+export const HASH_STEP = 'hash';
 
 // What runs between Approve and "Published successfully", in order (graph.py approval ->
 // publish; services/publish_ledger.py claim; services/media_integrity.py

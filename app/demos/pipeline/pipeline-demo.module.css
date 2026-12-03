@@ -3,8 +3,12 @@
   background: #0f0f0f;
 }
 
-/* The chat scrolls itself; the screen stays put */
-.phoneScreen.phoneScreen {
+/* The chat scrolls itself; the screen stays put. Telegram is an app, not a page in Safari:
+   no status strip above it and no Safari toolbar below, so the app runs edge to edge under
+   the island and draws its own status bar and home indicator. */
+.phoneScreen.phoneScreen.phoneScreen {
   overflow: hidden;
-  background: #0e1621;
+  border-top: 0;
+  border-bottom: 0;
+  background: #17212b;
 }

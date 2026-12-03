@@ -404,6 +404,8 @@ export function ChannelPage({ active = true, published = null }) {
       setFeatured(POPULAR[0]);
       setFeaturedPlaying(false);
       setNotice(false);
+      // A new run starts from the top of the channel, where the last one may have scrolled
+      scrollScreen(0);
       return undefined;
     }
     const short = POPULAR.find(item => item.id === published.id);
