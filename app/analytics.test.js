@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyticsScript, clickEvent } from './analytics';
+import { analyticsScript, clickEvent, trackingSwitch } from './analytics';
 
 describe('clickEvent', () => {
   it('names the clicks worth counting', () => {
@@ -28,5 +28,15 @@ describe('analyticsScript', () => {
     expect(script).toContain('"abc-123"');
     expect(script).toContain('navigator.webdriver');
     expect(script).toContain('cloud.umami.is/script.js');
+  });
+});
+
+describe('trackingSwitch', () => {
+  it('reads the owner switch from the query string', () => {
+    expect(trackingSwitch('?notrack')).toBe('off');
+    expect(trackingSwitch('?notrack=1&x=2')).toBe('off');
+    expect(trackingSwitch('?track')).toBe('on');
+    expect(trackingSwitch('?ref=linkedin')).toBe(null);
+    expect(trackingSwitch('')).toBe(null);
   });
 });

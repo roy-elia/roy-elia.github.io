@@ -10,6 +10,16 @@
 export const UMAMI_SRC = 'https://cloud.umami.is/script.js';
 export const LIVE_HOSTS = ['roy-elia.com', 'www.roy-elia.com'];
 
+// Owner switch: open roy-elia.com/?notrack once on a device to stop counting it,
+// /?track to count it again. Saved in localStorage as umami.disabled, which Umami's
+// own script also honours. Returns 'off', 'on' or null for a location.search string.
+export function trackingSwitch(search) {
+  var params = new URLSearchParams(search || '');
+  if (params.has('notrack')) return 'off';
+  if (params.has('track')) return 'on';
+  return null;
+}
+
 // Clicks worth counting: name of the event for a link's href, or null
 export function clickEvent(href) {
   if (!href) return null;
@@ -27,6 +37,26 @@ export function analyticsScript(websiteId) {
   (function () {
     var hosts = ${JSON.stringify(LIVE_HOSTS)};
     if (hosts.indexOf(location.hostname) < 0 || navigator.webdriver) return;
+    var trackingSwitch = ${trackingSwitch.toString()};
+    var choice = trackingSwitch(location.search);
+    if (choice) {
+      try {
+        if (choice === 'off') localStorage.setItem('umami.disabled', '1');
+        else localStorage.removeItem('umami.disabled');
+      } catch (e) {}
+      var url = new URL(location.href);
+      url.searchParams.delete('notrack');
+      url.searchParams.delete('track');
+      history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+      addEventListener('load', function () {
+        setTimeout(function () {
+          alert(choice === 'off'
+            ? 'This device is no longer counted in your analytics.'
+            : 'This device is counted in your analytics again.');
+        }, 300);
+      }, { once: true });
+    }
+    try { if (localStorage.getItem('umami.disabled')) return; } catch (e) {}
     var clickEvent = ${clickEvent.toString()};
     function load() {
       var s = document.createElement('script');
