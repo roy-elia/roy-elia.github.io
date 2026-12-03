@@ -216,3 +216,58 @@
 .pageButton:focus-visible {
   box-shadow: 0 0 0 2px #fff, 0 0 0 4px #7559e3;
 }
+
+/* The guided tour's pick: the petal half-lit in the wheel's own lilac, breathing slowly */
+.petal[data-glow] .petalHot {
+  animation: petalGlow 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes petalGlow {
+  from {
+    opacity: 0.16;
+  }
+
+  to {
+    opacity: 0.5;
+  }
+}
+
+.label[data-glow] {
+  color: #22184a;
+}
+
+/* A turned page: each new petal lights once, in turn */
+.wheel[data-fresh] .petal:not([data-hot]):not([data-glow]) .petalHot {
+  animation: petalFresh 0.9s ease-out both;
+  animation-delay: calc(var(--i) * 60ms);
+}
+
+@keyframes petalFresh {
+  35% {
+    opacity: 0.6;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+.wheel[data-reduced] .petal[data-glow] .petalHot {
+  animation: none;
+  opacity: 0.4;
+}
+
+.wheel[data-reduced][data-fresh] .petal .petalHot {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .petal[data-glow] .petalHot {
+    animation: none;
+    opacity: 0.4;
+  }
+
+  .wheel[data-fresh] .petal .petalHot {
+    animation: none;
+  }
+}

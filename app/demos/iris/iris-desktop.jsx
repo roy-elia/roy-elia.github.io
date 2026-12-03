@@ -141,7 +141,7 @@ function useClock() {
  * wheel picked above the screen. A click, a tap or Enter opens it over the window instead.
  * Nothing is read or converted: outputs are names only.
  */
-export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onFirstUse, onTour }) {
+export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onFirstUse, onTour, glowItem }) {
   const screenRef = useRef(null);
   const contentRef = useRef(null);
   const wheelRef = useRef(null);
@@ -211,9 +211,12 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
   const wheelOn = Boolean(wheel);
   const wheelMode = wheel?.mode;
   const wheelCount = wheel?.ids.length ?? 0;
+  const wheelPage = wheel?.page ?? 0;
   useEffect(() => {
-    tour.current?.({ type: 'wheel', open: wheelOn, mode: wheelMode, count: wheelCount, kind: wheelKind });
-  }, [wheelOn, wheelMode, wheelCount, wheelKind]);
+    tour.current?.({ type: 'wheel', open: wheelOn, mode: wheelMode, count: wheelCount, kind: wheelKind, page: wheelPage });
+  }, [wheelOn, wheelMode, wheelCount, wheelKind, wheelPage]);
+  // Each real page turn (the same key or button again), so the wheel can light its new petals once
+  const [pageTurns, setPageTurns] = useState(0);
   const openedKind = useRef(null);
   useEffect(() => {
     if (!wheelOn) {
@@ -232,6 +235,10 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
   useEffect(() => {
     tour.current?.({ type: 'busy', busy: modal || menuOpen });
   }, [modal, menuOpen]);
+  const ghostOn = Boolean(ghost);
+  useEffect(() => {
+    tour.current?.({ type: 'dragging', on: ghostOn });
+  }, [ghostOn]);
 
   const wheelFiles = wheel ? wheel.ids.map(fileById).filter(Boolean) : [];
   const allItems = wheelFiles.length
@@ -587,7 +594,11 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
         setWheel(
           current => current && { ...current, page: (current.page + 1) % list.length }
         );
-        if (list.length > 1) tour.current?.({ type: 'page' });
+        if (list.length > 1) {
+          // Lights only a turn onto a later page; coming back round to the first is not "more"
+          if ((open.page + 1) % list.length !== 0) setPageTurns(n => n + 1);
+          tour.current?.({ type: 'page' });
+        }
       } else {
         kindRef.current = id;
         onWheelKind(id);
@@ -947,7 +958,10 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
     setWheel(
       current => current && { ...current, page: (current.page + 1) % wheelPages.length }
     );
-    if (wheelPages.length > 1) tour.current?.({ type: 'page' });
+    if (wheelPages.length > 1) {
+      if (wheel && (wheel.page + 1) % wheelPages.length !== 0) setPageTurns(n => n + 1);
+      tour.current?.({ type: 'page' });
+    }
   };
 
   const onKeyDown = event => {
@@ -1345,6 +1359,8 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
           key={`${wheel.ids.join()}-${wheel.mode}-${wheel.x}`}
           ref={wheelRef}
           title={kindTitle}
+          glow={glowItem}
+          turns={pageTurns}
           items={items}
           page={page}
           pageCount={wheelPages.length}

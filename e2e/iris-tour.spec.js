@@ -31,30 +31,39 @@ test('the Iris tour visits all three wheels and does one thing on each', async (
   const coach = page.getByTestId('iris-coach');
   const ring = page.getByTestId('iris-coach-ring');
 
-  await expect(coach).toContainText('Step 1 of 6');
+  await expect(coach).toContainText('Step 1 of 7');
   await expect(ring).toHaveAttribute('data-target', '[data-file="aurora"]');
 
   // ⇧ opens Convert; the tour asks for the other two keys and says a second press turns the page
   await startDrag(page, aurora);
   await page.keyboard.down('Shift');
   await expect(coach).toContainText('Now press ⌘, then ⌃');
-  await expect(coach).toContainText('twice');
-  await expect(ring).toHaveAttribute('data-target', '[data-coach="wheel"]');
+  // No ring round the wheel: the wheel is the focus already
+  await expect(ring).toHaveCount(0);
   await page.keyboard.up('Shift');
   await page.keyboard.down('Meta');
   await expect(coach).toContainText('Now press ⌃');
-  // As the tip says: the same key again turns the wheel's page
-  await page.keyboard.up('Meta');
-  await page.keyboard.down('Meta');
-  await expect(page.locator('[data-coach="wheel"]')).toHaveAttribute('aria-label', /Tools wheel, page 2 of/);
   await page.keyboard.up('Meta');
   await page.keyboard.down('Control');
 
-  // On Actions now: the tour sends the visitor back to ⇧ Convert for JPEG
+  // Back on ⇧ Convert, ⇧ again turns its page, and the new petals light in turn
   await expect(coach).toContainText('Press ⇧ for Convert');
   await page.keyboard.up('Control');
   await page.keyboard.down('Shift');
+  await expect(coach).toContainText('Press ⇧ again');
+  await page.keyboard.up('Shift');
+  await page.keyboard.down('Shift');
+  const wheelEl = page.locator('[data-coach="wheel"]');
+  await expect(wheelEl).toHaveAttribute('aria-label', /Convert wheel, page 2 of/);
+  await expect(wheelEl).toHaveAttribute('data-fresh', 'true');
+
+  // JPEG is on the first page: ⇧ again comes back round
+  await expect(coach).toContainText('Back to JPEG');
+  await page.keyboard.up('Shift');
+  await page.keyboard.down('Shift');
   await expect(coach).toContainText('Let go over JPEG');
+  // The petal to pick glows in the wheel's own lilac
+  await expect(page.locator('[data-coach-item="JPEG"]')).toHaveAttribute('data-glow', 'true');
   await dropOn(page, 'JPEG');
   await page.keyboard.up('Shift');
   await expect(page.getByText(/saved 1 file/)).toBeVisible();
@@ -83,7 +92,7 @@ test('the Iris tour visits all three wheels and does one thing on each', async (
   await startDrag(page, page.locator('[data-file="memo"]').first());
   await page.keyboard.down('Control');
   await expect(coach).toContainText('Let go over Zip');
-  await expect(ring).toHaveAttribute('data-target', '[data-coach-item="Zip"]|[data-coach="wheel"]');
+  await expect(page.locator('[data-coach-item="Zip"]')).toHaveAttribute('data-glow', 'true');
   await dropOn(page, 'Zip');
   await page.keyboard.up('Control');
   await expect(coach).toContainText('That’s the tour');
