@@ -14,6 +14,6 @@
   /* On a light page the full-strength green sphere sits under the heading (on phones,
      right behind it): keep it as a soft backdrop so the text stays easy to read */
   [data-theme='light'] &[data-visible='true'] {
-    opacity: 0.45;
+    opacity: 0.55;
   }
 }
