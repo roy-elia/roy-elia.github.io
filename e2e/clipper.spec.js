@@ -99,37 +99,45 @@ test('the shelf trash and ⋯ menu work, and Paste here.txt takes typing', async
   await expect(alert).toHaveCount(0);
 });
 
-test('the coach card leads from copy to the shelf, and answers a plain ⌘V', async ({ page }) => {
+test('the coach rings the thing to use next and answers a plain ⌘V', async ({ page }) => {
   const desktop = await openClipper(page);
   const coach = page.getByTestId('clipper-coach');
+  const ring = page.getByTestId('clipper-coach-ring');
   const notes = page.getByTestId('clipper-notes');
   const panel = page.getByTestId('clipper-panel');
 
-  await expect(coach).toContainText('1 of 8');
+  await expect(coach).toContainText('Step 1 of 8');
   await expect(coach).toContainText('Copy a line');
+  await expect(ring).toHaveAttribute('data-target', '[data-coach-copy="text"]');
   await desktop.getByRole('button', { name: 'Copy the text' }).click();
-  await expect(coach).toContainText('Now open Clipper instead of ⌘V');
-  await expect(coach.getByLabel('Press ⇧⌘V')).toBeVisible();
+  await expect(coach).toContainText('Open the shelf');
+  await expect(ring).toHaveAttribute('data-target', '[data-coach="icon"]');
 
-  // The ordinary paste still works, and the coach explains why the shelf is the point
+  // The popover never blocks a click on what it covers
   await notes.locator('[data-field="0"]').click();
   await page.keyboard.press('ControlOrMeta+KeyV');
   await expect(notes).toContainText('Ship the sticky cart today');
-  await expect(coach).toContainText('That was an ordinary paste');
+  await expect(coach).toContainText('That was a plain paste');
 
   await page.keyboard.press('ControlOrMeta+Shift+KeyV');
   await expect(panel).toBeVisible();
   // Step 4 sends the visitor back for two copies in a row, the case a plain clipboard can't do
-  await expect(coach).toContainText('4 of 8');
+  await expect(coach).toContainText('Copy the link first');
   await page.keyboard.press('Escape');
-  await expect(coach).toContainText('Copy two things in a row');
+  await expect(coach).toContainText('Copy the link');
+  await expect(ring).toHaveAttribute('data-target', '[data-coach-copy="link"]');
   await desktop.getByRole('button', { name: 'Copy the link' }).click();
   await desktop.getByRole('button', { name: 'Copy the colour' }).click();
-  await expect(coach).toContainText('Both are waiting on the shelf');
+  await page.keyboard.press('ControlOrMeta+Shift+KeyV');
+  await expect(coach).toContainText('Click the Link card');
+  // The ring and the shelf's own selection are on the same card
+  await expect(ring).toHaveAttribute('data-target', '[data-coach-card][data-coach-sample="link"]');
+  await expect(panel.locator('[data-coach-sample="link"] [data-card-index]')).toHaveAttribute('tabindex', '0');
 
   // Hiding the tips brings the sentence under the laptop back, with a way to show them again
   await coach.getByRole('button', { name: 'Hide tips' }).click();
   await expect(coach).toHaveCount(0);
+  await expect(ring).toHaveCount(0);
   await expect(page.getByText(/Step 4 of 8/)).toBeVisible();
   await page.getByRole('button', { name: 'Show tips' }).click();
   await expect(coach).toBeVisible();
