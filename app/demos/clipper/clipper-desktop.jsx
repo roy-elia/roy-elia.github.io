@@ -203,7 +203,7 @@ function ClipCard({ item, now, boardColors, index, selected, dragging, menuOpen,
 // A right-click menu in the macOS style: the real card menu, trimmed to what the recreation can do
 const SHELF_MENU = '__shelf';
 
-function ClipMenu({ item, boards, boardColors, position, onAction, onClose }) {
+function ClipMenu({ item, boards, boardColors, position, focusKey, onAction, onClose }) {
   const entries = [
     { key: 'paste', label: 'Paste to TextEdit', hint: '↩' },
     { key: 'paste', label: 'Paste as Plain Text', hint: '⌥↩', id: 'plain' },
@@ -218,7 +218,7 @@ function ClipMenu({ item, boards, boardColors, position, onAction, onClose }) {
     'sep',
     { key: 'delete', label: 'Delete' },
   ];
-  return <MenuList entries={entries} label="Clip actions" position={position} onAction={onAction} onClose={onClose} />;
+  return <MenuList entries={entries} label="Clip actions" position={position} focusKey={focusKey} onAction={onAction} onClose={onClose} />;
 }
 
 // The shelf's own ⋯ menu, top right: what the real app's menu offers that the recreation can run
@@ -234,11 +234,13 @@ function ShelfMenu({ hasStack, position, onAction, onClose }) {
   return <MenuList entries={entries} label="Clipper options" position={position} onAction={onAction} onClose={onClose} />;
 }
 
-function MenuList({ entries, label, position, onAction, onClose }) {
+function MenuList({ entries, label, position, focusKey, onAction, onClose }) {
   const ref = useRef();
   useEffect(() => {
-    ref.current?.querySelector('[role=menuitem]')?.focus({ preventScroll: true });
-  }, []);
+    // The item the coach points at gets the focus (macOS's blue highlight), else the first
+    const coached = focusKey && ref.current?.querySelector(`[data-menu-key="${CSS.escape(focusKey)}"]`);
+    (coached || ref.current?.querySelector('[role=menuitem]'))?.focus({ preventScroll: true });
+  }, [focusKey]);
   const onKeyDown = event => {
     const items = [...ref.current.querySelectorAll('[role=menuitem]')];
     const at = items.indexOf(document.activeElement);
@@ -260,6 +262,7 @@ function MenuList({ entries, label, position, onAction, onClose }) {
       role="menu"
       tabIndex={-1}
       aria-label={label}
+      data-coach-keep
       onKeyDown={onKeyDown}
       style={{ left: position.left, bottom: position.bottom }}
     >
@@ -272,6 +275,7 @@ function MenuList({ entries, label, position, onAction, onClose }) {
             type="button"
             role="menuitem"
             tabIndex={-1}
+            data-menu-key={entry.id ?? entry.key}
             className={styles.menuItem}
             onClick={() => onAction(entry.key)}
           >
@@ -449,7 +453,7 @@ function McpPanel({ state, dispatch, reduced }) {
         </span>
       </header>
 
-      <div className={styles.mcpLog} ref={logRef} aria-live="polite">
+      <div className={styles.mcpLog} ref={logRef} aria-live="polite" data-coach-keep>
         {empty && (
           <div className={styles.greeting}>
             <Spark className={styles.greetingSpark} />
@@ -610,8 +614,13 @@ function instruction(state, seen) {
 // and a line. A ring goes round that thing and the popover attaches to it, so the words always sit beside what they
 // are about. `prefer` is the order of sides to try for the popover.
 const CARD = sel => `[data-coach-card]${sel}`;
+// ⌃⇧V reaches the page even when the real Clipper owns ⇧⌘V
+const ALT_PANEL_HOTKEY = '⌃⇧V';
+const REAL_CLIPPER_KEY = 'clipper-demo-real-clipper';
+// What the popover must not sit on inside a window: its controls and lines of text
+const COACH_BUSY = 'button, li, p, h3, input, [data-field], [data-coach-card]';
 
-function coachFor(state, seen, { adding }) {
+function coachFor(state, seen, { adding, menu, panelKey = PANEL_HOTKEY }) {
   const { key, index } = currentStep(state, seen);
   const shelf = state.panel;
   const icon = { target: '[data-coach="icon"]', prefer: ['below'] };
@@ -619,16 +628,28 @@ function coachFor(state, seen, { adding }) {
   const on = k => state.copied.includes(k) && state.items.some(i => i.sampleKey === k);
   const base = { index };
 
-  if (state.stackWindow) {
-    return { ...base, title: 'Click Paste Next', body: `Or press ${STACK_HOTKEY}.`, target: '[data-coach="paste-next"]', prefer: ['left', 'below'] };
+  // A card's menu is open: point at the item this step needs in it, rather than step back
+  if (menu === 'clip' && key === 'stack' && !state.stack.length) {
+    return { ...base, target: '[data-menu-key="stack"]', prefer: ['right', 'left'], focus: 'stack', title: 'Click Add to Paste Stack' };
+  }
+  if (menu === 'clip' && key === 'board' && state.boards.length) {
+    const pin = `pin:${state.boards[0]}`;
+    return { ...base, target: `[data-menu-key="${pin}"]`, prefer: ['right', 'left'], focus: pin, title: `Click Pin to ${state.boards[0]}` };
+  }
+  if (state.stackWindow && state.stack.length) {
+    return { ...base, title: 'Click Paste Next', body: `Or press ${STACK_HOTKEY}.`, target: '[data-coach="paste-next"]', prefer: ['below', 'left'] };
+  }
+  // An empty Paste Stack window: nothing to paste, so before the stack step is done the way out is to close it
+  if (state.stackWindow && key === 'stack') {
+    return { ...base, title: 'Close this window', body: `Then ${panelKey}, right-click a card.`, target: '[data-coach="stack-close"]', prefer: ['below', 'left'] };
   }
   switch (key) {
     case 'copy':
       return { ...base, ...copyOf('text'), title: 'Copy the first line', body: 'Clipper keeps every copy.' };
     case 'open':
       return seen.plainPaste
-        ? { ...base, ...icon, title: `Press ${PANEL_HOTKEY} instead`, body: '⌘V only has your last copy.' }
-        : { ...base, ...icon, title: `Press ${PANEL_HOTKEY}`, body: 'Opens the shelf: all your copies.' };
+        ? { ...base, ...icon, title: `Press ${panelKey} instead`, body: '⌘V only has your last copy.' }
+        : { ...base, ...icon, title: `Press ${panelKey}`, body: panelKey === PANEL_HOTKEY ? 'Opens the shelf: all your copies.' : 'Your own Clipper takes ⇧⌘V here.' };
     case 'paste': {
       if (!on('text')) return { ...base, ...copyOf('text'), title: 'Copy the first line again' };
       if (shelf) {
@@ -637,7 +658,7 @@ function coachFor(state, seen, { adding }) {
       if (state.slots[0]) {
         return { ...base, target: '[data-field="0"]', prefer: ['left', 'below'], title: 'Click Title:', body: 'Then paste the first line.' };
       }
-      return { ...base, ...icon, title: `Press ${PANEL_HOTKEY}`, body: 'Then click the first line.' };
+      return { ...base, ...icon, title: `Press ${panelKey}`, body: 'Then click the first line.' };
     }
     case 'more': {
       const want = FIELD_WANTS.find((w, i) => i > 0 && state.slots[i]?.sampleKey !== w.key);
@@ -658,15 +679,15 @@ function coachFor(state, seen, { adding }) {
       if (state.cursor !== field) {
         return { ...base, target: `[data-field="${field}"]`, prefer: ['left', 'below'], title: `Click “${want.label}:”` };
       }
-      return { ...base, ...icon, title: `Press ${PANEL_HOTKEY}`, body: `Then click ${cardName}.` };
+      return { ...base, ...icon, title: `Press ${panelKey}`, body: `Then click ${cardName}.` };
     }
     case 'secret':
       if (!state.copied.includes('secret')) {
         return { ...base, ...copyOf('secret'), title: 'Copy the API key', body: 'Clipper hides secrets.' };
       }
-      return { ...base, ...icon, title: `Press ${PANEL_HOTKEY}`, body: 'The key is masked.' };
+      return { ...base, ...icon, title: `Press ${panelKey}`, body: 'The key is masked.' };
     case 'board':
-      if (!shelf) return { ...base, ...icon, title: `Press ${PANEL_HOTKEY}`, body: 'Next: a pinboard.' };
+      if (!shelf) return { ...base, ...icon, title: `Press ${panelKey}`, body: 'Next: a pinboard.' };
       if (adding) return { ...base, target: '[data-coach="board-name"]', prefer: ['above'], title: 'Type a name, press Return' };
       if (!state.boards.length) return { ...base, target: '[data-add-board]', prefer: ['above'], title: 'Click + for a pinboard' };
       if (state.board !== null) return { ...base, target: '[data-board-tab="__clipboard"]', prefer: ['above'], title: 'Back to Clipboard' };
@@ -681,7 +702,7 @@ function coachFor(state, seen, { adding }) {
       if (!state.stack.length) {
         return shelf
           ? { ...base, target: CARD('[data-coach-card="0"]'), prefer: ['above'], title: 'Right-click a card', body: 'Add to Paste Stack.' }
-          : { ...base, ...icon, title: `Press ${PANEL_HOTKEY}`, body: 'Next: Paste Stack.' };
+          : { ...base, ...icon, title: `Press ${panelKey}`, body: 'Next: Paste Stack.' };
       }
       return shelf
         ? { ...base, target: '[data-coach="stack-pill"]', prefer: ['above', 'left'], title: `Press Esc, then ${STACK_HOTKEY}`, body: 'Pastes them in order.' }
@@ -734,6 +755,16 @@ export function ClipperDesktop({ active = true, footer = null }) {
   const [newBoard, setNewBoard] = useState('');
   const [drag, setDrag] = useState(null); // { id, x, y, dx, dy, w, target }
   const [seen, setSeen] = useState({ opened: false, stacked: false, secret: false, stackPasted: false, plainPaste: false });
+  // The real Clipper on this Mac takes ⇧⌘V before the page sees it: once that is seen, the demo teaches ⌃⇧V
+  const [realClipper, setRealClipper] = useState(false);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(REAL_CLIPPER_KEY) === '1') setRealClipper(true);
+    } catch {
+      // storage unavailable
+    }
+  }, []);
+  const panelKey = realClipper ? ALT_PANEL_HOTKEY : PANEL_HOTKEY;
   // The coach card can be put away; the sentence under the laptop then shows instead
   const [coachOff, setCoachOff] = useState(false);
   // Phones: the windows fill the desktop, so the popover docks under the screen (the ring still shows the target)
@@ -875,6 +906,41 @@ export function ClipperDesktop({ active = true, footer = null }) {
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
   }, [active, drag, menuFor, confirmClear, adding, docFocused, state.panel, state.stackWindow, closeMenu, cancelNewBoard]);
+
+  // If the real Clipper runs on the visitor's Mac, its global ⇧⌘V never reaches the page: the browser sees ⇧ and ⌘
+  // go down, then loses focus to Clipper's own shelf. Read that as ⇧⌘V and open the demo's shelf too, so it is
+  // there when the visitor comes back. Another ⇧⌘ shortcut that leaves the browser can open it by mistake (harmless).
+  useEffect(() => {
+    if (!active || state.panel) return undefined;
+    let armed = 0;
+    const onKeyDown = event => {
+      const modifierOnly = event.key === 'Meta' || event.key === 'Shift';
+      armed = modifierOnly && event.metaKey && event.shiftKey && !event.ctrlKey && !event.altKey ? Date.now() : 0;
+    };
+    const onKeyUp = () => {
+      armed = 0;
+    };
+    const onBlur = () => {
+      if (armed && Date.now() - armed < 1500) {
+        dispatch({ type: 'panel', open: true });
+        setRealClipper(true);
+        try {
+          localStorage.setItem(REAL_CLIPPER_KEY, '1');
+        } catch {
+          // storage unavailable
+        }
+      }
+      armed = 0;
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [active, state.panel]);
 
   // A click outside the open menu closes it
   useEffect(() => {
@@ -1055,8 +1121,8 @@ export function ClipperDesktop({ active = true, footer = null }) {
   const lastCopied = state.copied.length ? state.items.find(i => i.sampleKey)?.sampleKey : null;
   const dragItem = drag && state.items.find(i => i.id === drag.id);
   const menuItem = menuFor && items.find(i => i.id === menuFor);
-  const coach = coachOff ? null : coachFor(state, seen, { adding });
-  const layout = useCoachLayout({ on: active, coach, root, desktop: desktopRef, card: coachRef });
+  const coach = coachOff ? null : coachFor(state, seen, { adding, menu: menuItem ? 'clip' : menuFor ? 'shelf' : null, panelKey });
+  const layout = useCoachLayout({ on: active, coach, root, desktop: desktopRef, card: coachRef, keep: '[data-coach-keep]', busy: COACH_BUSY });
   // When the coach points at a card, the shelf selects that card too, so one card stands out, not two
   const coachTarget = coach?.target;
   useEffect(() => {
@@ -1068,7 +1134,8 @@ export function ClipperDesktop({ active = true, footer = null }) {
     return () => cancelAnimationFrame(id);
   }, [coachTarget, state.panel]);
   // A context menu or a drag is the visitor busy with the step: the coach steps back until it closes
-  const coachBusy = Boolean(menuFor || drag);
+  // (unless the coach is pointing into that menu)
+  const coachBusy = Boolean((menuFor && !coach?.focus) || drag);
 
   return (
     <div className={styles.wrap} ref={root} data-reduced={reduced || undefined}>
@@ -1095,7 +1162,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
                     ref={iconRef}
                     type="button"
                     className={styles.statusIcon}
-                    aria-label={`Clipper (${PANEL_HOTKEY})`}
+                    aria-label={`Clipper (${panelKey})`}
                     data-coach="icon"
                     aria-expanded={state.panel}
                     data-attention={(coachOff && state.copied.length > 0 && !seen.opened) || undefined}
@@ -1105,7 +1172,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
                   </button>
                   {coachOff && !state.panel && (step === 'open' || (step === 'secret' && state.copied.includes('secret'))) && (
                     <span className={styles.iconTip} aria-hidden="true">
-                      {PANEL_HOTKEY} or click
+                      {panelKey} or click
                     </span>
                   )}
                   <span className={styles.clock} aria-hidden="true">
@@ -1116,7 +1183,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
 
               <div className={styles.windows}>
                 {/* Lines to copy */}
-                <section className={styles.window} aria-label="Copy from here.txt">
+                <section className={styles.window} aria-label="Copy from here.txt" data-coach-keep>
                   <div className={styles.titlebar} aria-hidden="true">
                     <span className={styles.lights} data-inactive="">
                       <i />
@@ -1153,7 +1220,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
                 </section>
 
                 {/* Where pastes land */}
-                <section className={`${styles.window} ${styles.notes}`} aria-label="Paste here.txt">
+                <section className={`${styles.window} ${styles.notes}`} aria-label="Paste here.txt" data-coach-keep>
                   <div className={styles.titlebar} aria-hidden="true">
                     <span className={styles.lights}>
                       <i />
@@ -1224,7 +1291,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
                             <span className={styles.placeholder} aria-hidden="true">
                               {want.hint}
                               {state.cursor === i && docFocused && (
-                                <kbd className={styles.placeKbd}>{seen.opened ? '⌘V' : PANEL_HOTKEY}</kbd>
+                                <kbd className={styles.placeKbd}>{seen.opened ? '⌘V' : panelKey}</kbd>
                               )}
                             </span>
                           )}
@@ -1264,7 +1331,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
 
               {/* Clipper's shelf */}
               {state.panel && (
-                <div className={styles.shelf} role="dialog" aria-label="Clipper" data-panel data-testid="clipper-panel">
+                <div className={styles.shelf} role="dialog" aria-label="Clipper" data-panel data-testid="clipper-panel" data-coach-keep>
                   <div className={styles.topbar}>
                     <span className={`${styles.iconButton} ${styles.idle}`} aria-hidden="true" title="Suggestions">
                       <Icon name="sparkles" />
@@ -1500,6 +1567,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
                   boards={state.boards}
                   boardColors={state.boardColors}
                   position={menu}
+                  focusKey={coach?.focus}
                   onAction={key => onMenuAction(menuItem, key)}
                   onClose={closeMenu}
                 />
@@ -1524,6 +1592,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
                   ref={stackRef}
                   tabIndex={-1}
                   data-testid="clipper-stack"
+                  data-coach-keep
                 >
                   <div className={styles.stackHead}>
                     <h3>Paste Stack</h3>
@@ -1547,6 +1616,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
                     <button
                       type="button"
                       className={styles.windowClose}
+                      data-coach="stack-close"
                       aria-label="Close Paste Stack"
                       onClick={() => {
                         dispatch({ type: 'stack-window', open: false });
@@ -1610,11 +1680,11 @@ export function ClipperDesktop({ active = true, footer = null }) {
               <b className={styles.hintStep}>
                 {currentStep(state, seen).index === -1 ? 'Done' : `Step ${currentStep(state, seen).index + 1} of ${STEPS.length}`}
               </b>
-              {instruction(state, seen)}
+              {instruction(state, seen, panelKey)}
             </span>
             <span className={styles.captionActions}>
               <button type="button" className={styles.reset} aria-pressed={state.panel} onClick={() => dispatch({ type: 'panel' })}>
-                {state.panel ? 'Close shelf' : 'Open shelf'} <kbd className={styles.captionKbd}>{PANEL_HOTKEY}</kbd>
+                {state.panel ? 'Close shelf' : 'Open shelf'} <kbd className={styles.captionKbd}>{panelKey}</kbd>
               </button>
               {/* The coach takes no clicks itself (it never covers a control), so it is put away from here */}
               <button type="button" className={styles.reset} onClick={() => setCoachOff(off => !off)}>
