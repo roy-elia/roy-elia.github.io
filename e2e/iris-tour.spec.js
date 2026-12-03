@@ -24,40 +24,59 @@ async function dropOn(page, title) {
   await page.mouse.up();
 }
 
-test('the Iris tour rings each next thing, from the first drag to a Zip', async ({ page }) => {
+test('the Iris tour visits all three wheels and does one thing on each', async ({ page }) => {
   await page.goto('/demo/iris');
   const aurora = page.locator('[data-file="aurora"]').first();
   await aurora.waitFor();
   const coach = page.getByTestId('iris-coach');
   const ring = page.getByTestId('iris-coach-ring');
 
-  await expect(coach).toContainText('Step 1 of 5');
+  await expect(coach).toContainText('Step 1 of 6');
   await expect(ring).toHaveAttribute('data-target', '[data-file="aurora"]');
 
-  // Hold ⇧ mid-drag: the Convert wheel, and the ring moves onto it
+  // ⇧ opens Convert; the tour asks for the other two keys and says a second press turns the page
   await startDrag(page, aurora);
   await page.keyboard.down('Shift');
   await expect(coach).toContainText('Now press ⌘, then ⌃');
+  await expect(coach).toContainText('same key again');
   await expect(ring).toHaveAttribute('data-target', '[data-coach="wheel"]');
-
-  // Another key, another wheel
   await page.keyboard.up('Shift');
   await page.keyboard.down('Meta');
-  await expect(coach).toContainText('Let go over a petal');
+  await expect(coach).toContainText('Now press ⌃');
+  // As the tip says: the same key again turns the wheel's page
   await page.keyboard.up('Meta');
+  await page.keyboard.down('Meta');
+  await expect(page.locator('[data-coach="wheel"]')).toHaveAttribute('aria-label', /Tools wheel, page 2 of/);
+  await page.keyboard.up('Meta');
+  await page.keyboard.down('Control');
+
+  // On Actions now: the tour sends the visitor back to ⇧ Convert for JPEG
+  await expect(coach).toContainText('Press ⇧ for Convert');
+  await page.keyboard.up('Control');
   await page.keyboard.down('Shift');
+  await expect(coach).toContainText('Let go over JPEG');
   await dropOn(page, 'JPEG');
   await page.keyboard.up('Shift');
-  await expect(coach).toContainText('Double-click a file');
-  // Quick Look waits for the conversion to finish, as Finder's would
   await expect(page.getByText(/saved 1 file/)).toBeVisible();
 
-  await aurora.dblclick();
-  // Quick Look has the screen: the tip steps aside, then the next step shows
-  await expect(coach).toHaveCSS('opacity', '0');
-  await page.keyboard.press('Escape');
-  await expect(coach).toContainText('Select a few files');
+  // ⌘ Tools: Compress
+  await expect(coach).toContainText('Now ⌘ Tools');
+  await startDrag(page, aurora);
+  await page.keyboard.down('Meta');
+  await expect(coach).toContainText('Let go over Compress');
+  await dropOn(page, 'Compress');
+  await page.keyboard.up('Meta');
+  await expect(coach).toContainText('Double-click a file');
 
+  // Quick Look opens once the Compress job has finished, as Finder's would
+  await expect(async () => {
+    await aurora.dblclick();
+    await expect(coach).toHaveCSS('opacity', '0', { timeout: 1000 });
+  }).toPass({ timeout: 10000 });
+  await page.keyboard.press('Escape');
+
+  // ⌃ Actions on several files: Zip
+  await expect(coach).toContainText('Last, ⌃ Actions on several files');
   await page.locator('[data-file="part1"]').first().click();
   await page.keyboard.press('ControlOrMeta+KeyA');
   await expect(coach).toContainText('Drag them and hold ⌃');

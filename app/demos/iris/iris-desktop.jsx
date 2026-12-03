@@ -212,8 +212,8 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
   const wheelMode = wheel?.mode;
   const wheelCount = wheel?.ids.length ?? 0;
   useEffect(() => {
-    tour.current?.({ type: 'wheel', open: wheelOn, mode: wheelMode, count: wheelCount });
-  }, [wheelOn, wheelMode, wheelCount]);
+    tour.current?.({ type: 'wheel', open: wheelOn, mode: wheelMode, count: wheelCount, kind: wheelKind });
+  }, [wheelOn, wheelMode, wheelCount, wheelKind]);
   const openedKind = useRef(null);
   useEffect(() => {
     if (!wheelOn) {
@@ -382,7 +382,7 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
     if (!item || item.disabled || !ids) return;
     const sources = ids.map(fileById).filter(Boolean);
     if (!sources.length) return;
-    tour.current?.({ type: 'run', count: sources.length, item: item.id });
+    tour.current?.({ type: 'run', count: sources.length, item: item.id, kind: kindRef.current });
     closeWheel();
     if (item.opens) {
       open(item.opens, sources);
@@ -583,11 +583,12 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
     const switchTo = id => {
       const { wheel: open, wheelPages: list } = live.current;
       if (!open) return;
-      if (id === kindRef.current)
+      if (id === kindRef.current) {
         setWheel(
           current => current && { ...current, page: (current.page + 1) % list.length }
         );
-      else {
+        if (list.length > 1) tour.current?.({ type: 'page' });
+      } else {
         kindRef.current = id;
         onWheelKind(id);
         setWheel(
@@ -942,10 +943,12 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
     closeWheel({ refocus: true });
   };
 
-  const turnPage = () =>
+  const turnPage = () => {
     setWheel(
       current => current && { ...current, page: (current.page + 1) % wheelPages.length }
     );
+    if (wheelPages.length > 1) tour.current?.({ type: 'page' });
+  };
 
   const onKeyDown = event => {
     if (event.key === 'Tab' || event.key.startsWith('Arrow')) keyboard.current = true;
