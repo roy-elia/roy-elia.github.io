@@ -1,12 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 // The device frames are Casa's, so the two laptop + phone demos match each other and the
 // 3D devices they grow out of
 import frames from '../casa/pdp-viewer.module.css';
 import { ChannelPage } from './channel-page';
 import { CHANNEL } from './channel-data';
-import { PipelineStages } from './pipeline-stages';
+import { APPROVAL_INDEX, PipelineStages } from './pipeline-stages';
 import { TelegramChat } from './telegram-chat';
 import styles from './pipeline-demo.module.css';
+
+const RUN_STEP_MS = 1150;
+
+const reducedMotion = () =>
+  typeof window !== 'undefined' &&
+  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 // The phone holds the pipeline's Telegram review; approving it publishes the Short, and
 // the laptop's channel page shows it arrive.
@@ -20,6 +26,33 @@ export default function PipelineDemo({ active = true }) {
   const takeOver = () => setAutoplay(false);
   // Where the phone's review stands, for the stage row
   const [progress, setProgress] = useState({ phase: 'review', step: -1, reason: null });
+  // Before the review: the stages up to Approval run one by one, then the approval reaches
+  // the phone. Only autoplay runs them; a visitor who takes over gets the approval at once.
+  const [arrived, setArrived] = useState(false);
+  const [runStep, setRunStep] = useState(0);
+
+  useEffect(() => {
+    if (!active || arrived) return undefined;
+    if (!autoplay || reducedMotion()) {
+      setArrived(true);
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      if (runStep >= APPROVAL_INDEX) setArrived(true);
+      else setRunStep(runStep + 1);
+    }, RUN_STEP_MS);
+    return () => clearTimeout(timer);
+  }, [active, arrived, autoplay, runStep]);
+
+  const reset = () => {
+    setPublished(null);
+    // Autoplay's next run starts from Scout again; a visitor's replay goes straight back
+    // to the review
+    if (autoplay && !reducedMotion()) {
+      setArrived(false);
+      setRunStep(0);
+    }
+  };
 
   return (
     <div
@@ -28,7 +61,7 @@ export default function PipelineDemo({ active = true }) {
       onKeyDownCapture={takeOver}
       onWheelCapture={takeOver}
     >
-      <PipelineStages progress={progress} />
+      <PipelineStages progress={{ ...progress, running: !arrived, runStep }} />
       <div className={frames.stage}>
         <figure className={frames.device} data-frame="laptop">
           <div className={frames.bezel}>
@@ -44,8 +77,9 @@ export default function PipelineDemo({ active = true }) {
               <TelegramChat
                 active={active}
                 autoplay={autoplay}
+                arrived={arrived}
                 onPublished={id => setPublished({ id, key: Date.now() })}
-                onReset={() => setPublished(null)}
+                onReset={reset}
                 onProgress={setProgress}
               />
             </div>
