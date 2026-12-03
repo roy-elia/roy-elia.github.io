@@ -1320,3 +1320,35 @@
     height: 22px;
   }
 }
+
+/* The Short the phone just published, under the pin: the pin stays the channel's most
+   viewed Short */
+.justPublished {
+  display: flex;
+  align-items: center;
+  gap: 3cqi;
+  padding: 2.4cqi 0;
+  border-bottom: 1px solid var(--line);
+  animation: pop 600ms cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+}
+
+.justThumb {
+  position: relative;
+  flex-shrink: 0;
+  width: 12cqi;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: 1.2cqi;
+  background: #000;
+  box-shadow: 0 0 0 2px #2b8a3e, 0 0 4cqi -0.5cqi #2b8a3e;
+  cursor: pointer;
+}
+
+.justTitle {
+  margin: 0;
+  font-size: 2cqi;
+  font-weight: 700;
+  line-height: 1.2;
+}
