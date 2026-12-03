@@ -80,9 +80,23 @@ const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLay
 
 // The real site, running at its own width and scaled to fill the screen. The iframe exists
 // only in the browser, once the screen is measured; a placeholder sits under it until load.
-function LiveSite({ status, onStatus, src, full }) {
+function LiveSite({ status, onStatus, src, full, jump }) {
   const boxRef = useRef(null);
   const frameRef = useRef(null);
+
+  // To the site's demo box. Replacing the frame's location moves it to #demo without a
+  // new history entry: setting its src added one, which the demo's Close (history.back)
+  // then spent on the frame, leaving the demo open with Close and Esc both dead.
+  useEffect(() => {
+    if (!jump) return;
+    const frame = frameRef.current;
+    if (!frame) return;
+    try {
+      frame.contentWindow.location.replace(DEMO_URL);
+    } catch {
+      frame.src = DEMO_URL;
+    }
+  }, [jump]);
   const [fit, setFit] = useState(null);
   const report = useRef(onStatus);
   report.current = onStatus;
@@ -231,6 +245,9 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
   const [mode, setMode] = useState(initialMode);
   const [status, setStatus] = useState('loading');
   const [src, setSrc] = useState(LIVE_URL);
+  // Counts the visitor's "go to the demo box" asks; each one moves the frame there
+  const [jump, setJump] = useState(0);
+  const goToDemo = () => setJump(count => count + 1);
   const onStatus = event => setStatus(state => liveStatus(state, event));
   const fullButtonRef = useRef(null);
   const exitButtonRef = useRef(null);
@@ -296,7 +313,7 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
           {full && (
             <div className={styles.fullBar}>
               <span className={styles.fullTitle}>Chronolex · live site</span>
-              <CopySample compact onGo={() => setSrc(DEMO_URL)} />
+              <CopySample compact onGo={goToDemo} />
               <button
                 ref={exitButtonRef}
                 className={styles.fullExit}
@@ -312,7 +329,7 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
           <div className={styles.bezel}>
             <DeviceStatus kind="laptop" />
             <div className={styles.screen} data-frame-screen>
-              <LiveSite status={status} onStatus={onStatus} src={src} full={full} />
+              <LiveSite status={status} onStatus={onStatus} src={src} full={full} jump={jump} />
             </div>
           </div>
           <div className={styles.base} aria-hidden />
@@ -351,7 +368,7 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
             or open it in a new tab.
           </p>
         )}
-        {mode === 'live' && <CopySample onGo={() => setSrc(DEMO_URL)} />}
+        {mode === 'live' && <CopySample onGo={goToDemo} />}
         <p className={styles.hint}>
           <a
             className={styles.link}

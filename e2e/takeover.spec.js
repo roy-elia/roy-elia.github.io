@@ -449,6 +449,34 @@ test('closing, then Forward, then the close button closes again', async ({ page 
   await expect(page).toHaveURL('/');
 });
 
+test('after "go to the demo box" in Mais, Close and Esc still close the demo', async ({ page }) => {
+  // A stand-in for the live site, with its demo box further down
+  await page.route('https://mais-frontend-psi.vercel.app/**', route =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<body style="margin:0"><div style="height:3000px"></div><div id="demo">demo</div></body>',
+    })
+  );
+  for (const close of ['button', 'Escape']) {
+    await page.goto('/');
+    const button = device(page, 'mais');
+    await button.scrollIntoViewIfNeeded();
+    await button.click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toHaveAttribute('data-phase', 'open');
+    const before = await page.evaluate(() => history.length);
+    await dialog.getByRole('button', { name: /go to the demo box/ }).click();
+    const frame = page.frameLocator('iframe[title^="Chronolex"]');
+    await expect(frame.locator('#demo')).toBeInViewport();
+    // The frame moved without a history entry of its own
+    expect(await page.evaluate(() => history.length)).toBe(before);
+    if (close === 'button') await dialog.getByRole('button', { name: 'Close demo' }).click();
+    else await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL('/');
+  }
+});
+
 test('opening another device while one closes opens it next', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/');
