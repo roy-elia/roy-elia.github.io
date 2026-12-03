@@ -106,7 +106,7 @@ test('the coach rings the thing to use next and answers a plain ⌘V', async ({ 
   const notes = page.getByTestId('clipper-notes');
   const panel = page.getByTestId('clipper-panel');
 
-  await expect(coach).toContainText('Step 1 of 8');
+  await expect(coach).toContainText('1 of 8');
   await expect(coach).toContainText('Copy the first line');
   await expect(ring).toHaveAttribute('data-target', '[data-coach-copy="text"]');
   await desktop.getByRole('button', { name: 'Copy the text' }).click();

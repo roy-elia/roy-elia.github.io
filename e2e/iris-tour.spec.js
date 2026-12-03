@@ -14,6 +14,16 @@ async function startDrag(page, loc) {
   for (let i = 1; i <= 8; i++) await page.mouse.move(c.x + i * 6, c.y + i * 4);
 }
 
+// The demo reads the visitor's keys from the platform (Playwright's Desktop Chrome says Windows), so each test pins one
+const asComputer = (page, platform, uaPlatform) =>
+  page.addInitScript(
+    ([p, u]) => {
+      Object.defineProperty(Navigator.prototype, 'platform', { get: () => p });
+      Object.defineProperty(Navigator.prototype, 'userAgentData', { get: () => ({ platform: u }) });
+    },
+    [platform, uaPlatform]
+  );
+
 async function dropOn(page, title) {
   const petal = page.locator(`[data-coach-item="${title}"]`).first();
   // The wheel animates in (or swaps when a key changes it): aim once it has settled
@@ -25,14 +35,15 @@ async function dropOn(page, title) {
 }
 
 test('the Iris tour visits all three wheels and does one thing on each', async ({ page }) => {
+  await asComputer(page, 'MacIntel', 'macOS');
   await page.goto('/demo/iris');
   const aurora = page.locator('[data-file="aurora"]').first();
   await aurora.waitFor();
   const coach = page.getByTestId('iris-coach');
   const ring = page.getByTestId('iris-coach-ring');
 
-  await expect(coach).toContainText('Step 1 of 7');
-  await expect(ring).toHaveAttribute('data-target', '[data-file="aurora"]');
+  await expect(coach).toContainText('1 of 7');
+  await expect(ring).toHaveAttribute('data-target', '[data-file="aurora"] [data-coach-icon]');
 
   // ⇧ opens Convert; the tour asks for the other two keys and says a second press turns the page
   await startDrag(page, aurora);
@@ -75,7 +86,7 @@ test('the Iris tour visits all three wheels and does one thing on each', async (
   await expect(coach).toContainText('Let go over Compress');
   await dropOn(page, 'Compress');
   await page.keyboard.up('Meta');
-  await expect(coach).toContainText('Double-click a file');
+  await expect(coach).toContainText('Double-click aurora.png');
 
   // Quick Look opens once the Compress job has finished, as Finder's would
   await expect(async () => {
@@ -101,4 +112,31 @@ test('the Iris tour visits all three wheels and does one thing on each', async (
   await page.getByRole('button', { name: 'Hide tips' }).click();
   await expect(coach).toHaveCount(0);
   await expect(page.getByText('Drag a file and hold ⇧, ⌘ or ⌃, or select it and pick a wheel above')).toBeVisible();
+});
+
+test('on a PC the tour says Shift, Ctrl and Alt, and those keys open the wheels', async ({ page }) => {
+  await asComputer(page, 'Win32', 'Windows');
+  await page.goto('/demo/iris');
+  const aurora = page.locator('[data-file="aurora"]').first();
+  await aurora.waitFor();
+  const coach = page.getByTestId('iris-coach');
+  await expect(coach).toContainText('Drag aurora.png, hold Shift');
+  await expect(page.locator('[data-coach-kind="tools"]')).toContainText('Ctrl');
+
+  await startDrag(page, aurora);
+  await page.keyboard.down('Shift');
+  await expect(coach).toContainText('Now press Ctrl, then Alt');
+  const wheel = page.locator('[data-coach="wheel"]');
+  await expect(wheel).toHaveAttribute('aria-label', /^Convert wheel/);
+  // The wheel itself says its key turns the page
+  await expect(wheel.locator('p')).toHaveText('Press Shift again for more');
+  await page.keyboard.up('Shift');
+  await page.keyboard.down('Control');
+  await expect(wheel).toHaveAttribute('aria-label', /^Tools wheel/);
+  await page.keyboard.up('Control');
+  await page.keyboard.down('Alt');
+  await expect(wheel).toHaveAttribute('aria-label', /^Actions wheel/);
+  await expect(coach).toContainText('Press Shift for Convert');
+  await page.keyboard.up('Alt');
+  await page.mouse.up();
 });

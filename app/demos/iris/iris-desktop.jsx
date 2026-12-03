@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { FileIcon, IrisGlyph, Symbol } from './iris-icons';
 import { IrisWheel, wheelDiameter } from './iris-wheel';
+import { KEYMAPS, kindForKey } from './keymap';
 import {
   DESIGN,
   INNER,
@@ -88,7 +89,6 @@ const SUFFIX_RATIO = {
 const byName = (a, b) =>
   a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
 const initialFiles = () => SAMPLES.map(file => ({ ...file, kind: fileKind(file.name) }));
-const keyKind = key => KINDS.find(kind => kind.key === key)?.id;
 const browser = typeof navigator === 'undefined' ? null : navigator;
 // The visitor's real clipboard, when the browser allows it
 const writeClipboard = text => browser?.clipboard?.writeText(text).catch(() => {});
@@ -141,7 +141,22 @@ function useClock() {
  * wheel picked above the screen. A click, a tap or Enter opens it over the window instead.
  * Nothing is read or converted: outputs are names only.
  */
-export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onFirstUse, onTour, glowItem }) {
+export function IrisDesktop({
+  wheelKind,
+  onWheelKind,
+  wheelRequest,
+  reduced,
+  onFirstUse,
+  onTour,
+  glowItem,
+  keymap = KEYMAPS.mac,
+  moreHint = false,
+  touch = false,
+}) {
+  // The wheel keys for this computer (Mac or PC), read by the key listeners without re-binding them
+  const keymapRef = useRef(keymap);
+  keymapRef.current = keymap;
+  const keyKind = key => kindForKey(keymapRef.current, key);
   const screenRef = useRef(null);
   const contentRef = useRef(null);
   const wheelRef = useRef(null);
@@ -252,6 +267,15 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
   const page = wheel ? Math.min(wheel.page, wheelPages.length - 1) : 0;
   const items = wheelPages[page] ?? [];
   const kindTitle = KINDS.find(kind => kind.id === wheelKind)?.title ?? 'Convert';
+  // The tour's reminder under a wheel with another page: the same key (or button) again turns it, and from the last
+  // page it comes back round
+  const turnWord = page === wheelPages.length - 1 ? 'to go back' : 'for more';
+  // A wheel that opened on its own (the pointer rested) has had no key yet, so its key turns the page on the second press
+  const turnKey = (keymap[wheelKind] ?? keymap.convert).label;
+  const moreText =
+    wheel?.mode === 'drag' && !touch
+      ? `Press ${turnKey} ${wheel.via === 'key' ? 'again' : 'twice'} ${turnWord}`
+      : `${touch ? 'Tap' : 'Click'} ${kindTitle} again ${turnWord}`;
 
   // The petal under the pointer, in the wheel's design points
   const local =
@@ -432,7 +456,7 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
   // Copy puts the files on the demo's own pasteboard: ⌘V (or Ctrl+V) pastes duplicates
   const copyFiles = sources => {
     clip.current = sources.map(file => file.id);
-    const mod = /Mac|iP/.test(browser?.platform ?? 'Mac') ? '⌘V' : 'Ctrl+V';
+    const mod = keymap.os === 'mac' ? '⌘V' : 'Ctrl+V';
     showToast({
       text: `Copied ${label(sources)} — ${mod} pastes ${
         sources.length > 1 ? 'them' : 'it'
@@ -645,6 +669,7 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
         return;
       }
       const id = keyKind(event.key);
+      if (id && event.key === 'Alt') event.preventDefault();
       if (!id || event.repeat) {
         pending = null;
         return;
@@ -654,6 +679,8 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
     const up = event => {
       const d = drag.current;
       const id = keyKind(event.key);
+      // A lone Alt let go on a PC would move focus to the browser's menu bar
+      if (id && event.key === 'Alt') event.preventDefault();
       if (d?.active) {
         if (!id) return;
         state.held.delete(id);
@@ -1168,7 +1195,7 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
                   }}
                 >
                   <span>{kind.title} wheel</span>
-                  <kbd>{kind.symbol}</kbd>
+                  <kbd>{keymap[kind.id].label}</kbd>
                 </button>
               ))}
             </div>
@@ -1320,7 +1347,7 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
                   onKeyUp={event => event.key === ' ' && event.preventDefault()}
                   onContextMenu={event => onFileContextMenu(event, file)}
                 >
-                  <span className={styles.icon}>
+                  <span className={styles.icon} data-coach-icon>
                     <FileIcon name={file.name} uid={file.id} />
                   </span>
                   <span className={styles.name}>{file.name}</span>
@@ -1332,7 +1359,7 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
       </section>
       <span id="iris-file-hint" hidden>
         Enter opens the {kindTitle} wheel for the selected files, Space previews the file.
-        Command-click adds a file to the selection.
+        {keymap.addClick} adds a file to the selection.
       </span>
 
       {band && (
@@ -1361,6 +1388,8 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
           title={kindTitle}
           glow={glowItem}
           turns={pageTurns}
+          more={moreHint ? moreText : null}
+          moreAbove={wheel.y + diameter / 2 + 44 > size.h}
           items={items}
           page={page}
           pageCount={wheelPages.length}
@@ -1412,7 +1441,8 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
           <span className={styles.ghostName}>{ghostFiles[0].name}</span>
           {ghost.mouse && !wheel && (
             <span className={styles.keyHint}>
-              Hold <kbd>⇧</kbd> <kbd>⌘</kbd> or <kbd>⌃</kbd>
+              Hold <kbd>{keymap.convert.label}</kbd> <kbd>{keymap.tools.label}</kbd> or{' '}
+              <kbd>{keymap.actions.label}</kbd>
             </span>
           )}
         </div>
