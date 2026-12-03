@@ -2222,261 +2222,205 @@
   white-space: pre;
 }
 
-/* ---- Coach card: the demo speaking, not the Mac. Dark so it never reads as part of the desktop it points at. ---- */
-.coach {
-  --coach-w: clamp(240px, 40cqw, 330px);
-  position: absolute;
-  z-index: 5;
-  bottom: 5.5%;
-  width: var(--coach-w);
-  padding: 12px 14px 13px;
-  border-radius: 14px;
-  color: #f5f5f7;
-  background: rgb(28 28 32 / 0.94);
-  box-shadow:
-    0 0 0 0.5px rgb(0 0 0 / 0.25),
-    0 18px 40px -14px rgb(20 22 60 / 0.55);
-  animation: coachIn 0.34s var(--d-ease) both;
-  user-select: text;
+/* ---- Coach: a ring round the thing to use next, and a popover attached to it ----
+   Both live in .wrap (the demo root) so they can reach the Claude panel beside the laptop. The popover is drawn in
+   the desktop's own material: the context menu's fill, hairline and shadow, macOS keycaps, the accent for links. */
+.wrap {
+  position: relative;
+}
 
-  /* The tail: a small diamond on the edge that faces the thing to use */
-  &::before {
+.coachRing {
+  position: absolute;
+  z-index: 30;
+  top: 0;
+  left: 0;
+  box-shadow:
+    0 0 0 2px #2b62eb,
+    0 0 0 6px rgb(43 98 235 / 0.16);
+  pointer-events: none;
+  transition:
+    transform 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    width 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    height 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    border-radius 0.45s ease,
+    opacity 0.2s ease;
+
+  /* A soft second ring that breathes outward, so the eye finds it */
+  &::after {
     content: '';
     position: absolute;
-    top: -6px;
-    left: 34px;
-    width: 12px;
-    height: 12px;
-    border-radius: 2px;
-    background: inherit;
-    rotate: 45deg;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: 0 0 0 2px rgb(43 98 235 / 0.55);
+    animation: ringBreathe 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  }
+
+  &[data-busy] {
+    opacity: 0;
+  }
+}
+
+@keyframes ringBreathe {
+  0% {
+    inset: 0;
+    opacity: 0.9;
+  }
+
+  70%,
+  100% {
+    inset: -9px;
+    opacity: 0;
+  }
+}
+
+.coach {
+  position: absolute;
+  z-index: 31;
+  top: 0;
+  left: 0;
+  width: 262px;
+  padding: 11px 13px 0;
+  border-radius: 12px;
+  font-size: 12.5px;
+  color: #1d1d1f;
+  background: rgb(246 246 249 / 0.97);
+  backdrop-filter: blur(30px) saturate(1.6);
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.2),
+    0 12px 32px -4px rgb(0 0 0 / 0.28);
+  transition:
+    transform 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.2s ease;
+  /* Clicks go through to whatever it covers: it only ever points (Hide tips is in the caption row) */
+  pointer-events: none;
+
+  /* The pointer is under it: it fades so the visitor can see and use what is there */
+  &[data-peek] {
+    opacity: 0.12;
   }
 
   & :focus-visible {
-    outline-color: #8fb0ff;
+    outline: 2px solid #2b62eb;
+    outline-offset: 2px;
   }
 
-  &[data-near='left'] {
-    left: 3.5%;
-  }
-
-  &[data-near='right'] {
-    right: 3.5%;
-
-    &::before {
-      left: auto;
-      right: 34px;
-    }
-  }
-
-  &[data-near='center'] {
-    left: 50%;
-    translate: -50% 0;
-
-    &::before {
-      left: calc(50% - 6px);
-    }
-  }
-
-  /* The last step happens in the Claude panel beside the laptop */
-  &[data-near='claude'] {
-    right: 3.5%;
-
-    &::before {
-      top: auto;
-      bottom: 22px;
-      left: auto;
-      right: -6px;
-    }
-  }
-
-  /* Inside the open shelf: sits on top of it, tail pointing down at the cards */
-  &[data-near='shelf'],
-  .shelf > & {
-    bottom: calc(100% + 12px);
-  }
-
-  /* Left-aligned: the newest card, the one to click, is the first on the left */
-  .shelf > & {
-    left: 14px;
-    right: auto;
-    translate: none;
-
-    &::before {
-      top: auto;
-      bottom: -6px;
-      left: 56px;
-      right: auto;
-    }
+  /* Docked under the screen on phones: same popover, in the page's flow, no arrow */
+  &[data-docked] {
+    position: relative;
+    z-index: auto;
+    width: auto;
+    text-align: left;
   }
 }
 
-@keyframes coachIn {
-  from {
-    opacity: 0.5;
-    translate: var(--coach-x, 0) 8px;
+/* The arrow: the popover's fill, its hairline only on the two outer edges */
+.coachArrow {
+  position: absolute;
+  z-index: -1;
+  width: 12px;
+  height: 12px;
+  background: rgb(246 246 249);
+  rotate: 45deg;
+
+  .coach[data-side='below'] > & {
+    top: -6px;
+    left: calc(var(--arrow) - 6px);
+    box-shadow: -0.5px -0.5px 0 rgb(0 0 0 / 0.2);
   }
-}
 
-.coach[data-near='center'] {
-  --coach-x: -50%;
-}
+  .coach[data-side='above'] > & {
+    bottom: -6px;
+    left: calc(var(--arrow) - 6px);
+    box-shadow: 0.5px 0.5px 0 rgb(0 0 0 / 0.2);
+  }
 
-.shelf > .coach {
-  --coach-x: 0;
-}
+  .coach[data-side='left'] > & {
+    right: -6px;
+    top: calc(var(--arrow) - 6px);
+    box-shadow: 0.5px -0.5px 0 rgb(0 0 0 / 0.2);
+  }
 
-.coachHead {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.coachStep {
-  flex: none;
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 10.5px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: #fff;
-  background: var(--d-accent);
+  .coach[data-side='right'] > & {
+    left: -6px;
+    top: calc(var(--arrow) - 6px);
+    box-shadow: -0.5px 0.5px 0 rgb(0 0 0 / 0.2);
+  }
 }
 
 .coachTitle {
-  flex: 1;
-  min-width: 0;
-  font-size: 14px;
+  margin: 0;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.3;
-  text-wrap: balance;
-}
-
-.coachHide {
-  flex: none;
-  align-self: start;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  margin: -3px -5px 0 0;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  color: rgb(245 245 247 / 0.6);
-  background: transparent;
-  cursor: pointer;
-
-  &:hover {
-    color: #fff;
-    background: rgb(255 255 255 / 0.1);
-  }
-
-  & svg {
-    width: 13px;
-    height: 13px;
-  }
-}
-
-.coachPress {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 10px 0 2px;
-}
-
-.coachPressWord {
-  font-size: 12.5px;
-  color: rgb(245 245 247 / 0.75);
-}
-
-.coachKeys {
-  display: inline-flex;
-  gap: 4px;
-}
-
-/* Keycaps drawn like the Mac's: light caps with a pressed lower edge */
-.coachKey {
-  display: grid;
-  place-items: center;
-  min-width: 28px;
-  height: 28px;
-  padding: 0 6px;
-  border-radius: 6px;
-  font-family: var(--d-font, system-ui);
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 1;
-  color: var(--d-ink);
-  background: linear-gradient(#fdfdfe, #e9e9ee);
-  box-shadow:
-    0 0 0 0.5px rgb(0 0 0 / 0.35),
-    0 2px 0 rgb(0 0 0 / 0.45);
 }
 
 .coachBody {
-  margin: 8px 0 0;
-  font-size: 12.5px;
+  margin: 3px 0 0;
+  font-size: 12px;
   line-height: 1.45;
-  color: rgb(245 245 247 / 0.86);
+  color: #3c3c40;
   text-wrap: pretty;
 }
 
-.coachAside {
-  margin: 6px 0 0;
+.coachFoot {
+  margin: 9px -13px 0;
+  padding: 6px 13px 7px;
+  border-top: 0.5px solid rgb(0 0 0 / 0.1);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: #6e6e73;
+}
+
+/* Keycaps as macOS draws them in menus and help: white cap, hairline, a pressed lower edge */
+.coachKey {
+  display: inline-block;
+  margin: 0 1px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-family: inherit;
   font-size: 11.5px;
-  line-height: 1.4;
-  color: rgb(245 245 247 / 0.62);
-}
+  font-weight: 500;
+  line-height: 1.55;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: #1d1d1f;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.28),
+    0 1px 0 rgb(0 0 0 / 0.18);
 
-/* Touch screens have no ⇧⌘V: the keys go, the "clip icon" line stays */
-@media (hover: none) {
-  .coachPress {
-    display: none;
+  .coachTitle & {
+    font-size: 12px;
   }
 }
 
-/* Phones: the coach moves out of the desktop to just under it (the windows fill a narrow desktop) */
 .coachDock {
-  /* Outside the desktop, so it brings the desktop's colours and easing along */
-  --d-accent: #2b62eb;
-  --d-ink: #1d1d1f;
-  --d-ease: cubic-bezier(0.16, 1, 0.3, 1);
-  display: none;
   flex-basis: 100%;
-  text-align: left;
-
-  & .coach {
-    position: relative;
-    inset: auto;
-    width: auto;
-    translate: none;
-    --coach-x: 0;
-
-    &::before {
-      display: none;
-    }
-  }
-}
-
-@media (max-width: 767px) {
-  .coachDock {
-    display: block;
-  }
-
-  .desktop .coach {
-    display: none;
-  }
-}
-
-.desktop[data-reduced] .coach {
-  animation: none;
+  /* The caption stacks in a column on phones; the popover spans it at every step */
+  align-self: stretch;
+  width: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .coachRing,
   .coach {
-    animation: none;
+    transition: none;
   }
+
+  .coachRing::after {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+.wrap[data-reduced] .coachRing,
+.wrap[data-reduced] .coach {
+  transition: none;
+}
+
+.wrap[data-reduced] .coachRing::after {
+  animation: none;
+  opacity: 0;
 }
 
 /* While the coach is up, the sentence under the laptop stays for screen readers only */
