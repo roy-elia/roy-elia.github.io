@@ -30,6 +30,12 @@ const MODES = [
 const PEEK_SHARE = 0.3;
 const PEEK_DELAY_MS = 700;
 const PEEK_HOLD_MS = 900;
+// The dip's return is a smooth scroll: it is over by this long after it starts
+const PEEK_RETURN_MS = 1200;
+// The laptop's live page starts once the visitor's own scrolling of its still has rested
+// this long, and in any case this long after the demo opens (a still that never loads)
+const QUIET_MS = 500;
+const LAPTOP_START_CAP_MS = 6000;
 // Scrolled this far down a page, the visitor is offered the next product
 const END_SHARE = 0.8;
 
@@ -558,12 +564,37 @@ export function PdpViewer({ active = true }) {
   const [explored, setExplored] = useState(false);
   const exploredRef = useRef(false);
   const peek = useRef({ done: false, timers: [] });
+  // The laptop's live page waits until the opening motion is over. Parsing the store page
+  // (1.1 MB, about 5,700 elements, 140 scripts) runs on this page's main thread: in WebKit
+  // it held the thread for 230-360 ms, which stopped the peek's dip mid-scroll. Its still
+  // scrolls in the meantime, so the visitor loses nothing.
+  const [laptopGo, setLaptopGo] = useState(false);
+  const quietTimer = useRef(0);
+  const goLaptop = useCallback(() => {
+    clearTimeout(quietTimer.current);
+    setLaptopGo(true);
+  }, []);
+  // The visitor is scrolling the still: start once that rests
+  const startWhenQuiet = useCallback(() => {
+    clearTimeout(quietTimer.current);
+    quietTimer.current = setTimeout(goLaptop, QUIET_MS);
+  }, [goLaptop]);
+  useEffect(() => () => clearTimeout(quietTimer.current), []);
+  useEffect(() => {
+    if (!active || mode !== 'live' || laptopGo) return;
+    const timer = setTimeout(goLaptop, LAPTOP_START_CAP_MS);
+    return () => clearTimeout(timer);
+  }, [active, mode, laptopGo, goLaptop]);
+  const laptopGoRef = useRef(false);
+  laptopGoRef.current = laptopGo;
+
   const markExplored = useCallback(() => {
+    if (!laptopGoRef.current) startWhenQuiet();
     if (exploredRef.current) return;
     exploredRef.current = true;
     setExplored(true);
     peek.current.timers.forEach(clearTimeout);
-  }, []);
+  }, [startWhenQuiet]);
   useEffect(() => () => peek.current.timers.forEach(clearTimeout), []);
 
   // Each frame's page scrolls in one of two places: its still while that shows, then the
@@ -591,7 +622,10 @@ export function PdpViewer({ active = true }) {
     const state = peek.current;
     if (!active || mode !== 'live' || !peekReady || state.done || exploredRef.current) return;
     state.done = true;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      goLaptop();
+      return;
+    }
     // The dip and its return move the laptop's page, and the phone follows through the
     // sync: animated on its own, the phone's return pulled back a visitor's scroll made
     // during it. The settle puts both at the top, as either may have swapped from its still
@@ -612,16 +646,17 @@ export function PdpViewer({ active = true }) {
     };
     // A page still loading re-aligns itself to the other one as it grows (attachLive):
     // mid-dip that pulled it back down, so it waits until the dip is over
-    liveSync.current.holdUntil = performance.now() + PEEK_DELAY_MS + PEEK_HOLD_MS + 1200;
+    liveSync.current.holdUntil =
+      performance.now() + PEEK_DELAY_MS + PEEK_HOLD_MS + PEEK_RETURN_MS;
     state.timers.push(
       setTimeout(() => go(PEEK_SHARE, ['laptop']), PEEK_DELAY_MS),
       setTimeout(() => go(0, ['laptop']), PEEK_DELAY_MS + PEEK_HOLD_MS),
-      setTimeout(
-        () => go(0, ['laptop', 'phone'], 'instant'),
-        PEEK_DELAY_MS + PEEK_HOLD_MS + 1200
-      )
+      setTimeout(() => {
+        go(0, ['laptop', 'phone'], 'instant');
+        goLaptop();
+      }, PEEK_DELAY_MS + PEEK_HOLD_MS + PEEK_RETURN_MS)
     );
-  }, [active, mode, peekReady, scrollerOf]);
+  }, [active, mode, peekReady, scrollerOf, goLaptop]);
 
   // Near the end of a page, the next product is offered on the screens
   const [endHandle, setEndHandle] = useState(null);
@@ -853,10 +888,17 @@ export function PdpViewer({ active = true }) {
                     frameRef={item.liveRef}
                     onReady={attachLive}
                     stillRef={item.stillRef}
-                    onStillScroll={el => onScrolled(item.kind, el, () => el)}
+                    onStillScroll={el => {
+                      // A visitor's fling keeps scrolling after the finger lifts
+                      if (exploredRef.current && !laptopGo) startWhenQuiet();
+                      onScrolled(item.kind, el, () => el);
+                    }}
                     onInput={markExplored}
                     onStillReady={item.kind === 'laptop' ? requestPeek : undefined}
-                    start={active && (item.kind === 'laptop' || phoneStart === page.handle)}
+                    start={
+                      active &&
+                      (item.kind === 'laptop' ? laptopGo : phoneStart === page.handle)
+                    }
                     // The home page's devices open on the first page: their still is cached
                     underlay={index === 0 ? loops[`casa-${item.kind}`]?.poster : undefined}
                   />

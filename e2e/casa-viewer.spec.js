@@ -371,6 +371,32 @@ test('the page scrolls at once, before the live page has loaded', async ({ page 
   await expect(page.locator('[data-scroll-cue]')).toHaveCount(0);
 });
 
+test("the laptop's live page waits until the opening dip is over", async ({ page }) => {
+  const requested = [];
+  page.on('request', request => {
+    if (/\/casa-live\/.*\.html$/.test(request.url())) requested.push(Date.now());
+  });
+  await page.goto('/demo/casa');
+  const still = page.locator('[data-frame="laptop"] [data-page-still]');
+  // The dip moves the laptop's still while its live page has not been asked for
+  await expect.poll(() => still.evaluate(el => el.scrollTop), { timeout: 10_000 }).toBeGreaterThan(50);
+  expect(requested).toHaveLength(0);
+  // Once back at the top, the live page starts
+  await expect(page.locator('[data-frame="laptop"] iframe')).toHaveCount(1, { timeout: 10_000 });
+});
+
+test("a visitor's scroll starts the laptop's live page once it rests", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/demo/casa');
+  await expect(page.locator('[data-page-still]')).toHaveCount(2);
+  const laptop = await page.locator('[data-frame="laptop"] [data-frame-screen]').boundingBox();
+  await page.mouse.move(laptop.x + laptop.width / 2, laptop.y + laptop.height / 2);
+  await page.mouse.wheel(0, 300);
+  // Not while the wheel is still going, but soon after it stops
+  await expect(page.locator('[data-frame="laptop"] iframe')).toHaveCount(0);
+  await expect(page.locator('[data-frame="laptop"] iframe')).toHaveCount(1, { timeout: 3_000 });
+});
+
 test('near the end of a page, the next product is offered on the screens', async ({ page }) => {
   await page.route(/\/casa-live\/.*\.html$/, () => {});
   await page.goto('/demo/casa');
