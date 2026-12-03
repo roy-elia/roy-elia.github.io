@@ -114,6 +114,9 @@ const dark = {
   accent: 'oklch(84% 0.21 142)',
   // Bright fill behind black text (text selection)
   highlight: 'oklch(84% 0.21 142)',
+  // Scrambling glyphs: a soft spring mint from the sphere's highlights, calmer than
+  // the neon accent
+  scramble: 'oklch(86% 0.17 155)',
   error: 'oklch(65.91% 0.249 13.76)',
   text: 'var(--white)',
   textTitle: 'var(--text)',
@@ -129,6 +132,9 @@ const light = {
   // keeps the brand hue at over 4.5:1 against the background
   accent: 'oklch(50% 0.16 142)',
   highlight: 'oklch(84% 0.21 142)',
+  // Scrambling glyphs: a deeper sea green from the sphere's cool shadows, 3:1 or
+  // more on the light page (the heading it scrambles is large text)
+  scramble: 'oklch(56% 0.13 158)',
   error: 'oklch(52% 0.2 25.41)',
   text: 'var(--black)',
   textTitle: 'color-mix(in lab, var(--text) 92%, transparent)',

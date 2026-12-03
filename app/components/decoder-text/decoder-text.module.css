@@ -9,7 +9,7 @@
   .glyph {
     display: inline-block;
     opacity: 0.85;
-    color: var(--accent);
+    color: var(--scramble);
     font-weight: var(--fontWeightRegular);
     font-family: var(--monoFontStack);
     line-height: 0;
@@ -18,7 +18,7 @@
 
   /* Slow mode: same font as the text, so the line keeps its width while it resolves */
   .soft {
-    color: var(--accent);
+    color: var(--scramble);
     opacity: 0.6;
 
     /* The light theme's deeper green needs more ink to read as a scramble */
