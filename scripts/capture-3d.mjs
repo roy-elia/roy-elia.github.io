@@ -87,6 +87,9 @@ async function newPage(browser, { theme, viewport, deviceScaleFactor = 1, sphere
   await context.addInitScript(
     ([theme, sphere]) => {
       localStorage.setItem('theme-choice', theme);
+      // This browser renders in software, so the site would show the recordings it's
+      // making (utils/render-tier): keep the live scenes, as the e2e tests do
+      localStorage.setItem('3d', 'live');
       if (sphere) window.__captureSphere = sphere;
     },
     [theme, sphere ?? null]
