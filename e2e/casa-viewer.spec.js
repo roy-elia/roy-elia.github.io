@@ -336,3 +336,56 @@ test('the phone notch sits in a status bar above the page, not over it', async (
   expect(bar).toBeGreaterThan(0);
   expect(notch).toBeLessThanOrEqual(bar);
 });
+
+test('the page ends square above Safari’s bottom bar, clear of the round corners', async ({
+  page,
+}) => {
+  await page.goto('/demo/casa');
+  const screen = page.locator('[data-frame="phone"] [data-frame-screen]');
+  const { bar, radius } = await screen.evaluate(el => {
+    const style = getComputedStyle(el);
+    return {
+      bar: parseFloat(style.borderBottomWidth),
+      radius: parseFloat(style.borderBottomLeftRadius),
+    };
+  });
+  // As tall as the corner's curve, so the page's own corners stay square (the border
+  // snaps to whole pixels: up to one less)
+  expect(bar).toBeGreaterThanOrEqual(radius - 1);
+  await expect(page.locator('[data-frame="phone"]')).toContainText('casadilumo.com');
+});
+
+test('the page scrolls at once, before the live page has loaded', async ({ page }) => {
+  // Hold the live pages back: the still of each page is all there is
+  await page.route(/\/casa-live\/.*\.html$/, () => {});
+  await page.goto('/demo/casa');
+  const stills = page.locator('[data-page-still]');
+  await expect(stills).toHaveCount(2);
+  await expect(page.locator('[data-scroll-cue]')).toHaveCount(2);
+  const phone = await page.locator('[data-frame="phone"] [data-frame-screen]').boundingBox();
+  await page.mouse.move(phone.x + phone.width / 2, phone.y + phone.height / 2);
+  await page.mouse.wheel(0, 400);
+  await expect.poll(() => stills.last().evaluate(el => el.scrollTop)).toBeGreaterThan(100);
+  // The laptop's follows, and the cue has done its job
+  await expect.poll(() => stills.first().evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await expect(page.locator('[data-scroll-cue]')).toHaveCount(0);
+});
+
+test('near the end of a page, the next product is offered on the screens', async ({ page }) => {
+  await page.route(/\/casa-live\/.*\.html$/, () => {});
+  await page.goto('/demo/casa');
+  const still = page.locator('[data-frame="laptop"] [data-page-still]');
+  await expect(page.locator('[data-up-next]')).toHaveCount(0);
+  await still.evaluate(el => el.scrollTo({ top: el.scrollHeight, behavior: 'instant' }));
+  const offer = page.locator('[data-frame="laptop"] [data-up-next]');
+  await expect(offer).toContainText('Apōllō Floor Lamp');
+  // The next arrow asks too, until the visitor moves on
+  await expect(page.locator('[data-side="next"]')).toHaveAttribute('data-attention', 'true');
+  await offer.click();
+  await expect(page.getByRole('tab', { name: 'Apōllō Floor Lamp' })).toHaveAttribute(
+    'aria-selected',
+    'true'
+  );
+  await expect(page.locator('[data-up-next]')).toHaveCount(0);
+  await expect(page.locator('[data-attention]')).toHaveCount(0);
+});

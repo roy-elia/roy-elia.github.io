@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { casaPages, loops } from '~/media';
 import styles from './pdp-viewer.module.css';
 import { frameWidthWrong, frameZoomSupported } from '../frame-zoom';
-import { DeviceStatus } from '../device-status';
+import { DeviceStatus, SafariBar } from '../device-status';
 import { useVideoInView } from '~/hooks/useVideoInView';
 
 const LAPTOP_WIDTH = 1440;
@@ -26,10 +26,12 @@ const MODES = [
   ['watch', 'Watch a tour', 'Recorded: each page scrolls itself, top to bottom.'],
 ];
 
-// The scroll cue's nudge: how far the live page dips, and when
-const PEEK_PX = 260;
-const PEEK_DELAY_MS = 900;
+// The scroll cue's nudge: how far the page dips (a share of the screen's height), and when
+const PEEK_SHARE = 0.3;
+const PEEK_DELAY_MS = 700;
 const PEEK_HOLD_MS = 900;
+// Scrolled this far down a page, the visitor is offered the next product
+const END_SHARE = 0.8;
 
 // Shown in a frame whose recording failed to load
 const Unavailable = () => <p className={styles.unavailable}>Preview unavailable</p>;
@@ -128,6 +130,70 @@ function watchFirstScreen(doc) {
   };
 }
 
+// The whole page as a picture: its screen-high bands (scripts/casa-tiles.mjs, the same the
+// Watch tours are made from) stacked in a scroller. It is on top while the live page loads,
+// so the page scrolls the moment the demo opens; the live page, kept at the same place
+// underneath, takes over once it has drawn. Bands load as the scroll nears them; the first
+// screen's still (already on screen as the poster) stands in for the first band.
+function PageStill({ tiles, fold, width, scale, onElement, onScroll, onInput, onReady }) {
+  const [reach, setReach] = useState(0);
+  const elRef = useRef(null);
+  // Load every band that starts within two screens below the one in view
+  const want = top => {
+    const viewport = (elRef.current?.clientHeight ?? 0) / scale || tiles[0]?.height || width;
+    let start = 0;
+    let count = 0;
+    for (const tile of tiles) {
+      if (start > top + 2 * viewport) break;
+      start += tile.height;
+      count += 1;
+    }
+    return count;
+  };
+  const loadUpTo = Math.max(reach, want(0));
+  const sizes = `${Math.round(width * scale)}px`;
+  const handleScroll = event => {
+    const el = event.currentTarget;
+    const count = want(el.scrollTop / scale);
+    if (count > reach) setReach(count);
+    onScroll?.(el);
+  };
+  return (
+    <div
+      ref={el => {
+        elRef.current = el;
+        onElement?.(el);
+      }}
+      className={styles.still}
+      data-page-still
+      onScroll={handleScroll}
+      onWheel={onInput}
+      onTouchMove={onInput}
+      onPointerDown={onInput}
+    >
+      {tiles.map((tile, index) => (
+        <div
+          key={index}
+          className={styles.band}
+          style={{ aspectRatio: `${width} / ${tile.height}` }}
+        >
+          {index === 0 && <img className={styles.bandFold} src={fold} alt="" draggable={false} />}
+          {index < loadUpTo && (
+            <img
+              className={styles.bandImage}
+              srcSet={tile.srcs.map(item => `${item.src} ${item.width}w`).join(', ')}
+              sizes={sizes}
+              alt=""
+              draggable={false}
+              onLoad={index === 1 ? onReady : undefined}
+            />
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // CSS zoom on the <iframe> scales the page inside it as the browser draws it: the page
 // keeps its 1440 / 390 px viewport, sees a matching devicePixelRatio (so it picks images
 // for the pixels it fills) and paints at the final size. A transform: scale() made the
@@ -151,8 +217,15 @@ function LiveFrame({
   onReady,
   start = true,
   underlay,
+  stillRef,
+  onStillScroll,
+  onInput,
+  onStillReady,
 }) {
   const boxRef = useRef(null);
+  const ownStill = useRef(null);
+  // Set once the live page is parsed: a tap on the still then shows it at once
+  const revealRef = useRef(null);
   const posterRef = useRef(null);
   const [fit, setFit] = useState(null);
   const [loaded, setLoaded] = useState(false);
@@ -189,6 +262,23 @@ function LiveFrame({
     return () => clearTimeout(timer);
   }, [settlePoster, underlay]);
 
+  // The live page, still hidden, follows the still the visitor is scrolling, so it shows
+  // at the same place. Both are the page at its own width: one scale converts them.
+  const fitRef = useRef(fit);
+  fitRef.current = fit;
+  const followStill = useCallback(() => {
+    const still = ownStill.current;
+    const win = iframeRef.current?.contentWindow;
+    const scale = fitRef.current?.scale;
+    if (!still || !win || !scale) return;
+    try {
+      const top = Math.round(still.scrollTop / scale);
+      if (Math.abs(win.scrollY - top) >= 2) win.scrollTo({ top, behavior: 'instant' });
+    } catch {
+      // The frame's window is gone
+    }
+  }, []);
+
   // Shown once the page is parsed and its first screen has drawn, not at its load event,
   // which the store's apps and videos can hold back for many seconds. A visitor who
   // scrolls, taps or types into it first, or a first screen that takes over
@@ -200,6 +290,7 @@ function LiveFrame({
     let watch = null;
     let attached = null;
     const reveal = () => {
+      followStill();
       setLoaded(true);
       readyRef.current?.(el);
     };
@@ -222,12 +313,15 @@ function LiveFrame({
           attached?.addEventListener(type, reveal, { capture: true, passive: true });
         }
       }
+      revealRef.current = reveal;
+      followStill();
       if (watch?.drawn() || performance.now() - parsedAt > REVEAL_CAP_MS) reveal();
     };
     el.addEventListener('load', check);
     const timer = setInterval(check, 150);
     check();
     return () => {
+      revealRef.current = null;
       el.removeEventListener('load', check);
       clearInterval(timer);
       watch?.stop();
@@ -239,7 +333,7 @@ function LiveFrame({
         }
       }
     };
-  }, [hasFrame, loaded, useZoom, width]);
+  }, [hasFrame, loaded, useZoom, width, followStill]);
 
   useClientLayoutEffect(() => {
     const box = boxRef.current;
@@ -276,6 +370,28 @@ function LiveFrame({
         onLoad={settlePoster}
         onError={() => setPosterSettled(true)}
       />
+      {!loaded && fit != null && side.tiles?.length > 0 && (
+        <PageStill
+          tiles={side.tiles}
+          fold={side.fold}
+          width={width}
+          scale={fit.scale}
+          onElement={el => {
+            ownStill.current = el;
+            if (stillRef) stillRef.current = el;
+          }}
+          onScroll={el => {
+            followStill();
+            onStillScroll?.(el);
+          }}
+          onInput={event => {
+            onInput?.();
+            // A tap means the page itself (its gallery, its cart): show it if it can
+            if (event.type === 'pointerdown') revealRef.current?.();
+          }}
+          onReady={onStillReady}
+        />
+      )}
       {hasFrame && (
         <iframe
           ref={el => {
@@ -363,10 +479,13 @@ export function PdpViewer({ active = true }) {
   const prev = casaPages[(index - 1 + casaPages.length) % casaPages.length];
   const hintId = `${uid}-hint`;
 
+  // Whether the visitor has moved to another product yet: until then the next arrow asks
+  const [switched, setSwitched] = useState(false);
   const select = useCallback((target, focus = false) => {
     const count = casaPages.length;
     const wrapped = (target + count) % count;
     setIndex(wrapped);
+    setSwitched(true);
     if (focus) tabRefs.current[wrapped]?.focus();
   }, []);
 
@@ -433,10 +552,9 @@ export function PdpViewer({ active = true }) {
   }, []);
   const phoneStart = reached ? laptopLoaded : null;
 
-  // The scroll cue: shown over the live screens once the laptop's page is up, until the
-  // visitor scrolls, swipes or keys through either page. The devices alone read as a
-  // picture; the cue (and one short dip of the page) says the page inside is real.
-  const [readyHandle, setReadyHandle] = useState(null);
+  // The scroll cue: shown over the live screens from the moment the demo opens (the page's
+  // still scrolls at once) until the visitor scrolls, swipes or taps either page. The
+  // devices alone read as a picture; the cue and one short dip of the page say it scrolls.
   const [explored, setExplored] = useState(false);
   const exploredRef = useRef(false);
   const peek = useRef({ done: false, timers: [] });
@@ -448,35 +566,110 @@ export function PdpViewer({ active = true }) {
   }, []);
   useEffect(() => () => peek.current.timers.forEach(clearTimeout), []);
 
-  // Once per viewer: the laptop page dips a little and comes back, and the phone follows
-  // through the scroll sync. Skipped for reduced motion and once the visitor has scrolled.
-  const peekAt = useCallback(win => {
-    const state = peek.current;
-    if (state.done || exploredRef.current) return;
-    state.done = true;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    const go = top => {
-      if (exploredRef.current) return;
-      try {
-        win.scrollTo({ top, behavior: 'smooth' });
-      } catch {
-        // The frame's window is gone
-      }
-    };
-    state.timers.push(
-      setTimeout(() => go(PEEK_PX), PEEK_DELAY_MS),
-      setTimeout(() => go(0), PEEK_DELAY_MS + PEEK_HOLD_MS)
-    );
+  // Each frame's page scrolls in one of two places: its still while that shows, then the
+  // live page. These give whichever is in front.
+  const laptopStill = useRef(null);
+  const phoneStill = useRef(null);
+  const scrollerOf = useCallback(kind => {
+    const still = (kind === 'laptop' ? laptopStill : phoneStill).current;
+    if (still) return { el: still, target: still };
+    try {
+      const win = (kind === 'laptop' ? laptopLive : phoneLive).current?.contentWindow;
+      const el = win?.document?.scrollingElement;
+      return el ? { el, target: win } : null;
+    } catch {
+      return null;
+    }
   }, []);
 
-  // Live mode: keep the two running pages at the same share of their length
+  // Once per viewer, as soon as the laptop's page can scroll: it dips a little and comes
+  // back, and the phone follows through the scroll sync. Skipped for reduced motion and
+  // once the visitor has scrolled.
+  const [peekReady, setPeekReady] = useState(false);
+  const requestPeek = useCallback(() => setPeekReady(true), []);
+  useEffect(() => {
+    const state = peek.current;
+    if (!active || mode !== 'live' || !peekReady || state.done || exploredRef.current) return;
+    state.done = true;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    // The dip and its return move the laptop's page, and the phone follows through the
+    // sync: animated on its own, the phone's return pulled back a visitor's scroll made
+    // during it. The settle puts both at the top, as either may have swapped from its still
+    // to its live page in between.
+    const go = (share, kinds, behavior = 'smooth') => {
+      if (exploredRef.current) return;
+      for (const kind of kinds) {
+        const scroller = scrollerOf(kind);
+        if (!scroller) continue;
+        const top = Math.round(scroller.el.clientHeight * share);
+        if (behavior === 'instant' && Math.abs(scroller.el.scrollTop - top) < 2) continue;
+        try {
+          scroller.target.scrollTo({ top, behavior });
+        } catch {
+          // The frame's window is gone
+        }
+      }
+    };
+    // A page still loading re-aligns itself to the other one as it grows (attachLive):
+    // mid-dip that pulled it back down, so it waits until the dip is over
+    liveSync.current.holdUntil = performance.now() + PEEK_DELAY_MS + PEEK_HOLD_MS + 1200;
+    state.timers.push(
+      setTimeout(() => go(PEEK_SHARE, ['laptop']), PEEK_DELAY_MS),
+      setTimeout(() => go(0, ['laptop']), PEEK_DELAY_MS + PEEK_HOLD_MS),
+      setTimeout(
+        () => go(0, ['laptop', 'phone'], 'instant'),
+        PEEK_DELAY_MS + PEEK_HOLD_MS + 1200
+      )
+    );
+  }, [active, mode, peekReady, scrollerOf]);
+
+  // Near the end of a page, the next product is offered on the screens
+  const [endHandle, setEndHandle] = useState(null);
+  const pageHandle = useRef(page.handle);
+  pageHandle.current = page.handle;
+
+  // Keep the two pages at the same share of their length, still or live
   const liveSync = useRef({ busy: null, frame: 0 });
+  const syncFrom = useCallback(
+    (kind, ratio) => {
+      if (ratio >= END_SHARE) setEndHandle(pageHandle.current);
+      const other = scrollerOf(kind === 'laptop' ? 'phone' : 'laptop');
+      if (!other) return;
+      const top = Math.round(ratio * (other.el.scrollHeight - other.el.clientHeight));
+      if (Math.abs(other.el.scrollTop - top) < 2) return;
+      liveSync.current.busy = { target: other.target, top };
+      other.target.scrollTo({ top, behavior: 'instant' });
+    },
+    [scrollerOf]
+  );
+  // A scroll of `source` (a still or a live page's window) whose page is `el`
+  const onScrolled = useCallback(
+    (kind, source, el) => {
+      const state = liveSync.current;
+      // The echo of our own write. Matched by place too: a write the page clamped fires no
+      // scroll, and a stale mark swallowed the visitor's next real one.
+      if (state.busy?.target === source) {
+        const { top } = state.busy;
+        state.busy = null;
+        const at = el()?.scrollTop;
+        if (at == null || Math.abs(at - top) < 2) return;
+      }
+      cancelAnimationFrame(state.frame);
+      state.frame = requestAnimationFrame(() => {
+        const from = el();
+        if (from) syncFrom(kind, ratioOf(from));
+      });
+    },
+    [syncFrom]
+  );
+
   const attachLive = useCallback(iframe => {
-    if (iframe === laptopLive.current) {
+    const kind = iframe === laptopLive.current ? 'laptop' : 'phone';
+    if (kind === 'laptop') {
       const handle = iframe.getAttribute('data-handle');
-      // The peek waits for the load too: during it the theme's scripts hold the thread
+      // The phone's page waits for the load: during it the theme's scripts hold the thread
       const startPhone = () => {
-        if (iframe.contentWindow) peekAt(iframe.contentWindow);
+        requestPeek();
       };
       let complete = false;
       try {
@@ -486,7 +679,6 @@ export function PdpViewer({ active = true }) {
       }
       if (complete) startPhone();
       else iframe.addEventListener('load', startPhone, { once: true });
-      setReadyHandle(handle);
       // Its first screen is up: a phone already reached for may start now
       setLaptopLoaded(handle);
     }
@@ -494,7 +686,7 @@ export function PdpViewer({ active = true }) {
     if (!win || win.__casaSync) return;
     win.__casaSync = true;
     // The visitor's own input, not the sync's or the peek's scrolling
-    for (const type of ['wheel', 'touchmove', 'keydown']) {
+    for (const type of ['wheel', 'touchmove', 'keydown', 'pointerdown']) {
       win.addEventListener(type, markExplored, { passive: true });
     }
     win.addEventListener('pointermove', reachOnMove, { passive: true });
@@ -502,31 +694,7 @@ export function PdpViewer({ active = true }) {
       win.addEventListener(type, reach, { passive: true, once: true });
     }
     const doc = () => win.document.scrollingElement;
-    win.addEventListener(
-      'scroll',
-      () => {
-        const state = liveSync.current;
-        // The echo of our own write
-        if (state.busy === win) {
-          state.busy = null;
-          return;
-        }
-        cancelAnimationFrame(state.frame);
-        state.frame = requestAnimationFrame(() => {
-          const other = [laptopLive.current, phoneLive.current].find(
-            el => el && el.contentWindow !== win
-          )?.contentWindow;
-          const from = doc();
-          const to = other?.document?.scrollingElement;
-          if (!from || !to) return;
-          const top = Math.round(ratioOf(from) * (to.scrollHeight - to.clientHeight));
-          if (Math.abs(to.scrollTop - top) < 2) return;
-          state.busy = other;
-          other.scrollTo({ top, behavior: 'instant' });
-        });
-      },
-      { passive: true }
-    );
+    win.addEventListener('scroll', () => onScrolled(kind, win, doc), { passive: true });
     // A page still loading grows under the sync (the phone's starts after the laptop's has
     // loaded): its offset then stands for a smaller share of its length, and the two drift.
     // When its height changes it takes the other page's share again.
@@ -536,24 +704,22 @@ export function PdpViewer({ active = true }) {
       new win.ResizeObserver(() => {
         const from = doc();
         if (!from || from.scrollHeight === height) return;
+        if (performance.now() < (liveSync.current.holdUntil ?? 0)) return;
         height = from.scrollHeight;
         cancelAnimationFrame(follow);
         follow = requestAnimationFrame(() => {
-          const other = [laptopLive.current, phoneLive.current].find(
-            el => el && el.contentWindow !== win
-          )?.contentWindow;
-          const to = other?.document?.scrollingElement;
+          const to = scrollerOf(kind === 'laptop' ? 'phone' : 'laptop')?.el;
           if (!to || !(to.scrollHeight > to.clientHeight)) return;
           const top = Math.round(ratioOf(to) * (from.scrollHeight - from.clientHeight));
           if (Math.abs(from.scrollTop - top) < 2) return;
-          liveSync.current.busy = win;
+          liveSync.current.busy = { target: win, top };
           win.scrollTo({ top, behavior: 'instant' });
         });
       }).observe(win.document.body);
     } catch {
       // The frame's window is gone, or has no ResizeObserver
     }
-  }, [markExplored, peekAt, reach, reachOnMove]);
+  }, [markExplored, onScrolled, reach, reachOnMove, requestPeek, scrollerOf]);
 
   useEffect(() => () => cancelAnimationFrame(liveSync.current.frame), []);
 
@@ -581,12 +747,18 @@ export function PdpViewer({ active = true }) {
 
   const fail = key => () => setFailed(prev => ({ ...prev, [key]: true }));
 
+  // The next arrow (and the caption's Next button) pulse once the visitor has explored
+  // this page, until they move to another one
+  const nudgeNext =
+    !switched && casaPages.length > 1 && (explored || endHandle === page.handle);
+
   const frames = [
     {
       kind: 'laptop',
       side: page.desktop,
       width: LAPTOP_WIDTH,
       liveRef: laptopLive,
+      stillRef: laptopStill,
       videoRef: laptopVideo,
       peerVideo: phoneVideo,
       label: `${page.name}, desktop`,
@@ -598,6 +770,7 @@ export function PdpViewer({ active = true }) {
       side: page.mobile,
       width: PHONE_WIDTH,
       liveRef: phoneLive,
+      stillRef: phoneStill,
       videoRef: phoneVideo,
       peerVideo: laptopVideo,
       label: `${page.name}, mobile`,
@@ -679,6 +852,10 @@ export function PdpViewer({ active = true }) {
                     title={item.label}
                     frameRef={item.liveRef}
                     onReady={attachLive}
+                    stillRef={item.stillRef}
+                    onStillScroll={el => onScrolled(item.kind, el, () => el)}
+                    onInput={markExplored}
+                    onStillReady={item.kind === 'laptop' ? requestPeek : undefined}
                     start={active && (item.kind === 'laptop' || phoneStart === page.handle)}
                     // The home page's devices open on the first page: their still is cached
                     underlay={index === 0 ? loops[`casa-${item.kind}`]?.poster : undefined}
@@ -694,10 +871,24 @@ export function PdpViewer({ active = true }) {
                     onTimeUpdate={item.onTimeUpdate}
                   />
                 )}
-                {mode === 'live' && readyHandle === page.handle && !explored && (
-                  <ScrollCue kind={item.kind} />
+                {mode === 'live' && active && !explored && <ScrollCue kind={item.kind} />}
+                {mode === 'live' && endHandle === page.handle && casaPages.length > 1 && (
+                  <button
+                    className={styles.upNext}
+                    type="button"
+                    data-up-next
+                    // The caption's Next button says the same to assistive tech and the keyboard
+                    tabIndex={-1}
+                    aria-hidden
+                    onClick={() => select(index + 1)}
+                    onPointerEnter={() => warmUp(next)}
+                  >
+                    <span className={styles.upNextLabel}>Next product</span>
+                    {next.name} →
+                  </button>
                 )}
               </div>
+              {item.kind === 'phone' && <SafariBar host="casadilumo.com" />}
             </div>
             {item.kind === 'laptop' && <div className={styles.base} aria-hidden />}
           </figure>
@@ -721,6 +912,7 @@ export function PdpViewer({ active = true }) {
           <button
             className={styles.arrow}
             data-side="next"
+            data-attention={nudgeNext || undefined}
             type="button"
             aria-label={`Next product: ${next.name}`}
             title={`Next: ${next.name}`}
@@ -748,6 +940,7 @@ export function PdpViewer({ active = true }) {
         {casaPages.length > 1 && (
           <button
             className={styles.nextPage}
+            data-attention={nudgeNext || undefined}
             type="button"
             onClick={() => select(index + 1)}
             onPointerEnter={() => warmUp(next)}

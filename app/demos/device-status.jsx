@@ -86,3 +86,21 @@ export function DeviceStatus({ kind }) {
     </div>
   );
 }
+
+// Safari's bottom bar on the phone, as on an iPhone while a page scrolls: the address in a
+// pill, and the home indicator under it. The page stops square above it, as in iOS, instead
+// of running into the screen's round corners. Decoration only, like the status bar; it
+// sits over the screen's bottom border (--toolbar-h, set by the frame).
+export function SafariBar({ host }) {
+  return (
+    <div className={styles.toolbar} aria-hidden>
+      <span className={styles.address}>
+        <svg viewBox="0 0 10 13" className={styles.lock}>
+          <path d="M2.2 5.2V3.6a2.8 2.8 0 0 1 5.6 0v1.6h.4c.6 0 1 .4 1 1v5.3c0 .6-.4 1-1 1H1.8c-.6 0-1-.4-1-1V6.2c0-.6.4-1 1-1Zm1.3 0h3V3.6a1.5 1.5 0 0 0-3 0Z" />
+        </svg>
+        {host}
+      </span>
+      <span className={styles.homeIndicator} />
+    </div>
+  );
+}
