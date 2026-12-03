@@ -1,0 +1,142 @@
+/* The pipeline run above the devices: one chip per LangGraph node, lit as the phone's
+   review moves. Theme colours come from the site; the outcome colours match the chat. */
+.run {
+  --ok: #3aa76d;
+  --wait: #4a90d9;
+  --no: #e5484d;
+  --back: #e0a03a;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 920px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stage {
+  display: flex;
+  align-items: center;
+
+  /* The connector to the previous chip */
+  & + &::before {
+    content: '';
+    width: clamp(10px, 2.4cqi, 28px);
+    height: 2px;
+    margin: 0 4px;
+    border-radius: 1px;
+    background: color-mix(in lab, var(--textBody) 22%, transparent);
+    transition: background 300ms ease;
+  }
+
+  &[data-state='done'] + &::before,
+  &[data-state='active']::before,
+  &[data-state='waiting']::before,
+  &[data-state='rejected']::before {
+    background: var(--ok);
+  }
+
+  &[data-state='blocked']::before {
+    background: color-mix(in lab, var(--no) 35%, transparent);
+  }
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border: 1px solid color-mix(in lab, var(--textBody) 22%, transparent);
+  border-radius: 999px;
+  color: color-mix(in lab, var(--textBody) 70%, transparent);
+  font-size: var(--fontSizeBodyS);
+  line-height: 1.1;
+  white-space: nowrap;
+  transition: color 300ms ease, background 300ms ease, border-color 300ms ease;
+}
+
+.stage[data-state='done'] .label {
+  border-color: color-mix(in lab, var(--ok) 55%, transparent);
+  color: var(--textTitle);
+  background: color-mix(in lab, var(--ok) 12%, transparent);
+}
+
+.stage[data-state='waiting'] .label,
+.stage[data-state='active'] .label {
+  border-color: var(--wait);
+  color: var(--textTitle);
+  background: color-mix(in lab, var(--wait) 16%, transparent);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.stage[data-state='rejected'] .label {
+  border-color: var(--no);
+  color: var(--textTitle);
+  background: color-mix(in lab, var(--no) 14%, transparent);
+}
+
+.stage[data-state='back'] .label {
+  border-color: var(--back);
+  color: var(--textTitle);
+  background: color-mix(in lab, var(--back) 18%, transparent);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.stage[data-state='blocked'] .label {
+  border-style: dashed;
+  color: color-mix(in lab, var(--textBody) 45%, transparent);
+  text-decoration: line-through;
+}
+
+.status {
+  margin: 0;
+  min-height: 1.4em;
+  font-size: var(--fontSizeBodyS);
+  color: var(--textBody);
+  text-align: center;
+}
+
+.run[data-phase='published'] .status {
+  color: var(--ok);
+}
+
+.run[data-phase='rejected'] .status {
+  color: var(--no);
+}
+
+@keyframes pulse {
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in lab, var(--wait) 22%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage .label {
+    animation: none;
+  }
+}
+
+/* Too narrow for one row: the chips wrap, so drop the connectors that would start a line */
+@container (max-width: 640px) {
+  .row {
+    gap: 6px;
+  }
+
+  .stage + .stage::before {
+    display: none;
+  }
+
+  .label {
+    padding: 4px 9px;
+  }
+}
