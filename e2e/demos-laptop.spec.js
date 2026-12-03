@@ -219,7 +219,7 @@ test.describe('mais', () => {
     );
     const frame = page.locator('iframe[src^="https://mais-frontend-psi.vercel.app"]');
     await expect(frame).toHaveAttribute('width', '1024');
-    await expect(page.getByRole('link', { name: /Open in new tab/ })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: /Open Chronolex/ })).toHaveAttribute(
       'href',
       'https://mais-frontend-psi.vercel.app'
     );

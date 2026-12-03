@@ -52,6 +52,7 @@ export const projects = [
       {
         label: 'Latest release',
         href: 'https://github.com/roy-elia/iris/releases/latest',
+        primary: true,
       },
     ],
     simulated: false,

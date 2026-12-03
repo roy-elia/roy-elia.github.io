@@ -3,6 +3,7 @@ import { FootagePlayer } from '~/demos/iris/footage-player';
 import { clipperClip } from '~/demos/iris/footage';
 import { ClipperDesktop } from './clipper-desktop';
 // The view toggle, caption and links are the shared demo frame's (Casa's), as in Iris
+import { CaptionLinks } from '../caption';
 import frames from '../casa/pdp-viewer.module.css';
 import styles from './clipper-desktop.module.css';
 
@@ -90,12 +91,7 @@ export default function ClipperDemo({ project, active = true }) {
               active={active}
               footer={
                 <div className={`${frames.caption} ${styles.footer}`}>
-                  {links.map(link => (
-                    <a key={link.href} className={frames.link} href={link.href} target="_blank" rel="noreferrer">
-                      {link.label} ↗
-                    </a>
-                  ))}
-                  <p className={frames.note}>An interactive recreation in HTML and CSS, modelled on the real Swift app.</p>
+                  <CaptionLinks links={links} />
                 </div>
               }
             />

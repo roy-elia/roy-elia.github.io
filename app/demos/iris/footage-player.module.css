@@ -308,10 +308,6 @@
   text-align: left;
 }
 
-.note[class] {
-  flex-basis: 100%;
-}
-
 /* Chapters: a plain numbered list. The one playing is lit and shows its line. */
 .chapters {
   flex: none;
@@ -432,10 +428,6 @@
     text-align: center;
   }
 
-  .note[class] {
-    flex-basis: auto;
-  }
-
   .transport {
     order: 1;
   }
@@ -513,10 +505,6 @@
   .footer[class] {
     justify-content: center;
     text-align: center;
-  }
-
-  .note[class] {
-    flex-basis: auto;
   }
 
   .transport {

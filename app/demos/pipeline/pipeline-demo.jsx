@@ -39,7 +39,7 @@ export default function PipelineDemo({ active = true }) {
       </div>
       <div className={frames.caption}>
         <h3 className={frames.name}>Approve in Telegram, publish to YouTube</h3>
-        <a className={frames.link} href={CHANNEL.url} target="_blank" rel="noreferrer">
+        <a className={frames.cta} href={CHANNEL.url} target="_blank" rel="noreferrer">
           Open {CHANNEL.handle} ↗
         </a>
       </div>
