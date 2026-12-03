@@ -344,13 +344,15 @@ export function callTool(state, name, args, now = Date.now()) {
 }
 
 // The prompts the visitor can send "Claude"
+// `label` is the suggestion chip under the chat; `ask` is what it types into the box
 export const MCP_PROMPTS = [
-  { key: 'latest', ask: 'What did I copy last?', tool: 'search', args: { limit: 1 } },
-  { key: 'find', ask: 'Find the Apple design link I copied', tool: 'search', args: { query: 'apple', limit: 5 } },
-  { key: 'secret', ask: 'What’s my API key?', tool: 'search', args: { query: 'API key', limit: 5 } },
-  { key: 'boards', ask: 'Which pinboards do I have?', tool: 'list_pinboards', args: {} },
+  { key: 'latest', label: 'What did I copy last?', ask: 'What did I copy last?', tool: 'search', args: { limit: 1 } },
+  { key: 'find', label: 'Find the Apple link', ask: 'Find the Apple design link I copied', tool: 'search', args: { query: 'apple', limit: 5 } },
+  { key: 'secret', label: 'What’s my API key?', ask: 'What’s my API key?', tool: 'search', args: { query: 'API key', limit: 5 } },
+  { key: 'boards', label: 'My pinboards', ask: 'Which pinboards do I have?', tool: 'list_pinboards', args: {} },
   {
     key: 'save',
+    label: 'Save a clip',
     ask: 'Save “Try Paste Stack for release notes” as a clip',
     tool: 'create_item',
     args: { text: 'Try Paste Stack for release notes' },
@@ -358,6 +360,25 @@ export const MCP_PROMPTS = [
 ];
 
 const ago = (iso, now) => relative(Date.parse(iso), now);
+
+// What a visitor types: matched to the prompt it means, by its words. "Save … as a clip" keeps their own text.
+// Anything else gets no tool call and a plain reply (Claude's side is scripted)
+export function promptFor(text) {
+  const ask = text.trim();
+  const t = ask.toLowerCase();
+  if (!t) return null;
+  const like = key => ({ ...MCP_PROMPTS.find(p => p.key === key), ask });
+  if (/^(save|remember|keep)\b/.test(t)) {
+    const quoted = ask.match(/[“"']([^”"']+)[”"']/)?.[1];
+    const body = quoted ?? ask.replace(/^(save|remember|keep)\s+/i, '').replace(/\s+as an? (clip|note)\.?$/i, '');
+    return body.trim() ? { ...like('save'), args: { text: body.trim() } } : like('save');
+  }
+  if (/api|key|secret|password|token/.test(t)) return like('secret');
+  if (/pinboard|board/.test(t)) return like('boards');
+  if (/apple|link|url|design/.test(t)) return like('find');
+  if (/last|latest|recent|copied|copy/.test(t)) return like('latest');
+  return { key: 'other', ask, tool: null, args: null };
+}
 
 // Claude's reply in plain words, written from the tool's result (what a real model would say with it)
 export function answerFor(entry, before, now = Date.now()) {
@@ -512,11 +533,21 @@ export function reducer(state, action) {
       };
     }
     case 'mcp': {
-      const prompt = MCP_PROMPTS.find(p => p.key === action.key);
+      const prompt = action.prompt ?? MCP_PROMPTS.find(p => p.key === action.key);
+      if (!prompt.tool) {
+        const entry = {
+          id: `other-${state.asked ?? 0}`,
+          prompt,
+          result: null,
+          isError: false,
+          answer: 'In this demo I can look through your clips, find a link, list your pinboards or save a clip. Try one of the suggestions.',
+        };
+        return { ...state, asked: (state.asked ?? 0) + 1, mcp: [...state.mcp, entry].slice(-3) };
+      }
       const { state: next, result, isError } = callTool(state, prompt.tool, prompt.args, now);
-      const entry = { id: `${prompt.key}-${state.mcp.length}`, prompt, result, isError: Boolean(isError) };
+      const entry = { id: `${prompt.key}-${state.asked ?? 0}`, prompt, result, isError: Boolean(isError) };
       entry.answer = answerFor(entry, state, now);
-      return { ...next, mcp: [...state.mcp, entry].slice(-3) };
+      return { ...next, asked: (state.asked ?? 0) + 1, mcp: [...state.mcp, entry].slice(-3) };
     }
     case 'toast-clear':
       return state.toast?.at === action.at ? { ...state, toast: null } : state;

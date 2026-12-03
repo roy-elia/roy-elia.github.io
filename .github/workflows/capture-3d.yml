@@ -44,6 +44,9 @@ jobs:
       - run: npm run media:3d
         env:
           ONLY: ${{ inputs.only }}
+          # A take that is named is recorded again: without this the script keeps one
+          # already in public/media/3d, and naming it changes nothing
+          REDO: ${{ inputs.only && '1' || '' }}
       # The built site with WebGL off, where the recordings stand in
       # (the build above predates the new recordings: copy them in)
       - run: |

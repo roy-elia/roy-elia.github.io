@@ -24,7 +24,7 @@ describe('Iris tour', () => {
     expect(desk(tour).title).toBe('Now press ⌃');
   });
 
-  it('then turns the Convert page with ⇧ again, and comes back round for JPEG', () => {
+  it('then turns the Convert page with ⇧ again, and any format on either page will do', () => {
     let tour = play(...allThree);
     expect(tourStep(tour).key).toBe('page');
     expect(desk(tour).title).toBe('Press ⇧ for Convert');
@@ -34,20 +34,17 @@ describe('Iris tour', () => {
     tour = tourReduce(tour, { type: 'page' });
     tour = tourReduce(tour, wheel('convert', { page: 1 }));
     expect(tourStep(tour).key).toBe('convert');
-    // JPEG is on page 1: the same key again comes back round
-    expect(desk(tour).title).toBe('Press ⇧ again');
+    expect(desk(tour).title).toBe('Let go over any format');
     expect(desk(tour).glow).toBeUndefined();
-    tour = tourReduce(tour, wheel('convert', { page: 0 }));
-    expect(desk(tour).glow).toBe('JPEG');
   });
 
-  it('sends the visitor back to ⇧ Convert, then glows JPEG', () => {
+  it('sends the visitor back to ⇧ Convert, then lets them pick any format', () => {
     let tour = play(...allThree, { type: 'page' });
     expect(desk(tour).title).toBe('Press ⇧ for Convert');
     expect(desk(tour).glow).toBeUndefined();
     tour = tourReduce(tour, { type: 'switch', kind: 'convert' });
-    expect(desk(tour).glow).toBe('JPEG');
-    expect(desk(tour).title).toBe('Let go over JPEG');
+    expect(desk(tour).glow).toBeUndefined();
+    expect(desk(tour).title).toBe('Let go over any format');
   });
 
   it('needs a run on each wheel: Convert, then Tools, then Zip on several files', () => {
@@ -73,7 +70,9 @@ describe('Iris tour', () => {
     expect(desk(tour).glow).toBe('Zip');
     tour = tourReduce(tour, { type: 'run', kind: 'actions', count: 3 });
     expect(tourStep(tour).index).toBe(-1);
-    expect(desk(tour).target).toBeNull();
+    // The end points at the real app
+    expect(desk(tour).target).toBe('[data-coach="watch"]');
+    expect(desk(tour).title).toBe('That’s Iris');
   });
 
   it('the Tools step glows Compress once the Tools wheel is up', () => {

@@ -68,9 +68,12 @@
 .details {
   z-index: var(--zIndex1);
   position: relative;
+  /* The title scales against this column's width (see .title) */
+  container-type: inline-size;
 
   @media (--mediaTablet) {
     flex: 0 0 auto;
+    width: 100%;
     max-width: 410px;
     grid-row: 2;
     grid-column: 1;
@@ -364,6 +367,15 @@
    1.3 s they were still grey while the laptop was already up */
 .title {
   margin-bottom: var(--spaceL);
+
+  /* A project's name stays on one line: a long one steps down from the heading size just
+     enough to fit its column (Montserrat runs about 0.5 em a character), a short one keeps
+     the full size */
+  &.title.title {
+    white-space: nowrap;
+    font-size: min(var(--fontSizeH3), calc(100cqi / (var(--chars) * 0.5)));
+  }
+
   transition-property: opacity;
   transition-timing-function: var(--bezierFastoutSlowin);
   transition-duration: var(--durationL);

@@ -62,18 +62,19 @@ describe('wheel data', () => {
       'Crop',
       'Add BG',
       'Resize',
-      'Adjust',
     ]);
-    expect(titles(pages(itemsFor('actions', 'image'))[0])).toEqual([
-      'AirDrop',
-      'Share',
-      'Float',
-      'Copy',
-      'Move',
-      'Copy Path',
-      'Zip',
-      'Terminal',
-    ]);
+    // Zip ranks first among actions, so the tour's Zip is on the first page
+    expect(titles(pages(itemsFor('actions', 'image'))[0])).toEqual(['AirDrop', 'Share', 'Float', 'Copy', 'Zip']);
+  });
+
+  it('splits a wheel evenly, so no page is a lone petal', () => {
+    for (const wheel of ['convert', 'tools', 'actions']) {
+      for (const kind of ['image', 'video', 'pdf', 'other']) {
+        const sizes = pages(itemsFor(wheel, kind)).map(page => page.length);
+        expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1);
+        expect(Math.max(...sizes)).toBeLessThanOrEqual(8);
+      }
+    }
   });
 
   it('zips a selection into one Archive.zip, and greys out one-file tools', () => {

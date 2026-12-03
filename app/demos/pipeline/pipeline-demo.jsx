@@ -23,7 +23,12 @@ export default function PipelineDemo({ active = true }) {
   // The phone reviews Shorts by itself until the visitor touches either device; from then
   // on every tap is theirs
   const [autoplay, setAutoplay] = useState(true);
-  const takeOver = () => setAutoplay(false);
+  // Any touch on the devices hands the demo to the visitor; the Pause / Play pill is the
+  // explicit control for the same thing (and the only way to start autoplay again)
+  const takeOver = event => {
+    if (event.target.closest?.('[data-autoplay-toggle]')) return;
+    setAutoplay(false);
+  };
   // Where the phone's review stands, for the stage row
   const [progress, setProgress] = useState({ phase: 'review', step: -1, reason: null });
   // Before the review: the stages up to Approval run one by one, then the approval reaches
@@ -88,6 +93,35 @@ export default function PipelineDemo({ active = true }) {
       </div>
       <div className={frames.caption}>
         <h3 className={frames.name}>Approve in Telegram, publish to YouTube</h3>
+        <button
+          type="button"
+          className={frames.reset}
+          onClick={() => setAutoplay(on => !on)}
+          aria-pressed={!autoplay}
+          data-autoplay-toggle
+        >
+          {autoplay ? (
+            <svg viewBox="0 0 16 16" aria-hidden>
+              <path
+                d="M5.5 3.5v9M10.5 3.5v9"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 16 16" aria-hidden>
+              <path
+                d="M5 3.2v9.6l7.6-4.8z"
+                fill="currentColor"
+                stroke="currentColor"
+                strokeWidth="1.2"
+                strokeLinejoin="round"
+              />
+            </svg>
+          )}
+          {autoplay ? 'Pause' : 'Play'}
+        </button>
         <a className={frames.cta} href={CHANNEL.url} target="_blank" rel="noreferrer">
           Open {CHANNEL.handle} ↗
         </a>

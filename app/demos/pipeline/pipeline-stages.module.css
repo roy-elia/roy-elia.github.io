@@ -1,25 +1,69 @@
-/* The pipeline run above the devices: one chip per LangGraph node, lit as the phone's
-   review moves. Theme colours come from the site; the outcome colours match the chat. */
+/* The pipeline run above the devices: a rail with one node per LangGraph stage, filled in
+   the site's accent as the run moves. Neutral tokens carry everything else, so it follows
+   the light and dark themes; red appears only when a run is refused or stopped. */
 .run {
-  --ok: #3aa76d;
-  --wait: #4a90d9;
-  --no: #e5484d;
-  --back: #e0a03a;
+  --stages: 7;
+  --dot: 11px;
+  --railY: 7px;
 
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  width: 100%;
-  max-width: 920px;
+  gap: var(--spaceM);
+  width: min(100%, 760px);
 }
 
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 4px 0;
+.track {
+  position: relative;
+  width: 100%;
+}
+
+/* The rail runs from the first node's centre to the last one's */
+.rail,
+.fill {
+  position: absolute;
+  top: calc(var(--railY) - 1px);
+  left: calc(100% / var(--stages) / 2);
+  height: 2px;
+  border-radius: 1px;
+}
+
+.rail {
+  right: calc(100% / var(--stages) / 2);
+  background: color-mix(in lab, var(--text) 14%, transparent);
+}
+
+.fill {
+  width: calc(100% / var(--stages) * var(--reach));
+  background: var(--accent);
+  transition: width var(--durationL) var(--bezierFastoutSlowin), background var(--durationS) ease;
+}
+
+/* A rejection's route back: drawn from Approval to the stage that repairs it */
+.route {
+  position: absolute;
+  bottom: calc(100% - var(--railY));
+  left: 0;
+  width: 100%;
+  height: 26px;
+  overflow: visible;
+  pointer-events: none;
+
+  & path {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.5;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: draw 900ms var(--bezierFastoutSlowin) 150ms forwards;
+  }
+}
+
+.stages {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--stages), 1fr);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -27,116 +71,173 @@
 
 .stage {
   display: flex;
+  flex-direction: column;
   align-items: center;
+  gap: var(--spaceS);
+  min-width: 0;
+}
 
-  /* The connector to the previous chip */
-  & + &::before {
+.dot {
+  position: relative;
+  box-sizing: border-box;
+  width: var(--dot);
+  height: var(--dot);
+  margin-top: calc(var(--railY) - var(--dot) / 2);
+  border: 2px solid color-mix(in lab, var(--text) 24%, transparent);
+  border-radius: 50%;
+  background: var(--background);
+  transition: background var(--durationS) ease, border-color var(--durationS) ease,
+    scale var(--durationS) var(--bezierFastoutSlowin);
+
+  /* The halo on the stage that has the run */
+  &::after {
     content: '';
-    width: clamp(10px, 2.4cqi, 28px);
-    height: 2px;
-    margin: 0 4px;
-    border-radius: 1px;
-    background: color-mix(in lab, var(--textBody) 22%, transparent);
-    transition: background 300ms ease;
-  }
-
-  &[data-state='done'] + &::before,
-  &[data-state='active']::before,
-  &[data-state='waiting']::before,
-  &[data-state='rejected']::before {
-    background: var(--ok);
-  }
-
-  &[data-state='blocked']::before {
-    background: color-mix(in lab, var(--no) 35%, transparent);
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+    background: var(--accent);
+    opacity: 0;
+    scale: 0.4;
   }
 }
 
 .label {
-  display: inline-flex;
-  align-items: center;
-  padding: 5px 11px;
-  border: 1px solid color-mix(in lab, var(--textBody) 22%, transparent);
-  border-radius: 999px;
-  color: color-mix(in lab, var(--textBody) 70%, transparent);
-  font-size: var(--fontSizeBodyS);
-  line-height: 1.1;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--textLight);
+  font-size: var(--fontSizeBodyXS);
+  font-weight: var(--fontWeightMedium);
+  letter-spacing: 0.01em;
   white-space: nowrap;
-  transition: color 300ms ease, background 300ms ease, border-color 300ms ease;
+  text-overflow: ellipsis;
+  transition: color var(--durationS) ease;
 }
 
-.stage[data-state='done'] .label {
-  border-color: color-mix(in lab, var(--ok) 55%, transparent);
-  color: var(--textTitle);
-  background: color-mix(in lab, var(--ok) 12%, transparent);
+.stage[data-state='done'] {
+  & .dot {
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+
+  & .label {
+    color: var(--textBody);
+  }
 }
 
-.stage[data-state='waiting'] .label,
-.stage[data-state='active'] .label {
-  border-color: var(--wait);
-  color: var(--textTitle);
-  background: color-mix(in lab, var(--wait) 16%, transparent);
-  animation: pulse 1.6s ease-in-out infinite;
+.stage[data-state='active'],
+.stage[data-state='waiting'] {
+  & .dot {
+    border-color: var(--accent);
+    scale: 1.15;
+  }
+
+  & .dot::after {
+    animation: halo 1.8s var(--bezierFastoutSlowin) infinite;
+  }
+
+  & .label {
+    color: var(--textTitle);
+  }
 }
 
-.stage[data-state='rejected'] .label {
-  border-color: var(--no);
-  color: var(--textTitle);
-  background: color-mix(in lab, var(--no) 14%, transparent);
+.stage[data-state='back'] {
+  & .dot {
+    border-color: var(--accent);
+    background: var(--background);
+    scale: 1.15;
+  }
+
+  & .dot::after {
+    animation: halo 1.8s var(--bezierFastoutSlowin) 900ms infinite;
+  }
+
+  & .label {
+    color: var(--textTitle);
+  }
 }
 
-.stage[data-state='back'] .label {
-  border-color: var(--back);
-  color: var(--textTitle);
-  background: color-mix(in lab, var(--back) 18%, transparent);
-  animation: pulse 1.6s ease-in-out infinite;
+.stage[data-state='rejected'],
+.stage[data-state='failed'] {
+  & .dot {
+    border-color: var(--error);
+    background: var(--error);
+    scale: 1.15;
+  }
+
+  & .label {
+    color: var(--error);
+  }
 }
 
 .stage[data-state='blocked'] .label {
-  border-style: dashed;
-  color: color-mix(in lab, var(--textBody) 45%, transparent);
   text-decoration: line-through;
+  text-decoration-color: color-mix(in lab, var(--text) 35%, transparent);
 }
 
 .status {
+  max-width: 64ch;
+  min-height: 1.5em;
   margin: 0;
-  min-height: 1.4em;
-  font-size: var(--fontSizeBodyS);
   color: var(--textBody);
+  font-size: var(--fontSizeBodyS);
+  line-height: 1.5;
   text-align: center;
+  text-wrap: balance;
+
+  & b {
+    color: var(--textTitle);
+    font-weight: var(--fontWeightMedium);
+  }
+
+  &[data-tone='ok'] b {
+    color: var(--accent);
+  }
+
+  &[data-tone='no'] b {
+    color: var(--error);
+  }
 }
 
-.run[data-phase='published'] .status {
-  color: var(--ok);
+@keyframes halo {
+  0% {
+    opacity: 0.35;
+    scale: 0.4;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.4;
+  }
 }
 
-.run[data-phase='rejected'] .status {
-  color: var(--no);
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
-@keyframes pulse {
-  50% {
-    box-shadow: 0 0 0 4px color-mix(in lab, var(--wait) 22%, transparent);
+/* Narrow: seven labels can't share the row, so only the stages that matter now keep one */
+@container (max-width: 520px) {
+  .stage:not([data-state='active'], [data-state='waiting'], [data-state='back'], [data-state='rejected'], [data-state='failed']) .label {
+    visibility: hidden;
+  }
+
+  .label {
+    overflow: visible;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stage .label {
+  .fill,
+  .dot {
+    transition: none;
+  }
+
+  .dot::after {
+    animation: none !important;
+  }
+
+  .route path {
     animation: none;
-  }
-}
-
-/* Too narrow for one row: the chips wrap, so drop the connectors that would start a line */
-@container (max-width: 640px) {
-  .row {
-    gap: 6px;
-  }
-
-  .stage + .stage::before {
-    display: none;
-  }
-
-  .label {
-    padding: 4px 9px;
+    stroke-dashoffset: 0;
   }
 }

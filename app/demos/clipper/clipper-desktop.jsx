@@ -17,6 +17,7 @@ import {
   initialState,
   kindTitle,
   nextBoardColor,
+  promptFor,
   reducer,
   relative,
   sampleToCopy,
@@ -314,164 +315,260 @@ function Json({ value }) {
   return <pre className={styles.json}>{JSON.stringify(value, null, 2)}</pre>;
 }
 
-function McpPanel({ state, dispatch, reduced }) {
-  const [pending, setPending] = useState(null);
-  const logRef = useRef();
-  const timer = useRef();
-  useEffect(() => () => clearTimeout(timer.current), []);
-  useEffect(() => {
-    const el = logRef.current;
-    // Nothing asked yet: stay at the top, where Claude's first message is
-    if (el && (state.mcp.length || pending)) el.scrollTo({ top: el.scrollHeight, behavior: reduced ? 'auto' : 'smooth' });
-  }, [state.mcp.length, pending, reduced]);
+// Clipper's eleven MCP tools, in the two things they work on, with the words a person would use
+const TOOL_GROUPS = [
+  {
+    title: 'Clips',
+    tools: [
+      ['search', 'Search clips'],
+      ['read_item', 'Read a clip'],
+      ['create_item', 'Save a clip'],
+      ['update_item', 'Edit a clip'],
+      ['delete_item', 'Delete a clip'],
+    ],
+  },
+  {
+    title: 'Pinboards',
+    tools: [
+      ['list_pinboards', 'List pinboards'],
+      ['create_pinboard', 'New pinboard'],
+      ['rename_pinboard', 'Rename a pinboard'],
+      ['delete_pinboard', 'Delete a pinboard'],
+      ['add_item_to_pinboard', 'Pin a clip'],
+      ['remove_item_from_pinboard', 'Unpin a clip'],
+    ],
+  },
+];
+const TOOL_LABEL = Object.fromEntries(TOOL_GROUPS.flatMap(group => group.tools));
+const toolIcon = tool => (tool.includes('pinboard') ? 'stack' : tool.startsWith('create') ? 'plus' : 'search');
 
-  const ask = key => {
-    if (pending) return;
-    if (reduced) {
-      dispatch({ type: 'mcp', key });
-      return;
-    }
-    setPending(key);
-    timer.current = setTimeout(() => {
-      dispatch({ type: 'mcp', key });
-      setPending(null);
-    }, 650);
-  };
-  const pendingPrompt = MCP_PROMPTS.find(p => p.key === pending);
-
+// A plain eight-ray asterisk for the chat's mark: drawn here, in the chat's clay
+function Spark({ className }) {
   return (
-    <section className={styles.mcp} aria-label="Ask Claude about your clips">
-      <header className={styles.chatHead}>
-        <ClaudeSpark className={styles.chatMark} />
-        <div className={styles.chatHeadText}>
-          <h3 className={styles.mcpTitle}>Ask Claude about your clips</h3>
-          <p className={styles.mcpFlow} aria-label="Claude calls Clipper's MCP server, which reads the clips on this screen">
-            <span className={styles.liveDot} aria-hidden="true" />
-            <span>Clipper connected</span>
-            <code title={`POST ${MCP_URL}`}>MCP · 127.0.0.1</code>
-          </p>
-        </div>
-      </header>
-
-      <div className={styles.mcpLog} ref={logRef} aria-live="polite" data-coach-keep>
-        <div className={styles.reply}>
-          <ClaudeSpark className={styles.replyMark} />
-          <div className={styles.replyBody}>
-            <p className={styles.visuallyHidden}>Claude</p>
-            <p className={styles.replyText}>
-              Clipper runs a local MCP server, so I can search your clipboard history and save clips. Secrets stay
-              hidden from me.
-            </p>
-            {state.mcp.length === 0 && !pending && (
-              <p className={styles.mcpEmpty}>
-                Copy a few lines first, then pick a question below. Try “What’s my API key?” after copying the key.
-              </p>
-            )}
-          </div>
-        </div>
-        {state.mcp.map(entry => (
-          <div key={entry.id} className={styles.exchange}>
-            <p className={styles.ask}>{entry.prompt.ask}</p>
-            <div className={styles.reply}>
-              <ClaudeSpark className={styles.replyMark} />
-              <div className={styles.replyBody}>
-                <p className={styles.visuallyHidden}>Claude</p>
-                <details className={styles.callDetails}>
-                  <summary>
-                    <span className={styles.toolIcon} aria-hidden="true" />
-                    Used <code>{entry.prompt.tool}</code>
-                  </summary>
-                  <div className={styles.call}>
-                    <p className={styles.callHead}>
-                      <span className={styles.callTag}>tools/call</span> <code>{entry.prompt.tool}</code>
-                    </p>
-                    <Json value={entry.prompt.args} />
-                  </div>
-                  <div className={styles.result} data-error={entry.isError || undefined}>
-                    <p className={styles.callHead}>Result</p>
-                    <Json value={entry.result} />
-                  </div>
-                </details>
-                <p className={styles.replyText}>{entry.answer}</p>
-              </div>
-            </div>
-          </div>
-        ))}
-        {pendingPrompt && (
-          <div className={styles.exchange}>
-            <p className={styles.ask}>{pendingPrompt.ask}</p>
-            <div className={styles.reply}>
-              <ClaudeSpark className={styles.replyMark} data-thinking />
-              <p className={styles.calling}>
-                Calling <code>{pendingPrompt.tool}</code>…
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className={styles.composer}>
-        <div className={styles.prompts} role="group" aria-label="Questions" data-coach="prompts">
-          {MCP_PROMPTS.map(prompt => (
-            <button
-              key={prompt.key}
-              type="button"
-              className={styles.prompt}
-              disabled={Boolean(pending)}
-              onClick={() => ask(prompt.key)}
-            >
-              {prompt.ask}
-            </button>
-          ))}
-        </div>
-        <div className={styles.composerBar} aria-hidden="true">
-          <span>Pick a question for Claude</span>
-          <span className={styles.send}>
-            <svg viewBox="0 0 16 16" width="14" height="14">
-              <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </span>
-        </div>
-      </div>
-
-      <details className={styles.tools}>
-        <summary>All {MCP_TOOLS.length} tools Clipper offers</summary>
-        <ul>
-          {MCP_TOOLS.map(tool => (
-            <li key={tool}>
-              <code>{tool}</code>
-            </li>
-          ))}
-        </ul>
-      </details>
-      <p className={styles.mcpNote}>Claude’s side is scripted; each result is built from these clips the way Clipper’s handler builds it.</p>
-    </section>
-  );
-}
-
-// A plain eight-ray spark for Claude's avatar in the chat panel (drawn here, not the brand file)
-function ClaudeSpark({ className, ...rest }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" {...rest}>
-      <g stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
-        <path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" />
-      </g>
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+      {[0, 22.5, 45, 67.5, 90, 112.5, 135, 157.5].map((deg, i) => (
+        <line
+          key={deg}
+          x1="12"
+          y1={i % 2 ? 4.2 : 2}
+          x2="12"
+          y2={i % 2 ? 19.8 : 22}
+          transform={`rotate(${deg} 12 12)`}
+          stroke="currentColor"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+      ))}
     </svg>
   );
 }
 
+// Claude on the MCP side, drawn as a small Claude chat: the conversation, suggestions, and the composer. A suggestion
+// types itself into the box and sends; a visitor can type their own question too. Follows the site's light or dark.
+function McpPanel({ state, dispatch, reduced }) {
+  const [draft, setDraft] = useState('');
+  const [pending, setPending] = useState(null);
+  const [typing, setTyping] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const logRef = useRef();
+  const timers = useRef([]);
+  const later = (fn, ms) => timers.current.push(setTimeout(fn, ms));
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  useEffect(() => {
+    const el = logRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: reduced ? 'auto' : 'smooth' });
+  }, [state.mcp.length, pending, reduced]);
+  const busy = Boolean(pending) || typing;
+
+  // The tools menu closes on Esc (before the demo sheet's own Esc sees it) or a click anywhere else
+  const composerRef = useRef();
+  useEffect(() => {
+    if (!toolsOpen) return undefined;
+    const away = event => {
+      if (!composerRef.current?.contains(event.target)) setToolsOpen(false);
+    };
+    const esc = event => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setToolsOpen(false);
+    };
+    document.addEventListener('pointerdown', away);
+    window.addEventListener('keydown', esc, true);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      window.removeEventListener('keydown', esc, true);
+    };
+  }, [toolsOpen]);
+
+  const send = prompt => {
+    if (!prompt || pending) return;
+    setDraft('');
+    if (reduced) {
+      dispatch({ type: 'mcp', prompt });
+      return;
+    }
+    setPending(prompt);
+    later(() => {
+      dispatch({ type: 'mcp', prompt });
+      setPending(null);
+    }, prompt.tool ? 800 : 450);
+  };
+
+  // A suggestion types itself into the box, then sends
+  const suggest = prompt => {
+    if (busy) return;
+    setToolsOpen(false);
+    if (reduced) {
+      send(prompt);
+      return;
+    }
+    setTyping(true);
+    const text = prompt.ask;
+    const step = Math.max(12, Math.min(28, 700 / text.length));
+    for (let i = 1; i <= text.length; i++) later(() => setDraft(text.slice(0, i)), i * step);
+    later(() => {
+      setTyping(false);
+      send(prompt);
+    }, text.length * step + 260);
+  };
+
+  const submit = event => {
+    event.preventDefault();
+    if (busy) return;
+    send(promptFor(draft));
+  };
+
+  const empty = state.mcp.length === 0 && !pending;
+
+  return (
+    <section className={styles.mcp} aria-label="Ask Claude about your clips">
+      <header className={styles.chatBar}>
+        <span className={styles.chatName}>
+          <Spark className={styles.spark} />
+          Claude
+        </span>
+        <span className={styles.chatConn} title={`Clipper's MCP server, POST ${MCP_URL}`}>
+          <span className={styles.chatConnDot} aria-hidden="true" />
+          Clipper connected
+        </span>
+      </header>
+
+      <div className={styles.mcpLog} ref={logRef} aria-live="polite" data-coach-keep>
+        {empty && (
+          <div className={styles.greeting}>
+            <Spark className={styles.greetingSpark} />
+            <p>What did you copy?</p>
+          </div>
+        )}
+        {state.mcp.map(entry => (
+          <div key={entry.id} className={styles.exchange}>
+            <p className={styles.ask}>{entry.prompt.ask}</p>
+            {entry.prompt.tool && (
+              <details className={styles.toolUse}>
+                <summary>
+                  <Icon name={toolIcon(entry.prompt.tool)} className={styles.toolUseIcon} />
+                  <span>{TOOL_LABEL[entry.prompt.tool] ?? entry.prompt.tool}</span>
+                  <code>{entry.prompt.tool}</code>
+                </summary>
+                <div className={styles.call}>
+                  <p className={styles.callHead}>Request</p>
+                  <Json value={entry.prompt.args} />
+                </div>
+                <div className={styles.result} data-error={entry.isError || undefined}>
+                  <p className={styles.callHead}>Response</p>
+                  <Json value={entry.result} />
+                </div>
+              </details>
+            )}
+            <p className={styles.replyText}>{entry.answer}</p>
+          </div>
+        ))}
+        {pending && (
+          <div className={styles.exchange}>
+            <p className={styles.ask}>{pending.ask}</p>
+            <p className={styles.calling}>
+              {pending.tool ? <>Using {TOOL_LABEL[pending.tool]}…</> : 'Thinking…'}
+            </p>
+          </div>
+        )}
+      </div>
+
+      <div className={styles.prompts} role="group" aria-label="Questions" data-coach="prompts">
+        {MCP_PROMPTS.map(prompt => (
+          <button key={prompt.key} type="button" className={styles.prompt} disabled={busy} onClick={() => suggest(prompt)}>
+            {prompt.label}
+          </button>
+        ))}
+      </div>
+
+      <form ref={composerRef} className={styles.composer} onSubmit={submit}>
+        <label className={styles.visuallyHidden} htmlFor="clipper-chat-box">
+          Message Claude
+        </label>
+        <textarea
+          id="clipper-chat-box"
+          className={styles.composerBox}
+          rows={2}
+          value={draft}
+          placeholder="Ask about your clips"
+          readOnly={typing}
+          onChange={event => setDraft(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === 'Enter' && !event.shiftKey) submit(event);
+          }}
+        />
+        <div className={styles.composerRow}>
+          <button
+            type="button"
+            className={styles.composerTool}
+            aria-expanded={toolsOpen}
+            aria-controls="clipper-tools"
+            onClick={() => setToolsOpen(open => !open)}
+          >
+            <Icon name="sliders" className={styles.composerToolIcon} />
+            <span>{MCP_TOOLS.length} tools</span>
+          </button>
+          <button type="submit" className={styles.send} disabled={busy || !draft.trim()} aria-label="Send">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 13V3.5M3.8 7.4 8 3.2l4.2 4.2" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </div>
+        {toolsOpen && (
+          <div id="clipper-tools" className={styles.toolMenu} role="region" aria-label="Clipper's tools">
+            {TOOL_GROUPS.map(group => (
+              <div key={group.title} className={styles.toolGroup}>
+                <p className={styles.toolGroupTitle}>{group.title}</p>
+                <ul>
+                  {group.tools.map(([name, label]) => (
+                    <li key={name} title={name}>
+                      <span>{label}</span>
+                      <code>{name}</code>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        )}
+      </form>
+      <p className={styles.mcpNote}>Scripted demo · answers use the clips on screen</p>
+    </section>
+  );
+}
+
 // The sentence under the laptop: what to do next, for the step the visitor is on
-function instruction(state, seen, panelKey = PANEL_HOTKEY) {
+function instruction(state, seen) {
   const { key } = currentStep(state, seen);
   const shelf = state.panel;
-  const openFirst = `open the shelf (${panelKey}, or the clip icon at the top right)`;
-  if (state.stackWindow && state.stack.length) return `Click Paste Next: the stack pastes into Paste here.txt in order (or press ${STACK_HOTKEY}).`;
+  const openFirst = `open the shelf (${PANEL_HOTKEY}, or the clip icon at the top right)`;
+  if (state.stackWindow) return `Click Paste Next: the stack pastes into Paste here.txt in order (or press ${STACK_HOTKEY}).`;
   switch (key) {
     case 'copy':
       return 'Click Copy next to “Ship the sticky cart today”. On a real Mac this is just ⌘C: Clipper keeps everything you copy.';
     case 'open':
       // If Clipper itself runs on the visitor's Mac, it takes ⇧⌘V before the browser sees it: ⌃⇧V always reaches the demo
-      return `Now open Clipper’s shelf: press ${panelKey}${panelKey === PANEL_HOTKEY ? ' (or ⌃⇧V)' : ''}, or click the clip icon in the menu bar (top right).`;
+      return `Now open Clipper’s shelf: press ${PANEL_HOTKEY} (or ⌃⇧V), or click the clip icon in the menu bar (top right).`;
     case 'paste': {
       // Clear History can take the clip away again: copy it back first
       if (!state.items.some(i => i.sampleKey === FIELD_WANTS[0].key)) {
