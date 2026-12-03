@@ -71,6 +71,10 @@ export const TOUR_START = {
   dragging: false,
 };
 
+// The steps about the wheels themselves: only on these does a wheel say "again for more" under its rim. Later the
+// job is to pick something, and a second label beside the tip would only crowd it
+const WHEEL_STEPS = new Set(['wheels', 'page', 'convert']);
+
 export function tourStep(tour) {
   const done = {
     drag: tour.opened,
@@ -137,10 +141,11 @@ export function irisCoach(tour, { touch, keymap = KEYMAPS.mac }) {
   const base = { index, dock: '[data-coach="files"]', avoid: ['[data-coach="wheel"]', '[data-coach="wheel"] p', '[data-coach="wheel"] p', '[data-file]'] };
   const onWheel = { target: '[data-coach="wheel"]', ring: false };
 
-  // Bring the visitor to `kind`'s wheel, then glow `petal` on it
+  // Bring the visitor to `kind`'s wheel, then glow `petal` on it (no `petal`: any of them will do, so none glows)
   const onWheelOf = (kind, petal, closed) => {
-    const pick = open?.mode === 'click' || touch ? `${verb} ${petal}` : `Let go over ${petal}`;
-    if (open && open.kind === kind) return { ...base, ...onWheel, glow: petal, title: pick };
+    const name = petal ?? 'any format';
+    const pick = open?.mode === 'click' || touch ? `${verb} ${name}` : `Let go over ${name}`;
+    if (open && open.kind === kind) return { ...base, ...onWheel, glow: petal ?? undefined, title: pick };
     if (open && dragging) return { ...base, ...onWheel, title: `Press ${KEY(kind)} for ${KIND_NAME[kind]}` };
     if (open || touch) return { ...base, target: kindButton(kind), title: `${verb} ${KIND_NAME[kind]} up here` };
     return { ...base, target: fileIcon, ...closed };
@@ -168,13 +173,8 @@ export function irisCoach(tour, { touch, keymap = KEYMAPS.mac }) {
       return { ...base, target: fileIcon, title: `Drag aurora.png, hold ${KEY('convert')}`, body: `Then press ${KEY('convert')} again.` };
     }
     case 'convert':
-      // JPEG is on Convert's first page: from the second, the same key again comes back round
-      if (open?.kind === 'convert' && open.page !== 0) {
-        return dragging
-          ? { ...base, ...onWheel, title: `Press ${KEY('convert')} again`, body: 'Back to JPEG.' }
-          : { ...base, target: kindButton('convert'), title: `${verb} Convert again`, body: 'Back to JPEG.' };
-      }
-      return onWheelOf('convert', 'JPEG', { title: `Drag aurora.png, hold ${KEY('convert')}`, body: 'Let go over JPEG.' });
+      // Any format counts, on either page
+      return onWheelOf('convert', null, { title: `Drag aurora.png, hold ${KEY('convert')}`, body: 'Let go over any format.' });
     case 'tools':
       return onWheelOf(
         'tools',
@@ -193,7 +193,8 @@ export function irisCoach(tour, { touch, keymap = KEYMAPS.mac }) {
       }
       return { ...base, target: '[data-coach="files"]', ring: false, title: 'Select a few files', body: touch ? 'Tap one, then another.' : `Drag a box, or press ${keymap.selectAll}.` };
     default:
-      return { ...base, target: null, title: 'That’s the tour' };
+      // The end leads somewhere: the real app doing the same things
+      return { ...base, target: '[data-coach="watch"]', title: 'That’s Iris', body: 'Now watch the real app.' };
   }
 }
 
@@ -309,7 +310,13 @@ export default function IrisDemo({ project }) {
           <button type="button" className={frames.mode} aria-pressed={view === 'try'} onClick={() => setView('try')}>
             Try it
           </button>
-          <button type="button" className={frames.mode} aria-pressed={view === 'real'} onClick={() => setView('real')}>
+          <button
+            type="button"
+            className={frames.mode}
+            data-coach="watch"
+            aria-pressed={view === 'real'}
+            onClick={() => setView('real')}
+          >
             Watch the real app
           </button>
         </div>
@@ -358,7 +365,8 @@ export default function IrisDemo({ project }) {
                     onTour={onTour}
                     glowItem={coach?.glow}
                     keymap={keymap}
-                    moreHint={Boolean(coach)}
+                    moreHint={Boolean(coach) && WHEEL_STEPS.has(tourStep(tour).key)}
+                    tipsOn={Boolean(coach)}
                     touch={touch}
                   />
                   {/* With the tips hidden, the one-line reminder comes back: the keys are the part a
