@@ -4,6 +4,7 @@ import { useState } from 'react';
 import frames from '../casa/pdp-viewer.module.css';
 import { ChannelPage } from './channel-page';
 import { CHANNEL } from './channel-data';
+import { PipelineStages } from './pipeline-stages';
 import { TelegramChat } from './telegram-chat';
 import styles from './pipeline-demo.module.css';
 
@@ -17,6 +18,8 @@ export default function PipelineDemo({ active = true }) {
   // on every tap is theirs
   const [autoplay, setAutoplay] = useState(true);
   const takeOver = () => setAutoplay(false);
+  // Where the phone's review stands, for the stage row
+  const [progress, setProgress] = useState({ phase: 'review', step: -1, reason: null });
 
   return (
     <div
@@ -25,6 +28,7 @@ export default function PipelineDemo({ active = true }) {
       onKeyDownCapture={takeOver}
       onWheelCapture={takeOver}
     >
+      <PipelineStages progress={progress} />
       <div className={frames.stage}>
         <figure className={frames.device} data-frame="laptop">
           <div className={frames.bezel}>
@@ -42,6 +46,7 @@ export default function PipelineDemo({ active = true }) {
                 autoplay={autoplay}
                 onPublished={id => setPublished({ id, key: Date.now() })}
                 onReset={() => setPublished(null)}
+                onProgress={setProgress}
               />
             </div>
           </div>

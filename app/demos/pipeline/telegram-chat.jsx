@@ -25,7 +25,8 @@ const AUTO_START_MS = 2600;
 const AUTO_PRESS_MS = 450;
 const AUTO_REASON_MS = 1500;
 const AUTO_REPLAY_MS = 6500;
-const AUTO_REASON = 'weak_hook';
+// The run's own caption names Djokovic on a Kyrgios clip: the reason a reviewer would pick
+const AUTO_REASON = 'bad_metadata';
 
 const reducedMotion = () =>
   typeof window !== 'undefined' &&
@@ -36,7 +37,13 @@ const reducedMotion = () =>
 // pipeline runs and then calls onPublished, Reject asks why, as the bot does.
 // phase: review -> publishing -> published | review -> why -> rejected
 // autoplay: true until the visitor interacts; the chat then taps its own keys in a loop
-export function TelegramChat({ active = true, autoplay = false, onPublished, onReset }) {
+export function TelegramChat({
+  active = true,
+  autoplay = false,
+  onPublished,
+  onReset,
+  onProgress,
+}) {
   const [phase, setPhase] = useState('review');
   const [step, setStep] = useState(-1);
   const [reason, setReason] = useState(null);
@@ -119,6 +126,12 @@ export function TelegramChat({ active = true, autoplay = false, onPublished, onR
   };
 
   const other = () => showToast('In this demo: Approve or Reject');
+
+  // Tell the stage row above the devices where the run stands
+  useEffect(() => {
+    onProgress?.({ phase, step, reason });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, step, reason]);
 
   // Autoplay: tap through one review, wait on the outcome, start the next run
   useEffect(() => {
