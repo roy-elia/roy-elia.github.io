@@ -666,7 +666,7 @@ test('approving in the pipeline chat publishes the Short on the laptop', async (
   // The laptop pins the approved Short on Home, and the Shorts grid marks its card
   await expect(laptop.getByText('Just published from Telegram')).toBeVisible();
   await expect(
-    laptop.getByRole('button', { name: /^Play "Alcaraz slices forehand crosscourt/ })
+    laptop.getByRole('button', { name: /^Play "Kyrgios slices past Alcaraz/ })
   ).toBeVisible();
   await laptop.getByRole('button', { name: 'Find in Shorts' }).click();
   await expect(laptop.locator('li button[data-new="true"]')).toBeVisible();

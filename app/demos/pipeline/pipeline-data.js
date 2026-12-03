@@ -25,15 +25,30 @@ export const TOP_PIPELINE_SHORT = {
 // (services/telegram.py, approval_worker.py, services/brief_revision.py). The creator's
 // handle and the channel ID are left out.
 
-// The Short under review: a real run on the channel, published after this approval. It is
-// on the channel's Shorts tab (channel-data.js), where the laptop finds it.
+// The Short under review: the pipeline's own most viewed Short (TOP_PIPELINE_SHORT), and
+// the approval it really went through. Title, caption, hashtags and privacy are copied from
+// that run's brief (render remotion-f7a9fd653783, logged in
+// runs/com.alcarazattack.pipeline.tiktok-to-youtube.stdout.log); the publish ledger holds
+// its approval digest. The caption names Djokovic, as the run's own metadata did. It is on
+// the channel's Shorts tab (channel-data.js), where the laptop finds it.
 export const REVIEW = {
-  id: 'yTkmdnpiO8w',
-  title: 'Alcaraz slices forehand crosscourt 🔥',
-  caption: 'Alcaraz vs Medvedev.\nAlcaraz slices forehand crosscourt.',
-  hashtags: '#Alcaraz #Medvedev #IndianWells #tennis #shorts',
-  duration: '0:21', // ceil(20.373 s), as sendVideo is given it
+  id: TOP_PIPELINE_SHORT.id,
+  title: TOP_PIPELINE_SHORT.title,
+  caption: 'Alcaraz vs Djokovic.\nWho takes this one?',
+  hashtags: '#Alcaraz #Djokovic #kyrgios #tennis #shorts',
+  duration: '0:30', // duration_seconds 30.0 in the publish ledger
   sizeLabel: '1080×1920',
+};
+
+// What each stage did on this run, from the same log (thread 8d6c9305…, Aug 23, 2026). The
+// stage row plays these before the approval reaches the phone. Source handles are left out.
+export const RUN_FACTS = {
+  scout: 'searched 2 TikTok source accounts; top clip scored 722,850 for engagement',
+  strategy: 'one clip, a 30-second cut, hook “Kyrgios slices past Alcaraz!”',
+  render: 're-encoded HEVC to H.264 and scanned 32 s of source for watermarks',
+  trend_intelligence: 'built a metadata trend profile for tennis Shorts',
+  optimize: 'wrote the title, caption, 5 hashtags and 10 tags',
+  approval: 'sent the render to Telegram for a person to review',
 };
 
 // telegram.py -> _build_approval_caption (YouTube Shorts, queue off, a revision left)
@@ -52,9 +67,8 @@ export const DETAILS_TITLE = '[APPROVAL] Exact post details';
 export const DETAILS_ACTION = 'Approval action: publish to YouTube immediately.';
 export const DETAILS_LINES = [
   ['Privacy', 'public'],
-  ['Altered or synthetic media', 'no'],
   ['Title', REVIEW.title],
-  ['Caption', 'Alcaraz vs Medvedev. Alcaraz slices forehand crosscourt.'],
+  ['Caption', 'Alcaraz vs Djokovic. Who takes this one?'],
   ['Hashtags', REVIEW.hashtags],
 ];
 

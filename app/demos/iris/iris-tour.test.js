@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TOUR, TOUR_START, irisCoach, tourReduce, tourStep } from './iris-demo';
+import { KEYMAPS, detectOs, kindForKey } from './keymap';
 
 const play = (...events) => events.reduce(tourReduce, TOUR_START);
 const desk = tour => irisCoach(tour, { touch: false });
@@ -9,7 +10,7 @@ const allThree = [wheel('convert'), { type: 'switch', kind: 'tools' }, { type: '
 describe('Iris tour', () => {
   it('starts on the drag step, ringing aurora.png, with the tip docked in Finder', () => {
     expect(tourStep(TOUR_START).key).toBe('drag');
-    expect(desk(TOUR_START).target).toBe('[data-file="aurora"]');
+    expect(desk(TOUR_START).target).toBe('[data-file="aurora"] [data-coach-icon]');
     expect(desk(TOUR_START).dock).toBe('[data-coach="files"]');
     expect(desk(TOUR_START).title).toContain('⇧');
   });
@@ -29,7 +30,7 @@ describe('Iris tour', () => {
     expect(desk(tour).title).toBe('Press ⇧ for Convert');
     tour = tourReduce(tour, { type: 'switch', kind: 'convert' });
     expect(desk(tour).title).toBe('Press ⇧ again');
-    expect(desk(tour).body).toContain('more options');
+    expect(desk(tour).body).toContain('shows more');
     tour = tourReduce(tour, { type: 'page' });
     tour = tourReduce(tour, wheel('convert', { page: 1 }));
     expect(tourStep(tour).key).toBe('convert');
@@ -63,7 +64,9 @@ describe('Iris tour', () => {
     tour = tourReduce(tour, { type: 'run', kind: 'actions', count: 1 });
     expect(tourStep(tour).key).toBe('actions');
     tour = tourReduce(tour, { type: 'select', count: 3 });
-    expect(desk(tour).target).toBe('[data-coach="files"] [data-selected]');
+    // Every file is selected: no ring round just one of them
+    expect(desk(tour).ring).toBe(false);
+    expect(desk(tour).title).toBe('Drag them, hold ⌃');
     tour = tourReduce(tour, wheel('convert', { count: 3 }));
     expect(desk(tour).title).toBe('Press ⌃ for Actions');
     tour = tourReduce(tour, { type: 'switch', kind: 'actions' });
@@ -91,6 +94,29 @@ describe('Iris tour', () => {
     expect(irisCoach(tour, { touch: true }).target).toBe('[data-coach-kind="tools"]');
     expect(irisCoach(play(...allThree), { touch: true }).title).toBe('Tap Convert');
     expect(irisCoach(TOUR_START, { touch: true }).title).not.toContain('⇧');
+  });
+
+  it('on a PC, says Shift, Ctrl and Alt, and those keys open the wheels', () => {
+    const pc = tour => irisCoach(tour, { touch: false, keymap: KEYMAPS.pc });
+    expect(pc(TOUR_START).title).toBe('Drag aurora.png, hold Shift');
+    expect(pc(play(wheel('convert'))).title).toBe('Now press Ctrl, then Alt');
+    expect(pc(play(...allThree, { type: 'page' }, { type: 'run', kind: 'convert', count: 1 }, { type: 'wheel', open: false })).title).toBe(
+      'Drag aurora.png, hold Ctrl'
+    );
+    expect(kindForKey(KEYMAPS.pc, 'Control')).toBe('tools');
+    expect(kindForKey(KEYMAPS.pc, 'Alt')).toBe('actions');
+    expect(kindForKey(KEYMAPS.pc, 'Meta')).toBeUndefined();
+    expect(kindForKey(KEYMAPS.mac, 'Meta')).toBe('tools');
+  });
+
+  it('tells a Mac from a PC', () => {
+    expect(detectOs({ userAgentData: { platform: 'Windows' } })).toBe('pc');
+    expect(detectOs({ platform: 'Win32' })).toBe('pc');
+    expect(detectOs({ platform: 'Linux x86_64' })).toBe('pc');
+    expect(detectOs({ userAgentData: { platform: 'macOS' } })).toBe('mac');
+    expect(detectOs({ platform: 'MacIntel' })).toBe('mac');
+    expect(detectOs({ platform: 'iPhone' })).toBe('mac');
+    expect(detectOs(undefined)).toBe('mac');
   });
 
   it('has a label for every step', () => {

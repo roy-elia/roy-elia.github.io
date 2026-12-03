@@ -18,7 +18,8 @@ export const LEAN = 7;
 export const WELL = 84;
 export const PER_PAGE = 8;
 
-// Shift opens Convert, Command opens Tools, Control opens Actions
+// Shift opens Convert, Command opens Tools, Control opens Actions in the Mac app; the demo reads each computer's own
+// keys from keymap.js (Shift, Ctrl and Alt on a PC)
 export const KINDS = [
   { id: 'convert', title: 'Convert', key: 'Shift', symbol: '⇧' },
   { id: 'tools', title: 'Tools', key: 'Meta', symbol: '⌘' },

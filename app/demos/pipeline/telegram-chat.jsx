@@ -21,11 +21,12 @@ const STEP_MS = 750;
 const TOAST_MS = 1400;
 // Autoplay: until the visitor touches the demo it reviews the Short by itself, approving on
 // even runs and rejecting on odd ones, so both outcomes show without a tap
-const AUTO_START_MS = 2600;
+const AUTO_START_MS = 3400;
 const AUTO_PRESS_MS = 450;
 const AUTO_REASON_MS = 1500;
 const AUTO_REPLAY_MS = 6500;
-const AUTO_REASON = 'weak_hook';
+// The run's own caption names Djokovic on a Kyrgios clip: the reason a reviewer would pick
+const AUTO_REASON = 'bad_metadata';
 
 const reducedMotion = () =>
   typeof window !== 'undefined' &&
@@ -36,13 +37,24 @@ const reducedMotion = () =>
 // pipeline runs and then calls onPublished, Reject asks why, as the bot does.
 // phase: review -> publishing -> published | review -> why -> rejected
 // autoplay: true until the visitor interacts; the chat then taps its own keys in a loop
-export function TelegramChat({ active = true, autoplay = false, onPublished, onReset }) {
+export function TelegramChat({
+  active = true,
+  autoplay = false,
+  arrived = true,
+  onPublished,
+  onReset,
+  onProgress,
+}) {
   const [phase, setPhase] = useState('review');
   const [step, setStep] = useState(-1);
   const [reason, setReason] = useState(null);
   const [toast, setToast] = useState(null);
   // The key autoplay is about to tap, drawn pressed so the tap reads as a tap
   const [pressing, setPressing] = useState(null);
+  // The banner Telegram shows when the approval arrives, and the Short playing in it
+  const [banner, setBanner] = useState(false);
+  const [videoOn, setVideoOn] = useState(false);
+  const [videoReady, setVideoReady] = useState(false);
   const runs = useRef(0);
   // Autoplay never moves focus: only a visitor's own tap does
   const autoRef = useRef(autoplay);
@@ -50,6 +62,8 @@ export function TelegramChat({ active = true, autoplay = false, onPublished, onR
   const timers = useRef([]);
   const chatRef = useRef(null);
   const approveRef = useRef(null);
+  const keyboardRef = useRef(null);
+  const requestRef = useRef(null);
   const reasonRef = useRef(null);
   const endRef = useRef(null);
   const statusRef = useRef(null);
@@ -67,15 +81,30 @@ export function TelegramChat({ active = true, autoplay = false, onPublished, onR
     timers.current.push(setTimeout(() => setToast(null), TOAST_MS));
   }, []);
 
-  // Keep the newest message in view, scrolling the chat only (never the page)
+  // Scroll the chat only, never the page. Layout offsets, not on-screen boxes: the bubbles
+  // may still be rising into place.
+  const scrollChat = top =>
+    chatRef.current?.scrollTo({ top, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  const keysInView = () => {
+    const chat = chatRef.current;
+    const keys = keyboardRef.current;
+    if (chat && keys) scrollChat(keys.offsetTop + keys.offsetHeight + 12 - chat.clientHeight);
+  };
+
+  // Keep the newest message in view. In review the request and its keys don't fit on screen
+  // together: autoplay opens on the Short playing and scrolls to the keys before it taps;
+  // a visitor gets the keys straight away.
   useEffect(() => {
     const chat = chatRef.current;
     if (!chat) return;
-    chat.scrollTo({
-      top: chat.scrollHeight,
-      behavior: reducedMotion() ? 'auto' : 'smooth',
-    });
-  }, [phase, step]);
+    if (phase === 'review' && keyboardRef.current) {
+      if (autoRef.current && requestRef.current) scrollChat(requestRef.current.offsetTop - 8);
+      else keysInView();
+      return;
+    }
+    scrollChat(chat.scrollHeight);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, step, arrived]);
 
   const approve = () => {
     clear();
@@ -120,9 +149,29 @@ export function TelegramChat({ active = true, autoplay = false, onPublished, onR
 
   const other = () => showToast('In this demo: Approve or Reject');
 
+  // Tell the stage row above the devices where the run stands
+  useEffect(() => {
+    onProgress?.({ phase, step, reason });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, step, reason]);
+
+  // The approval lands: a notification while autoplay runs, and the Short starts playing
+  // (once: it keeps playing, muted, through later runs)
+  useEffect(() => {
+    if (!arrived || !active) return undefined;
+    if (!reducedMotion()) setVideoOn(true);
+    if (!autoRef.current || reducedMotion()) return undefined;
+    setBanner(true);
+    const timer = setTimeout(() => setBanner(false), 2600);
+    return () => {
+      clearTimeout(timer);
+      setBanner(false);
+    };
+  }, [arrived, active]);
+
   // Autoplay: tap through one review, wait on the outcome, start the next run
   useEffect(() => {
-    if (!active || !autoplay || reducedMotion()) return undefined;
+    if (!active || !autoplay || !arrived || reducedMotion()) return undefined;
     const pending = [];
     const at = (ms, fn) => pending.push(setTimeout(fn, ms));
     const tap = (ms, key, fn) => {
@@ -134,6 +183,7 @@ export function TelegramChat({ active = true, autoplay = false, onPublished, onR
     };
     if (phase === 'review') {
       const rejectRun = runs.current % 2 === 1;
+      at(AUTO_START_MS - 900, keysInView);
       tap(AUTO_START_MS, rejectRun ? 'reject' : 'approve', rejectRun ? reject : approve);
     } else if (phase === 'why') {
       const picked = REJECT_REASONS.find(item => item.id === AUTO_REASON);
@@ -150,7 +200,7 @@ export function TelegramChat({ active = true, autoplay = false, onPublished, onR
     };
     // The handlers are rebuilt each render but read only refs and setters
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, autoplay, phase]);
+  }, [active, autoplay, arrived, phase]);
 
   // Move focus to what replaced the control that was just pressed
   useEffect(() => {
@@ -201,9 +251,15 @@ export function TelegramChat({ active = true, autoplay = false, onPublished, onR
         aria-label="Telegram chat with the pipeline bot"
       >
         <p className={styles.day}>Today</p>
+        {!arrived && <p className={styles.day}>The pipeline is preparing a Short…</p>}
 
         {/* The review: the render as a video, the approval caption, its keyboard */}
-        <article className={styles.bubble} aria-label="Approval request">
+        <article
+          ref={requestRef}
+          className={styles.bubble}
+          aria-label="Approval request"
+          hidden={!arrived}
+        >
           <div className={styles.video}>
             <img
               className={styles.videoBlur}
@@ -217,10 +273,22 @@ export function TelegramChat({ active = true, autoplay = false, onPublished, onR
               alt={`The render under review: ${REVIEW.title}`}
               decoding="async"
             />
+            {/* The Short itself, muted and looping, in YouTube's own player */}
+            {videoOn && (
+              <iframe
+                className={styles.videoLive}
+                data-ready={videoReady || undefined}
+                src={`https://www.youtube-nocookie.com/embed/${REVIEW.id}?autoplay=1&mute=1&loop=1&playlist=${REVIEW.id}&controls=0&playsinline=1&rel=0&modestbranding=1&disablekb=1`}
+                title={`${REVIEW.title}, playing muted`}
+                allow="autoplay; encrypted-media"
+                tabIndex={-1}
+                onLoad={() => setVideoReady(true)}
+              />
+            )}
             <span className={styles.videoMeta} aria-hidden>
               {REVIEW.duration}
             </span>
-            <span className={styles.videoPlay} aria-hidden />
+            {!videoReady && <span className={styles.videoPlay} aria-hidden />}
           </div>
           <div className={styles.text}>
             <p>{APPROVAL_TITLE}</p>
@@ -240,8 +308,14 @@ export function TelegramChat({ active = true, autoplay = false, onPublished, onR
           </div>
         </article>
 
-        {phase === 'review' && (
-          <div className={styles.keyboard} data-hinted role="group" aria-label="Review">
+        {phase === 'review' && arrived && (
+          <div
+            ref={keyboardRef}
+            className={styles.keyboard}
+            data-hinted
+            role="group"
+            aria-label="Review"
+          >
             <div className={styles.row}>
               <button
                 ref={approveRef}
@@ -305,6 +379,7 @@ export function TelegramChat({ active = true, autoplay = false, onPublished, onR
           ref={statusRef}
           tabIndex={-1}
           className={styles.bubble}
+          hidden={!arrived}
           aria-live="polite"
           aria-label={statusLines ? 'Pipeline update' : 'Exact post details'}
         >
@@ -400,6 +475,16 @@ export function TelegramChat({ active = true, autoplay = false, onPublished, onR
           </span>
         )}
       </footer>
+
+      {banner && (
+        <div className={styles.banner} aria-hidden>
+          <img src={CHANNEL.avatar} alt="" />
+          <span>
+            <b>AlcarazAttack</b>
+            <span>{APPROVAL_TITLE}</span>
+          </span>
+        </div>
+      )}
 
       <p className={styles.toastRegion} role="status">
         {toast && (

@@ -8,7 +8,8 @@ import styles from './coach.module.css';
 
 // Shortcuts in the coach's words show as keycaps
 // Combos first, so ⇧⌘V is one keycap, not three
-const KEY_RUN = /(⌃⇧V|⇧⌘V|⇧⌘C|⌥⌘V|⌘V|⌘C|⌘A|⇧|⌘|⌃|⌥)/;
+// A PC's words count too (Shift, Ctrl, Alt), so the Iris tour can show the keys the visitor's own keyboard has
+const KEY_RUN = /(⌃⇧V|⇧⌘V|⇧⌘C|⌥⌘V|⌘V|⌘C|⌘A|Ctrl\+A|Ctrl\+V|⇧|⌘|⌃|⌥|\bShift\b|\bCtrl\b|\bAlt\b)/;
 export function withKeys(text) {
   return text.split(KEY_RUN).map((part, i) =>
     KEY_RUN.test(part) ? (
@@ -36,9 +37,14 @@ export function Coach({ coach, total, docked = false, style, side, arrow, peek, 
       data-testid={docked ? `${testId}-docked` : testId}
     >
       {!docked && arrow !== undefined && <span className={styles.coachArrow} style={{ '--arrow': `${arrow}px` }} aria-hidden="true" />}
-      <p className={styles.coachTitle}>{withKeys(coach.title)}</p>
+      {/* The step count sits quietly at the title's end: one line to read, not a card with a footer */}
+      <p className={styles.coachTitle}>
+        <span>{withKeys(coach.title)}</span>
+        <span className={styles.coachCount} aria-label={done ? 'Tour done' : `Step ${coach.index + 1} of ${total}`}>
+          {done ? 'Done' : `${coach.index + 1} of ${total}`}
+        </span>
+      </p>
       {coach.body && <p className={styles.coachBody}>{withKeys(coach.body)}</p>}
-      <p className={styles.coachFoot}>{done ? 'Tour done' : `Step ${coach.index + 1} of ${total}`}</p>
     </aside>
   );
 }
@@ -175,7 +181,15 @@ export function useCoachLayout({ on, coach, root, desktop, card, keep = '', busy
           // data-coach-shape="round" (a radial wheel): a circle, whatever the element's own corners
           const round = el.getAttribute('data-coach-shape') === 'round';
           const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 6;
-          ring = { x: t.x - 4, y: t.y - 4, w: t.w + 8, h: t.h + 8, r: round ? (Math.min(t.w, t.h) + 8) / 2 : Math.min(radius + 4, 22) };
+          // Drawn 3px outside the target and following its corners, as macOS draws a focus ring
+          const o = 3;
+          ring = {
+            x: Math.round(t.x - o),
+            y: Math.round(t.y - o),
+            w: Math.round(t.w + o * 2),
+            h: Math.round(t.h + o * 2),
+            r: round ? Math.round((Math.min(t.w, t.h) + o * 2) / 2) : Math.min(Math.round(radius + o), 20),
+          };
         }
       }
       const c = card.current;
@@ -195,8 +209,13 @@ export function useCoachLayout({ on, coach, root, desktop, card, keep = '', busy
             .map(n => n.getBoundingClientRect())
             .filter(r => r.width)
             .map(r => ({ x: r.left - rb.left, y: r.top - rb.top, r: r.right - rb.left, b: r.bottom - rb.top }));
-          const clear = spot => !blockers.some(r => spot.x < r.r && spot.x + cw > r.x && spot.y < r.b && spot.y + ch > r.y);
-          const spot = spots.find(clear) ?? spots[0];
+          // The first spot clear of every blocker; when none is (a big wheel on a small screen), the one that covers least
+          const covered = spot =>
+            blockers.reduce(
+              (sum, r) => sum + Math.max(0, Math.min(spot.x + cw, r.r) - Math.max(spot.x, r.x)) * Math.max(0, Math.min(spot.y + ch, r.b) - Math.max(spot.y, r.y)),
+              0
+            );
+          const spot = spots.find(s => covered(s) === 0) ?? spots.reduce((best, s) => (covered(s) < covered(best) ? s : best));
           pop = { x: Math.round(spot.x), y: Math.round(spot.y), docked: true };
         } else if (t && (ring || noRing)) {
           const inDesk = deskEl.contains(el);

@@ -271,3 +271,48 @@
     animation: none;
   }
 }
+
+/* The tour's "press again for more": a small label in the wheel's own glass, just under the rim (above it when the
+   wheel sits low on the screen). It arrives after the wheel has opened, so the spring stays the wheel's moment. */
+.more {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + var(--d) / 2 + 10px);
+  margin: 0;
+  padding: 4px 10px;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 18px;
+  color: #1d1d1f;
+  border-radius: 999px;
+  background: rgb(250 250 252 / 0.86);
+  backdrop-filter: blur(18px) saturate(1.6);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow:
+    0 0 0 0.5px rgb(40 32 90 / 0.16),
+    0 4px 12px -2px rgb(40 32 90 / 0.18);
+  translate: -50% 0;
+  animation: moreIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) 0.3s both;
+
+  &[data-above] {
+    top: auto;
+    bottom: calc(50% + var(--d) / 2 + 10px);
+  }
+}
+
+@keyframes moreIn {
+  from {
+    opacity: 0;
+    translate: -50% -4px;
+  }
+}
+
+.wheel[data-reduced] .more {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .more {
+    animation: none;
+  }
+}

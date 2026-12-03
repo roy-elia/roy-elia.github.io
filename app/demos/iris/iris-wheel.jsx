@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useId, useRef, useState } from 'react';
 import { Symbol } from './iris-icons';
+import { withKeys } from '../coach';
 import {
   CORNER,
   DESIGN,
@@ -59,6 +60,8 @@ export const IrisWheel = forwardRef(function IrisWheel(
     onTurnPage,
     glow,
     turns = 0,
+    more,
+    moreAbove,
     style,
   },
   ref
@@ -313,6 +316,13 @@ export const IrisWheel = forwardRef(function IrisWheel(
           />
         )}
       </div>
+
+      {/* The tour's reminder that this wheel has another page, on the wheel itself where the eye already is */}
+      {more && pageCount > 1 && (
+        <p className={styles.more} data-above={moreAbove || undefined} aria-hidden>
+          {withKeys(more)}
+        </p>
+      )}
     </div>
   );
 });
