@@ -13,6 +13,7 @@ import {
   relative,
   sampleToCopy,
   visibleItems,
+  promptFor,
 } from './clipper-model';
 
 const at = 1_700_000_000_000;
@@ -125,5 +126,17 @@ describe('shelf controls and typing', () => {
     s = reducer(s, { type: 'type', text: 'i' });
     s = reducer(s, { type: 'type', back: true });
     expect(s.typed).toEqual({ 1: 'h' });
+  });
+
+  it('answers a typed question with the prompt it means, and anything else without a tool call', () => {
+    expect(promptFor('whats my api key').key).toBe('secret');
+    expect(promptFor('show my pinboards').tool).toBe('list_pinboards');
+    expect(promptFor('save “ship friday” as a clip').args).toEqual({ text: 'ship friday' });
+    expect(promptFor('   ')).toBeNull();
+    const other = promptFor('hello there');
+    expect(other.tool).toBeNull();
+    const s = run(initialState(at), { type: 'mcp', prompt: other }, { type: 'mcp', prompt: other });
+    expect(s.mcp[1].answer).toMatch(/Try one of the suggestions/);
+    expect(new Set(s.mcp.map(e => e.id)).size).toBe(2);
   });
 });
