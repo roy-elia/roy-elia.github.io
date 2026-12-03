@@ -358,8 +358,14 @@
     background: rgb(48 70 95 / 0.95);
   }
 
-  &:active {
+  &:active,
+  &[data-pressed] {
     transform: scale(0.97);
+  }
+
+  /* Autoplay's tap: the key lights up as a finger would make it */
+  &[data-pressed] {
+    background: #4a7fb3;
   }
 
   &:focus-visible {
