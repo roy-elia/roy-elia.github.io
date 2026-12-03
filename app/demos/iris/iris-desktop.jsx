@@ -152,6 +152,8 @@ export function IrisDesktop({
   keymap = KEYMAPS.mac,
   moreHint = false,
   touch = false,
+  // The tour's tips are up: they already name the keys, so the drag's own key reminder stays away
+  tipsOn = false,
 }) {
   // The wheel keys for this computer (Mac or PC), read by the key listeners without re-binding them
   const keymapRef = useRef(keymap);
@@ -1439,7 +1441,7 @@ export function IrisDesktop({
             <span className={styles.badge}>{ghostFiles.length}</span>
           )}
           <span className={styles.ghostName}>{ghostFiles[0].name}</span>
-          {ghost.mouse && !wheel && (
+          {ghost.mouse && !wheel && !tipsOn && (
             <span className={styles.keyHint}>
               Hold <kbd>{keymap.convert.label}</kbd> <kbd>{keymap.tools.label}</kbd> or{' '}
               <kbd>{keymap.actions.label}</kbd>

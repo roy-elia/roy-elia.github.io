@@ -67,21 +67,25 @@ const PRIORITY = [
   'redact',
   'add bg',
   'adjust',
+  // Actions: the one the tour asks for stays on the first page
+  'zip',
 ];
 const RANK = new Map(PRIORITY.map((title, i) => [title, i]));
 
-// Splits segments into pages of at most PER_PAGE: the most-needed first, in the wheel's own
-// order; the rest follow on later pages, also in order
+// Splits segments into as few pages as fit PER_PAGE, evenly sized (9 is 5 + 4, never 8 + 1: a wheel with one
+// petal reads as broken): the most-needed first, in the wheel's own order; the rest follow, also in order
 export function pages(items) {
   if (items.length <= PER_PAGE) return [items];
+  const count = Math.ceil(items.length / PER_PAGE);
+  const size = Math.ceil(items.length / count);
   const rank = item => RANK.get(item.title.toLowerCase()) ?? Infinity;
   const ranked = items
     .map((item, i) => i)
     .sort((a, b) => rank(items[a]) - rank(items[b]) || a - b);
-  const first = new Set(ranked.slice(0, PER_PAGE));
+  const first = new Set(ranked.slice(0, size));
   const out = [items.filter((_, i) => first.has(i))];
   const rest = items.filter((_, i) => !first.has(i));
-  for (let i = 0; i < rest.length; i += PER_PAGE) out.push(rest.slice(i, i + PER_PAGE));
+  for (let i = 0; i < rest.length; i += size) out.push(rest.slice(i, i + size));
   return out;
 }
 

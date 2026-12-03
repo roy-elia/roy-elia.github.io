@@ -41,6 +41,7 @@ test('the Iris tour visits all three wheels and does one thing on each', async (
   await aurora.waitFor();
   const coach = page.getByTestId('iris-coach');
   const ring = page.getByTestId('iris-coach-ring');
+  const wheelEl = page.locator('[data-coach="wheel"]');
 
   await expect(coach).toContainText('1 of 7');
   await expect(ring).toHaveAttribute('data-target', '[data-file="aurora"] [data-coach-icon]');
@@ -62,28 +63,28 @@ test('the Iris tour visits all three wheels and does one thing on each', async (
   await page.keyboard.up('Control');
   await page.keyboard.down('Shift');
   await expect(coach).toContainText('Press ⇧ again');
+  await expect(wheelEl.locator('p')).toHaveText('Press ⇧ again for more');
   await page.keyboard.up('Shift');
   await page.keyboard.down('Shift');
-  const wheelEl = page.locator('[data-coach="wheel"]');
   await expect(wheelEl).toHaveAttribute('aria-label', /Convert wheel, page 2 of/);
   await expect(wheelEl).toHaveAttribute('data-fresh', 'true');
 
-  // JPEG is on the first page: ⇧ again comes back round
-  await expect(coach).toContainText('Back to JPEG');
-  await page.keyboard.up('Shift');
-  await page.keyboard.down('Shift');
-  await expect(coach).toContainText('Let go over JPEG');
-  // The petal to pick glows in the wheel's own lilac
-  await expect(page.locator('[data-coach-item="JPEG"]')).toHaveAttribute('data-glow', 'true');
-  await dropOn(page, 'JPEG');
+  // Any format counts, right here on the second page: nothing glows, the visitor picks
+  await expect(coach).toContainText('Let go over any format');
+  await expect(wheelEl.locator('[data-glow]')).toHaveCount(0);
+  await dropOn(page, 'BMP');
   await page.keyboard.up('Shift');
   await expect(page.getByText(/saved 1 file/)).toBeVisible();
 
   // ⌘ Tools: Compress
   await expect(coach).toContainText('Drag aurora.png, hold ⌘');
   await startDrag(page, aurora);
+  await page.mouse.move(400, 400, { steps: 4 });
+  await expect(page.getByText(/^Hold/)).toHaveCount(0);
   await page.keyboard.down('Meta');
   await expect(coach).toContainText('Let go over Compress');
+  // Past the wheel steps the wheel's own "again for more" label stays away, beside the tip
+  await expect(wheelEl.locator('p')).toHaveCount(0);
   await dropOn(page, 'Compress');
   await page.keyboard.up('Meta');
   await expect(coach).toContainText('Double-click aurora.png');
@@ -106,7 +107,9 @@ test('the Iris tour visits all three wheels and does one thing on each', async (
   await expect(page.locator('[data-coach-item="Zip"]')).toHaveAttribute('data-glow', 'true');
   await dropOn(page, 'Zip');
   await page.keyboard.up('Control');
-  await expect(coach).toContainText('That’s the tour');
+  // The end points at the real app
+  await expect(coach).toContainText('That’s Iris');
+  await expect(ring).toHaveAttribute('data-target', '[data-coach="watch"]');
 
   // Hide tips brings the old one-line hint back
   await page.getByRole('button', { name: 'Hide tips' }).click();
