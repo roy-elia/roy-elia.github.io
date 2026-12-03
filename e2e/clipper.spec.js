@@ -194,6 +194,8 @@ test('the coach points into a card menu, stays off the Paste Stack, and moves on
   await desktop.locator('[data-coach-copy="secret"]').click();
   await shelf();
   await panel.locator('[data-add-board]').click();
+  // The name field takes the focus a frame later
+  await expect(panel.getByLabel('New pinboard name')).toBeFocused();
   await page.keyboard.type('Keys');
   await page.keyboard.press('Enter');
   await panel.locator('[data-coach-card="0"] [data-card-index]').click({ button: 'right' });
