@@ -2,8 +2,14 @@
 // bottom-shelf design (github.com/roy-elia/clipper, branch feat/demo-record): ShelfView.swift, DesignTokens.swift,
 // PasteStack.swift, HistoryStore.swift and MCPHandler.swift.
 
-export const PANEL_HOTKEY = '⇧⌘V';
-export const STACK_HOTKEY = '⇧⌘C';
+// The keys the demo shows, for the visitor's own keyboard: Clipper's own on a Mac, Ctrl on a PC, which has no ⌘.
+// `own` is a Mac running the real Clipper, which takes ⇧⌘V and ⇧⌘C before the page sees them: ⌃⇧ reaches the demo.
+const MAC_KEYS = { panel: '⇧⌘V', stack: '⇧⌘C', copy: '⌘C', paste: '⌘V', add: '⌘K', pin: '⌃', enter: '↩', plain: '⌥↩' };
+const PC_KEYS = { panel: 'Ctrl+Shift+V', stack: 'Ctrl+Shift+C', copy: 'Ctrl+C', paste: 'Ctrl+V', add: 'Ctrl+K', pin: 'Ctrl+', enter: 'Enter', plain: 'Alt+Enter' };
+export function clipperKeys(os, { own = false } = {}) {
+  if (os === 'pc') return { ...PC_KEYS, os, own: false };
+  return { ...MAC_KEYS, ...(own ? { panel: '⌃⇧V', stack: '⌃⇧C' } : null), os: 'mac', own };
+}
 export const MCP_URL = 'http://127.0.0.1:47821/mcp';
 
 // HistoryStore.boardPalette, in the order new pinboards take them
