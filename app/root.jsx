@@ -16,6 +16,7 @@ import { VisuallyHidden } from '~/components/visually-hidden';
 import { Navbar } from '~/layouts/navbar';
 import { Progress } from '~/components/progress';
 import config from '~/config.json';
+import { analyticsScript } from './analytics';
 import styles from './root.module.css';
 import './reset.module.css';
 import './global.module.css';
@@ -106,6 +107,11 @@ export function Layout({ children }) {
         <Meta />
         <Links />
         <link rel="canonical" href={canonicalUrl} />
+        {config.umamiWebsiteId && (
+          <script
+            dangerouslySetInnerHTML={{ __html: analyticsScript(config.umamiWebsiteId) }}
+          />
+        )}
       </head>
       <body>
         {children}
