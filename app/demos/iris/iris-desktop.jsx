@@ -141,7 +141,7 @@ function useClock() {
  * wheel picked above the screen. A click, a tap or Enter opens it over the window instead.
  * Nothing is read or converted: outputs are names only.
  */
-export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onFirstUse }) {
+export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onFirstUse, onTour }) {
   const screenRef = useRef(null);
   const contentRef = useRef(null);
   const wheelRef = useRef(null);
@@ -202,6 +202,36 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
   const fileById = id => files.find(file => file.id === id);
   // A window or sheet over Finder: the Finder goes inactive and drags wait
   const modal = Boolean(meta || panel || look);
+
+  // The guided tour (iris-demo.jsx) follows what happens here: a wheel opening and closing, a switch to
+  // another wheel while one is open, a petal run, Quick Look, how many files are selected, and when a
+  // window or preview has the screen (the tour's tip steps aside then)
+  const tour = useRef(onTour);
+  tour.current = onTour;
+  const wheelOn = Boolean(wheel);
+  const wheelMode = wheel?.mode;
+  const wheelCount = wheel?.ids.length ?? 0;
+  useEffect(() => {
+    tour.current?.({ type: 'wheel', open: wheelOn, mode: wheelMode, count: wheelCount });
+  }, [wheelOn, wheelMode, wheelCount]);
+  const openedKind = useRef(null);
+  useEffect(() => {
+    if (!wheelOn) {
+      openedKind.current = null;
+      return;
+    }
+    if (openedKind.current === null) openedKind.current = wheelKind;
+    else if (wheelKind !== openedKind.current) {
+      openedKind.current = wheelKind;
+      tour.current?.({ type: 'switch', kind: wheelKind });
+    }
+  }, [wheelOn, wheelKind]);
+  useEffect(() => {
+    tour.current?.({ type: 'select', count: selected.length });
+  }, [selected.length]);
+  useEffect(() => {
+    tour.current?.({ type: 'busy', busy: modal || menuOpen });
+  }, [modal, menuOpen]);
 
   const wheelFiles = wheel ? wheel.ids.map(fileById).filter(Boolean) : [];
   const allItems = wheelFiles.length
@@ -352,6 +382,7 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
     if (!item || item.disabled || !ids) return;
     const sources = ids.map(fileById).filter(Boolean);
     if (!sources.length) return;
+    tour.current?.({ type: 'run', count: sources.length, item: item.id });
     closeWheel();
     if (item.opens) {
       open(item.opens, sources);
@@ -769,6 +800,7 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
     if (wheel) closeWheel();
     setSelected([file.id]);
     setLook(file.id);
+    tour.current?.({ type: 'look' });
   };
   const closeLook = () => {
     const id = look;
@@ -1198,6 +1230,7 @@ export function IrisDesktop({ wheelKind, onWheelKind, wheelRequest, reduced, onF
           <div
             ref={contentRef}
             className={styles.content}
+            data-coach="files"
             onPointerDown={onContentPointerDown}
             onPointerMove={onContentPointerMove}
             onPointerUp={onContentPointerUp}
