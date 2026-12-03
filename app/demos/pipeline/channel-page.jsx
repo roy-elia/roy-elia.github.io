@@ -397,7 +397,8 @@ export function ChannelPage({ active = true, published = null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, sort, shown >= shorts.length]);
 
-  // A Short published from the phone: pin it on Home, flag it, show the pop-up
+  // A Short published from the phone: the most viewed Short stays pinned; the new one shows
+  // in its own card under the pin, is flagged in the grids and gets the pop-up
   useEffect(() => {
     if (!published) {
       setFeatured(POPULAR[0]);
@@ -410,10 +411,18 @@ export function ChannelPage({ active = true, published = null }) {
     setPlayer(null);
     setTab('Home');
     setPlaylistId(null);
-    setFeatured(short);
+    setFeatured(POPULAR[0]);
     setFeaturedPlaying(false);
     setNotice(true);
-    scrollScreen(0);
+    // Bring the new card into view under the pin, once it has rendered
+    requestAnimationFrame(() => {
+      const card = rootRef.current?.querySelector('[data-just-published]');
+      const host = screen();
+      if (!card || !host) return;
+      const top =
+        card.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop;
+      scrollScreen(Math.max(0, top - host.clientHeight * 0.45));
+    });
     const timer = setTimeout(() => setNotice(false), 7000);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -574,6 +583,39 @@ export function ChannelPage({ active = true, published = null }) {
                 </a>
               </div>
             </section>
+
+            {newShort && (
+              <section
+                key={published.key}
+                className={styles.justPublished}
+                data-just-published
+                aria-label="Just published"
+              >
+                <button
+                  type="button"
+                  className={styles.justThumb}
+                  onClick={() => play([newShort], 0, 'Just published')}
+                  aria-label={`Play "${newShort.title}"`}
+                >
+                  <Thumb id={newShort.id} eager />
+                  <span className={styles.bigPlay} aria-hidden />
+                </button>
+                <div className={styles.featuredText}>
+                  <p className={styles.badge} data-tone="new">
+                    Just published from Telegram
+                  </p>
+                  <p className={styles.justTitle}>{newShort.title}</p>
+                  <p className={styles.featuredMeta}>
+                    <b className={styles.bigViews}>{newShort.views}</b> views · as of{' '}
+                    {CHANNEL.asOf}
+                  </p>
+                  <p className={styles.featuredMeta}>
+                    The Short you just approved, as it stands on the channel today. The
+                    pipeline uploaded it after this same Telegram review.
+                  </p>
+                </div>
+              </section>
+            )}
 
             <Shelf
               title="Shorts"
