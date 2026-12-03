@@ -110,14 +110,14 @@ test('the coach rings the thing to use next and answers a plain ⌘V', async ({ 
   await expect(coach).toContainText('Copy the first line');
   await expect(ring).toHaveAttribute('data-target', '[data-coach-copy="text"]');
   await desktop.getByRole('button', { name: 'Copy the text' }).click();
-  await expect(coach).toContainText('Press ⇧⌘V');
+  await expect(coach).toContainText(/Press (⌃⇧V|Ctrl\+Shift\+V)/);
   await expect(ring).toHaveAttribute('data-target', '[data-coach="icon"]');
 
   // The popover never blocks a click on what it covers
   await notes.locator('[data-field="0"]').click();
   await page.keyboard.press('ControlOrMeta+KeyV');
   await expect(notes).toContainText('Ship the sticky cart today');
-  await expect(coach).toContainText('Press ⇧⌘V instead');
+  await expect(coach).toContainText(/Press (⌃⇧V|Ctrl\+Shift\+V) instead/);
 
   await page.keyboard.press('ControlOrMeta+Shift+KeyV');
   await expect(panel).toBeVisible();
@@ -142,3 +142,34 @@ test('the coach rings the thing to use next and answers a plain ⌘V', async ({ 
   await page.getByRole('button', { name: 'Show tips' }).click();
   await expect(coach).toBeVisible();
 });
+
+// The visitor's keyboard decides which keys the tour shows
+for (const [name, platform, panelKeys, stackKeys] of [
+  ['a Mac', 'macOS', '⌃⇧V', '⌃⇧C'],
+  ['Windows', 'Windows', 'Ctrl+Shift+V', 'Ctrl+Shift+C'],
+]) {
+  test(`${name} sees its own keys, and an empty Paste Stack stays readable`, async ({ page }) => {
+    await page.addInitScript(value => {
+      Object.defineProperty(navigator, 'userAgentData', { get: () => ({ platform: value }) });
+    }, platform);
+    const desktop = await openClipper(page);
+    const coach = page.getByTestId('clipper-coach');
+    await desktop.getByRole('button', { name: 'Copy the text' }).click();
+    await expect(coach).toContainText(`Press ${panelKeys}`);
+
+    // The stack key with nothing queued opens the empty window: the tip says how to fill it, and sits beside it
+    await page.keyboard.press('Control+Shift+KeyC');
+    const stack = page.getByTestId('clipper-stack');
+    await expect(stack).toBeVisible();
+    await expect(coach).toContainText('The stack is empty');
+    await expect(coach).not.toContainText('Click Paste Next');
+    await expect
+      .poll(async () => {
+        const a = await coach.boundingBox();
+        const b = await stack.boundingBox();
+        return a.x + a.width <= b.x || a.y >= b.y + b.height;
+      })
+      .toBe(true);
+    await expect(desktop).not.toContainText(stackKeys === '⌃⇧C' ? 'Ctrl+Shift' : '⇧⌘');
+  });
+}

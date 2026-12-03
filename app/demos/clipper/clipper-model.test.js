@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BOARD_PALETTE,
   boardName,
+  clipperKeys,
   currentStep,
   detailFor,
   docLines,
@@ -138,5 +139,15 @@ describe('shelf controls and typing', () => {
     const s = run(initialState(at), { type: 'mcp', prompt: other }, { type: 'mcp', prompt: other });
     expect(s.mcp[1].answer).toMatch(/Try one of the suggestions/);
     expect(new Set(s.mcp.map(e => e.id)).size).toBe(2);
+  });
+});
+
+describe('clipperKeys', () => {
+  it('teaches a Mac the shelf keys an installed Clipper does not take first', () => {
+    expect(clipperKeys('mac')).toMatchObject({ panel: '⌃⇧V', stack: '⌃⇧C', appPanel: '⇧⌘V', copy: '⌘C', paste: '⌘V' });
+  });
+  it('shows a PC its own keys', () => {
+    expect(clipperKeys('pc')).toMatchObject({ panel: 'Ctrl+Shift+V', stack: 'Ctrl+Shift+C', copy: 'Ctrl+C', paste: 'Ctrl+V' });
+    expect(Object.values(clipperKeys('pc')).join(' ')).not.toMatch(/[⌘⌃⌥⇧]/);
   });
 });

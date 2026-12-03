@@ -1209,7 +1209,7 @@
   z-index: 7;
   top: calc(26px + 7%);
   right: 6%;
-  width: min(300px, 88%);
+  width: min(330px, 88%);
   max-height: 52%;
   padding: 12px 14px 14px;
   background: rgb(246 246 249 / 0.92);
@@ -1231,6 +1231,7 @@
     margin: 0;
     font-size: 14px;
     font-weight: 700;
+    white-space: nowrap;
   }
 }
 
