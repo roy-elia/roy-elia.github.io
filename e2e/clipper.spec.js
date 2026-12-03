@@ -1,7 +1,11 @@
 import { test, expect } from '@playwright/test';
 
 // Open the Clipper takeover from its project section
-async function openClipper(page) {
+async function openClipper(page, platform = 'macOS') {
+  // The tour shows the visitor's own keys: pin the platform so a Linux runner reads like the Mac it describes
+  await page.addInitScript(value => {
+    Object.defineProperty(navigator, 'userAgentData', { get: () => ({ platform: value }) });
+  }, platform);
   await page.goto('/');
   const section = page
     .locator('section[id^="project-"]')
@@ -224,4 +228,23 @@ test('the coach points into a card menu, stays off the Paste Stack, and moves on
   await stack.getByRole('button', { name: 'Paste Next' }).click();
   await expect(coach).not.toContainText('Paste Next');
   await page.screenshot({ path: 'test-results/coach-stack-empty.png' });
+});
+
+test('Windows visitors see Ctrl shortcuts, and a Win+Shift shortcut opens nothing', async ({ page }) => {
+  const desktop = await openClipper(page, 'Windows');
+  const coach = page.getByTestId('clipper-coach');
+  const panel = page.getByTestId('clipper-panel');
+  await desktop.getByRole('button', { name: 'Copy the text' }).click();
+  await expect(coach).toContainText('Press Ctrl+Shift+V');
+  await expect(desktop).not.toContainText('⇧⌘');
+
+  await page.keyboard.down('Shift');
+  await page.keyboard.down('Meta');
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.keyboard.up('Meta');
+  await page.keyboard.up('Shift');
+  await expect(panel).toBeHidden();
+
+  await page.keyboard.press('Control+Shift+KeyV');
+  await expect(panel).toBeVisible();
 });

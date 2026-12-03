@@ -9,7 +9,7 @@ import styles from './coach.module.css';
 // Shortcuts in the coach's words show as keycaps
 // Combos first, so ⇧⌘V is one keycap, not three
 // A PC's words count too (Shift, Ctrl, Alt), so the Iris tour can show the keys the visitor's own keyboard has
-const KEY_RUN = /(⌃⇧V|⇧⌘V|⇧⌘C|⌥⌘V|⌘V|⌘C|⌘A|Ctrl\+A|Ctrl\+V|⇧|⌘|⌃|⌥|\bShift\b|\bCtrl\b|\bAlt\b)/;
+const KEY_RUN = /(Ctrl\+Shift\+V|Ctrl\+Shift\+C|Ctrl\+C|⌃⇧V|⌃⇧C|⇧⌘V|⇧⌘C|⌥⌘V|⌘V|⌘C|⌘A|Ctrl\+A|Ctrl\+V|⇧|⌘|⌃|⌥|\bShift\b|\bCtrl\b|\bAlt\b)/;
 export function withKeys(text) {
   return text.split(KEY_RUN).map((part, i) =>
     KEY_RUN.test(part) ? (
