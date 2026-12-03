@@ -6,42 +6,34 @@
   z-index: 30;
   top: 0;
   left: 0;
+  /* macOS's focus ring: a thin accent line and a soft edge, nothing that swells or shines */
   box-shadow:
-    0 0 0 2px #2b62eb,
-    0 0 0 6px rgb(43 98 235 / 0.16);
+    0 0 0 2px rgb(43 98 235 / 0.6),
+    0 0 0 4px rgb(43 98 235 / 0.14);
   pointer-events: none;
-  transition:
-    transform 0.45s cubic-bezier(0.16, 1, 0.3, 1),
-    width 0.45s cubic-bezier(0.16, 1, 0.3, 1),
-    height 0.45s cubic-bezier(0.16, 1, 0.3, 1),
-    border-radius 0.45s ease,
-    opacity 0.2s ease;
+  animation:
+    ringIn 0.22s ease-out both,
+    ringBreathe 2.4s ease-in-out 0.22s infinite alternate;
+  transition: opacity 0.2s ease;
 
-  /* A soft second ring that breathes outward, so the eye finds it */
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    box-shadow: 0 0 0 2px rgb(43 98 235 / 0.55);
-    animation: ringBreathe 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-  }
-
+  /* A drag, menu or window has the screen. The breathing animation also drives opacity, and an animation beats a
+     plain declaration, so it has to stop for the ring to go */
   &[data-busy] {
+    animation: none;
     opacity: 0;
   }
 }
 
-@keyframes ringBreathe {
-  0% {
-    inset: 0;
-    opacity: 0.9;
-  }
-
-  70%,
-  100% {
-    inset: -9px;
+@keyframes ringIn {
+  from {
     opacity: 0;
+  }
+}
+
+/* A slow dim and back, so the eye finds it without a halo */
+@keyframes ringBreathe {
+  to {
+    opacity: 0.55;
   }
 }
 
@@ -178,24 +170,20 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .coachRing,
+  .coachRing {
+    animation: none;
+  }
+
   .coach {
     transition: none;
   }
-
-  .coachRing::after {
-    animation: none;
-    opacity: 0;
-  }
 }
 
-.coachRing[data-reduced],
+.coachRing[data-reduced] {
+  animation: none;
+}
+
 .coach[data-reduced] {
   transition: none;
-}
-
-.coachRing[data-reduced]::after {
-  animation: none;
-  opacity: 0;
 }
 

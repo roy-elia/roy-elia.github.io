@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useId, useState } from 'react';
+import { forwardRef, useEffect, useId, useRef, useState } from 'react';
 import { Symbol } from './iris-icons';
 import {
   CORNER,
@@ -57,6 +57,8 @@ export const IrisWheel = forwardRef(function IrisWheel(
     onSelect,
     onFocusPetal,
     onTurnPage,
+    glow,
+    turns = 0,
     style,
   },
   ref
@@ -65,6 +67,18 @@ export const IrisWheel = forwardRef(function IrisWheel(
   const [opened, setOpened] = useState(reduced);
   const count = items.length;
   const s = diameter / DESIGN;
+
+  // A turned page (the desktop counts real turns in `turns`) lights each new petal once, in order, so the
+  // visitor sees there is more on this wheel. A switch to another wheel resets the page but is not a turn.
+  const [fresh, setFresh] = useState(false);
+  const seenTurns = useRef(turns);
+  useEffect(() => {
+    if (turns === seenTurns.current) return undefined;
+    seenTurns.current = turns;
+    setFresh(true);
+    const id = setTimeout(() => setFresh(false), 1400);
+    return () => clearTimeout(id);
+  }, [turns]);
 
   // Springs open from a third of its size on the next frame
   useEffect(() => {
@@ -91,6 +105,7 @@ export const IrisWheel = forwardRef(function IrisWheel(
       data-coach-shape="round"
       data-open={opened || undefined}
       data-reduced={reduced || undefined}
+      data-fresh={fresh || undefined}
       style={{
         ...style,
         '--d': `${diameter}px`,
@@ -167,8 +182,9 @@ export const IrisWheel = forwardRef(function IrisWheel(
               key={item.id}
               className={styles.petal}
               data-hot={hot || undefined}
+              data-glow={(!hot && glow === item.title) || undefined}
               data-disabled={item.disabled ? true : undefined}
-              style={{ transform: `translate(${pull.x}px, ${pull.y}px)` }}
+              style={{ transform: `translate(${pull.x}px, ${pull.y}px)`, '--i': index }}
             >
               <g transform={`translate(${C} ${C})`}>
                 <path d={rest} className={styles.petalBase} fill={SURFACE.petal} />
@@ -244,6 +260,7 @@ export const IrisWheel = forwardRef(function IrisWheel(
               data-hot={hot || undefined}
               data-petal={index}
               data-coach-item={item.title}
+              data-glow={(!hot && glow === item.title) || undefined}
               aria-disabled={item.disabled ? true : undefined}
               aria-label={
                 item.disabled

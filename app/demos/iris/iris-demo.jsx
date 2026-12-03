@@ -42,11 +42,12 @@ export const focus = [
   { start: 48.5, x: 0, y: 0, w: 0.75 },
 ];
 
-// The guided tour: open a wheel, see all three, then do one thing on each (⇧ Convert, ⌘ Tools, ⌃ Actions),
-// with Quick Look between. Each step is done when the desktop reports it (onTour).
+// The guided tour: open a wheel, see all three, turn a page, then do one thing on each (⇧ Convert, ⌘ Tools,
+// ⌃ Actions), with Quick Look between. Each step is done when the desktop reports it (onTour).
 export const TOUR = [
   { key: 'drag', label: 'Open a wheel' },
   { key: 'wheels', label: 'All three wheels' },
+  { key: 'page', label: 'More options' },
   { key: 'convert', label: 'Convert' },
   { key: 'tools', label: 'Tools' },
   { key: 'look', label: 'Preview' },
@@ -67,12 +68,14 @@ export const TOUR_START = {
   wheel: null,
   selected: 0,
   busy: false,
+  dragging: false,
 };
 
 export function tourStep(tour) {
   const done = {
     drag: tour.opened,
     wheels: tour.kinds.length === 3,
+    page: tour.paged,
     convert: tour.converted,
     tools: tour.tooled,
     look: tour.looked,
@@ -91,10 +94,10 @@ export function tourReduce(tour, event) {
         ...tour,
         opened: tour.opened || event.open,
         kinds: event.open ? seeKind(tour.kinds, event.kind) : tour.kinds,
-        wheel: event.open ? { mode: event.mode, count: event.count, kind: event.kind } : null,
+        wheel: event.open ? { mode: event.mode, count: event.count, kind: event.kind, page: event.page ?? 0 } : null,
       };
     case 'switch':
-      return { ...tour, kinds: seeKind(tour.kinds, event.kind), wheel: tour.wheel && { ...tour.wheel, kind: event.kind } };
+      return { ...tour, kinds: seeKind(tour.kinds, event.kind), wheel: tour.wheel && { ...tour.wheel, kind: event.kind, page: 0 } };
     case 'page':
       return { ...tour, paged: true };
     case 'run':
@@ -110,109 +113,82 @@ export function tourReduce(tour, event) {
       return tour.selected === event.count ? tour : { ...tour, selected: event.count };
     case 'busy':
       return tour.busy === event.busy ? tour : { ...tour, busy: event.busy };
+    case 'dragging':
+      return tour.dragging === event.on ? tour : { ...tour, dragging: event.on };
     default:
       return tour;
   }
 }
 
-// What the coach says and rings for the step the visitor is on. `touch`: no keys to hold, so the
-// words follow the phone's path (a long drag opens the wheel, the buttons above pick one)
+// What the coach says for the step the visitor is on. The tip always sits in the empty lower part of the Finder
+// window (Finder is too full of names for a tip beside a file); a ring marks a file or button, and on a wheel the
+// petal to pick glows in the wheel's own lilac (`glow`) instead of a ring. `touch`: no keys to hold, so the words
+// follow the phone's path (a long drag opens the wheel, the buttons above pick one)
 export function irisCoach(tour, { touch }) {
   const { index, key } = tourStep(tour);
   const file = '[data-file="aurora"]';
-  const wheel = '[data-coach="wheel"]';
   const kindButton = kind => `[data-coach-kind="${kind}"]`;
-  const onFile = { target: file, prefer: ['right', 'below', 'above'] };
-  const onWheel = { prefer: ['right', 'left', 'below', 'above'], anchor: wheel };
   const open = tour.wheel;
   const dragging = open?.mode === 'drag' && !touch;
-  const base = { index };
-  const pageTip = touch ? 'Tap one twice: more options.' : 'Same key twice: more options.';
+  const base = { index, dock: '[data-coach="files"]', avoid: ['[data-coach="wheel"]', '[data-file]'] };
+  const onWheel = { target: '[data-coach="wheel"]', ring: false };
 
-  // Bring the visitor to `kind`'s wheel, then ring `petal` on it
-  const onWheelOf = (kind, petal, { title, body, closed }) => {
-    if (open && open.kind === kind) {
-      return { ...base, ...onWheel, target: [`[data-coach-item="${petal}"]`, wheel], title, body };
-    }
-    if (open && dragging) {
-      return {
-        ...base,
-        ...onWheel,
-        target: wheel,
-        title: `Press ${KIND_KEY[kind]} for ${KIND_NAME[kind]}`,
-      };
-    }
-    if (open || touch) {
-      return {
-        ...base,
-        target: kindButton(kind),
-        prefer: ['below'],
-        title: `${touch ? 'Tap' : 'Click'} ${KIND_NAME[kind]} up here`,
-      };
-    }
-    return { ...base, ...onFile, ...closed };
+  // Bring the visitor to `kind`'s wheel, then glow `petal` on it
+  const onWheelOf = (kind, petal, title, closed) => {
+    if (open && open.kind === kind) return { ...base, ...onWheel, glow: petal, title };
+    if (open && dragging) return { ...base, ...onWheel, title: `Press ${KIND_KEY[kind]} for ${KIND_NAME[kind]}` };
+    if (open || touch) return { ...base, target: kindButton(kind), title: `${touch ? 'Tap' : 'Click'} ${KIND_NAME[kind]} up here` };
+    return { ...base, target: file, ...closed };
   };
 
   switch (key) {
     case 'drag':
       return touch
-        ? { ...base, ...onFile, title: 'Drag aurora.png', body: 'Hold until the wheel opens.' }
-        : { ...base, ...onFile, title: 'Drag aurora.png, hold ⇧', body: 'Opens the Convert wheel.' };
+        ? { ...base, target: file, title: 'Drag aurora.png', body: 'Hold until the wheel opens.' }
+        : { ...base, target: file, title: 'Drag aurora.png, hold ⇧', body: 'Opens the Convert wheel.' };
     case 'wheels': {
       const left = ['convert', 'tools', 'actions'].filter(kind => !tour.kinds.includes(kind));
-      if (dragging) {
-        return {
-          ...base,
-          ...onWheel,
-          target: wheel,
-          title: `Now press ${left.map(kind => KIND_KEY[kind]).join(', then ')}`,
-          body: pageTip,
-        };
-      }
+      if (dragging) return { ...base, ...onWheel, title: `Now press ${left.map(kind => KIND_KEY[kind]).join(', then ')}`, body: 'Each key is its own wheel.' };
+      if (open || touch) return { ...base, target: kindButton(left[0]), title: `${touch ? 'Tap' : 'Click'} ${left.map(kind => KIND_NAME[kind]).join(', then ')}` };
+      return { ...base, target: file, title: 'Drag it, hold ⇧, then ⌘, then ⌃' };
+    }
+    case 'page': {
+      // On Convert, whose second page has five more: the same key (or button) again turns it, and the new petals
+      // light in turn
+      if (dragging && open.kind !== 'convert') return { ...base, ...onWheel, title: 'Press ⇧ for Convert' };
+      if (dragging) return { ...base, ...onWheel, title: 'Press ⇧ again', body: 'Its next page: more options.' };
       if (open || touch) {
-        return {
-          ...base,
-          target: kindButton(left[0]),
-          prefer: ['below'],
-          title: `Try ${left.map(kind => KIND_NAME[kind]).join(' and ')}`,
-          body: pageTip,
-        };
+        const again = open?.kind === 'convert';
+        return { ...base, target: kindButton('convert'), title: `${touch ? 'Tap' : 'Click'} Convert${again ? ' again' : ''}`, body: again ? 'Its next page: more options.' : undefined };
       }
-      return { ...base, ...onFile, title: 'Drag it, hold ⇧, then ⌘, then ⌃' };
+      return { ...base, target: file, title: 'Drag aurora.png, hold ⇧', body: 'Then press ⇧ again.' };
     }
     case 'convert':
-      return onWheelOf('convert', 'JPEG', {
-        title: open?.mode === 'click' ? 'Click JPEG' : 'Let go over JPEG',
-        closed: { title: 'Drag aurora.png, hold ⇧', body: 'Then let go over JPEG.' },
+      // JPEG is on Convert's first page: from the second, the same key again comes back round
+      if (open?.kind === 'convert' && open.page !== 0) {
+        return dragging
+          ? { ...base, ...onWheel, title: 'Press ⇧ again', body: 'Back to JPEG.' }
+          : { ...base, target: kindButton('convert'), title: `${touch ? 'Tap' : 'Click'} Convert again`, body: 'Back to JPEG.' };
+      }
+      return onWheelOf('convert', 'JPEG', open?.mode === 'click' ? 'Click JPEG' : 'Let go over JPEG', {
+        title: 'Drag aurora.png, hold ⇧',
+        body: 'Then let go over JPEG.',
       });
     case 'tools':
-      return onWheelOf('tools', 'Compress', {
-        title: open?.mode === 'click' ? 'Click Compress' : 'Let go over Compress',
-        closed: touch ? { title: 'Tap aurora.png, then Tools' } : { title: 'Drag aurora.png, hold ⌘', body: 'Then let go over Compress.' },
-      });
+      return onWheelOf(
+        'tools',
+        'Compress',
+        open?.mode === 'click' ? 'Click Compress' : 'Let go over Compress',
+        touch ? { title: 'Tap aurora.png, then Tools' } : { title: 'Drag aurora.png, hold ⌘', body: 'Then let go over Compress.' }
+      );
     case 'look':
-      return { ...base, ...onFile, title: touch ? 'Double-tap a file' : 'Double-click a file', body: 'Opens Quick Look.' };
+      return { ...base, target: file, title: touch ? 'Double-tap a file' : 'Double-click a file', body: 'Opens Quick Look.' };
     case 'actions':
-      if (open && open.count > 1) {
-        return onWheelOf('actions', 'Zip', {
-          title: open.mode === 'click' ? 'Click Zip' : 'Let go over Zip',
-        });
-      }
+      if (open && open.count > 1) return onWheelOf('actions', 'Zip', open.mode === 'click' ? 'Click Zip' : 'Let go over Zip');
       if (tour.selected > 1) {
-        return {
-          ...base,
-          target: '[data-coach="files"] [data-selected]',
-          prefer: ['right', 'below', 'above'],
-          title: touch ? 'Tap Actions, then Zip' : 'Drag them, hold ⌃',
-        };
+        return { ...base, target: '[data-coach="files"] [data-selected]', title: touch ? 'Tap Actions, then Zip' : 'Drag them, hold ⌃' };
       }
-      return {
-        ...base,
-        target: '[data-coach="files"]',
-        prefer: ['below', 'right'],
-        title: 'Select a few files',
-        body: touch ? 'Tap one, then another.' : 'Drag a box, or click one and press ⌘A.',
-      };
+      return { ...base, target: '[data-coach="files"]', ring: false, title: 'Select a few files', body: touch ? 'Tap one, then another.' : 'Drag a box, or click one and press ⌘A.' };
     default:
       return { ...base, target: null, title: 'That’s the tour' };
   }
@@ -376,6 +352,7 @@ export default function IrisDemo({ project }) {
                     wheelRequest={request}
                     reduced={reduced}
                     onTour={onTour}
+                    glowItem={coach?.glow}
                   />
                   {/* With the tips hidden, the one-line reminder comes back: the keys are the part a
                       visitor forgets mid-drag */}
@@ -412,7 +389,9 @@ export default function IrisDemo({ project }) {
 
       {/* The ring round the thing to use next, and the tip beside it; both step aside while a
           window, preview or menu has the screen */}
-      {coach && <CoachRing ring={layout?.ring} target={coach.target} busy={tour.busy} reduced={reduced} testId="iris-coach-ring" />}
+      {coach && (
+        <CoachRing ring={layout?.ring} target={coach.target} busy={tour.busy || tour.dragging} reduced={reduced} testId="iris-coach-ring" />
+      )}
       {coach && !narrow && (
         <CoachPopover
           coach={coach}

@@ -75,6 +75,11 @@ export function useCoachLayout({ on, coach, root, desktop, card }) {
   // `anchor`: place the popover beside this instead of the ringed target (a petal's whole wheel)
   const anchors = coach?.anchor ? [].concat(coach.anchor) : [];
   const anchor = anchors.join('|');
+  // `dock`: the tip sits in this element's lower edge, clear of `avoid` (a busy screen like Finder), with no arrow.
+  // `ring: false`: no ring (the demo marks the target itself, like a wheel's own glow)
+  const dock = coach?.dock ?? '';
+  const avoid = coach?.avoid ? [].concat(coach.avoid) : [];
+  const noRing = coach?.ring === false;
   useEffect(() => {
     if (!on || !coach) {
       setLayout(null);
@@ -106,7 +111,7 @@ export function useCoachLayout({ on, coach, root, desktop, card }) {
         const inDesk = deskEl.contains(el);
         // A target scrolled out of the desktop (a card off the shelf's edge) gets no ring
         const visible = !inDesk || (t.x + t.w > desk.x && t.x < desk.r && t.y + t.h > desk.y && t.y < desk.b);
-        if (b.width && visible) {
+        if (b.width && visible && !noRing) {
           // data-coach-shape="round" (a radial wheel): a circle, whatever the element's own corners
           const round = el.getAttribute('data-coach-shape') === 'round';
           const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 6;
@@ -118,7 +123,22 @@ export function useCoachLayout({ on, coach, root, desktop, card }) {
       if (c) {
         const cw = c.offsetWidth;
         const ch = c.offsetHeight;
-        if (t && ring) {
+        const dockEl = dock && rootEl.querySelector(dock);
+        if (dockEl) {
+          const d = dockEl.getBoundingClientRect();
+          const box = { x: d.left - rb.left, y: d.top - rb.top, r: d.right - rb.left, b: d.bottom - rb.top };
+          const inset = 14;
+          const y = box.b - ch - inset;
+          const spots = [box.x + (box.r - box.x - cw) / 2, box.x + inset, box.r - cw - inset].map(x => ({ x, y }));
+          const blockers = avoid
+            .flatMap(sel => [...rootEl.querySelectorAll(sel)])
+            .map(n => n.getBoundingClientRect())
+            .filter(r => r.width)
+            .map(r => ({ x: r.left - rb.left, y: r.top - rb.top, r: r.right - rb.left, b: r.bottom - rb.top }));
+          const clear = spot => !blockers.some(r => spot.x < r.r && spot.x + cw > r.x && spot.y < r.b && spot.y + ch > r.y);
+          const spot = spots.find(clear) ?? spots[0];
+          pop = { x: Math.round(spot.x), y: Math.round(spot.y), docked: true };
+        } else if (t && (ring || noRing)) {
           const inDesk = deskEl.contains(el);
           const pad = 10;
           const bounds = inDesk
@@ -150,7 +170,7 @@ export function useCoachLayout({ on, coach, root, desktop, card }) {
     };
     // coach is a fresh object every render; its target and sides are what matter
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, target, prefer, anchor, coach?.title]);
+  }, [on, target, prefer, anchor, dock, avoid.join('|'), noRing, coach?.title]);
   return layout;
 }
 
@@ -164,8 +184,8 @@ export function CoachPopover({ coach, total, layout, busy, cardRef, reduced, tes
       cardRef={cardRef}
       reduced={reduced}
       testId={testId}
-      side={layout?.pop?.side}
-      arrow={layout?.ring ? layout?.pop?.arrow : undefined}
+      side={layout?.pop?.docked ? undefined : layout?.pop?.side}
+      arrow={layout?.ring && !layout?.pop?.docked ? layout?.pop?.arrow : undefined}
       peek={layout?.pop?.peek}
       style={{
         transform: layout?.pop ? `translate(${layout.pop.x}px, ${layout.pop.y}px)` : undefined,
@@ -181,6 +201,8 @@ export function CoachRing({ ring, target, busy, reduced, testId = 'coach-ring' }
   if (!ring) return null;
   return (
     <div
+      // A new target gets a new ring that fades in where it is: a ring sliding across the screen read as a glitch
+      key={[].concat(target ?? []).join('|')}
       className={styles.coachRing}
       data-testid={testId}
       data-target={[].concat(target ?? []).join('|')}
