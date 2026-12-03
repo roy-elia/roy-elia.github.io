@@ -972,7 +972,7 @@ export function PdpViewer({ active = true }) {
           {index + 1} of {casaPages.length}
         </span>
         <a
-          className={styles.link}
+          className={styles.cta}
           href={page.url}
           target="_blank"
           rel="noopener noreferrer"

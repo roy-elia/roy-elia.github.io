@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 // The device frame is Casa's, so this laptop matches the other demos and the 3D laptop
 import frames from '../casa/pdp-viewer.module.css';
+import { CaptionLinks, ResetButton } from '../caption';
 import { FootagePlayer } from './footage-player';
 import { irisClip } from './footage';
 import { IrisDesktop } from './iris-desktop';
@@ -186,19 +187,9 @@ export default function IrisDemo({ project }) {
               ~10 px, so the same instruction sits under the laptop instead */}
           <p className={styles.hintBelow}>Drag a file, or tap it and pick a wheel above. Double-tap to preview</p>
           <div className={frames.caption}>
-            <h3 className={frames.name}>Drag a file, pick a format on the wheel</h3>
-            <button type="button" className={styles.reset} onClick={reset}>
-              Reset
-            </button>
-            {links.map(link => (
-              <a key={link.href} className={frames.link} href={link.href} target="_blank" rel="noreferrer">
-                {link.label} ↗
-              </a>
-            ))}
-            <p className={frames.note}>
-              A recreation in HTML and SVG, drawn from the app&apos;s own wheel geometry, formats and colours.
-              Nothing is uploaded or converted.
-            </p>
+            <h3 className={frames.name}>{project?.title ?? 'Iris'}</h3>
+            <ResetButton onClick={reset} />
+            <CaptionLinks links={links} />
           </div>
         </>
       )}

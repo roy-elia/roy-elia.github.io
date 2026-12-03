@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVideoInView } from '~/hooks/useVideoInView';
 // The laptop frame and caption are Casa's, so the footage sits in the same device as the other demos
 import frames from '../casa/pdp-viewer.module.css';
+import { CaptionLinks } from '../caption';
 import styles from './footage-player.module.css';
 
 // Index of the last entry whose start is at or before `time`.
@@ -40,7 +41,7 @@ function useReducedMotion() {
  * as one timeline, so each stays small and only the part on screen downloads.
  */
 // layout="wide" puts the chapters under a bigger laptop at every width (Clipper's footage is small text)
-export function FootagePlayer({ title, label, clip, chapters, captions, focus = null, links = [], layout }) {
+export function FootagePlayer({ title, clip, chapters, captions, focus = null, links = [], layout }) {
   const video = useRef(null);
   const screen = useRef(null);
   // Follow the action: the screen zooms onto the part of the recording where it happens
@@ -309,12 +310,7 @@ export function FootagePlayer({ title, label, clip, chapters, captions, focus = 
             </span>
           </p>
           <div className={`${frames.caption} ${styles.footer}`}>
-            {links.map(link => (
-              <a key={link.href} className={frames.link} href={link.href} target="_blank" rel="noreferrer">
-                {link.label} ↗
-              </a>
-            ))}
-            <p className={`${frames.note} ${styles.note}`}>{label}</p>
+            <CaptionLinks links={links} />
           </div>
         </div>
       </div>

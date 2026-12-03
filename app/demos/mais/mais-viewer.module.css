@@ -368,9 +368,18 @@
 }
 
 .hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spaceXS) var(--spaceM);
   margin: 0;
   font-size: var(--fontSizeBodyS);
   color: var(--textLight);
+}
+
+.wake {
+  font-size: var(--fontSizeBodyXS);
 }
 
 .trouble {

@@ -22,7 +22,7 @@ describe('MaisViewer modes', () => {
   it('links the live site in a new tab', () => {
     const html = renderToString(<MaisDemo />);
     expect(html).toMatch(new RegExp(`href="${LIVE_URL}"[^>]*target="_blank"`));
-    expect(html).toContain('Open in new tab');
+    expect(html).toContain('Open Chronolex');
   });
 
   it('tells the visitor where the sample goes, and copying it scrolls the site to the demo box', () => {
@@ -33,7 +33,7 @@ describe('MaisViewer modes', () => {
   });
 
   it('warns that the model may be asleep', () => {
-    expect(renderToString(<MaisDemo />)).toMatch(/sleeps on a free host/);
+    expect(renderToString(<MaisDemo />)).toMatch(/model wakes up/);
   });
 
   it('Quick try shows the in-page form', () => {

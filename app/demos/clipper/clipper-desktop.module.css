@@ -1952,7 +1952,31 @@
   color: var(--primary);
 }
 
-/* Links and note under the laptop (the shared caption, re-centred on the laptop) */
+/* While the coach card is up it already says which step this is: the strip and sentence
+   under the laptop come back only when the visitor hides the tips */
+.caption:has(.hint[data-coached]) .steps {
+  display: none;
+}
+
+/* Reset is always the last caption action: a turn-back arrow marks it as the way to start over */
+.captionActions > .reset:last-child {
+  color: var(--textTitle);
+  border-color: color-mix(in lab, var(--text) 24%, transparent);
+
+  &::before {
+    content: '↺';
+    font-size: 1.15em;
+    line-height: 1;
+  }
+
+  &:hover,
+  &:focus-visible {
+    color: var(--primary);
+    border-color: var(--primary);
+  }
+}
+
+/* Links under the laptop (the shared caption, re-centred on the laptop) */
 .footer {
   width: 100%;
   padding-top: 14px;

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import styles from './mais-viewer.module.css';
+import frames from '../casa/pdp-viewer.module.css';
 import { DeviceStatus } from '../device-status';
 import { frameZoomSupported } from '../frame-zoom';
 
@@ -371,16 +372,14 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
         {mode === 'live' && <CopySample onGo={goToDemo} />}
         <p className={styles.hint}>
           <a
-            className={styles.link}
+            className={frames.cta}
             href={LIVE_URL}
             target="_blank"
             rel="noopener noreferrer"
           >
-            Open in new tab ↗
+            Open Chronolex ↗
           </a>
-          <span aria-hidden> · </span>
-          {mode === 'quick' && 'A simpler form that calls the same model. '}
-          The model sleeps on a free host: the first guess can take a minute.
+          <span className={styles.wake}>The first guess can take a minute while the model wakes up.</span>
         </p>
       </div>
     </div>

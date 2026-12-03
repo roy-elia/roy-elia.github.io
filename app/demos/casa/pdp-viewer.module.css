@@ -89,12 +89,15 @@
 }
 
 /* What the selected view is, in one line under the switch */
+/* The mode's one-line description: read out with its button, not shown (the scroll cue
+   and the pages themselves say what to do) */
 .hint {
-  flex-basis: 100%;
-  margin: 0;
-  font-size: var(--fontSizeBodyXS);
-  color: var(--textLight);
-  text-align: center;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Previous and next product, at the sides of the stage. The stage leaves ~70 px a side */
@@ -704,6 +707,79 @@
   }
 }
 
+/* The caption's main action: open the real site, app or release. Filled, so it reads
+   as the way out to the real thing; every other caption link stays a quiet text link */
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 16px;
+  border: 1px solid var(--primary);
+  border-radius: 999px;
+  font-size: var(--fontSizeBodyS);
+  line-height: 1.2;
+  color: var(--background);
+  text-decoration: none;
+  background: var(--primary);
+  transition: filter var(--durationS) ease;
+
+  &:hover {
+    filter: brightness(1.08);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+/* Reset: a pill with a turn-back arrow, quieter than the main action but plainly a button */
+.reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px 7px 12px;
+  border: 1px solid color-mix(in lab, var(--text) 18%, transparent);
+  border-radius: 999px;
+  font: inherit;
+  font-size: var(--fontSizeBodyS);
+  line-height: 1.2;
+  color: var(--textTitle);
+  background: color-mix(in lab, var(--text) 5%, transparent);
+  cursor: pointer;
+  transition:
+    color var(--durationS) ease,
+    border-color var(--durationS) ease;
+
+  & svg {
+    width: 14px;
+    height: 14px;
+    flex: none;
+    transition: transform var(--durationM) ease;
+  }
+
+  &:hover,
+  &:focus-visible {
+    color: var(--primary);
+    border-color: var(--primary);
+  }
+
+  &:hover svg {
+    transform: rotate(-90deg);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & svg {
+      transition: none;
+    }
+  }
+}
+
 .note {
   flex-basis: 100%;
   margin: 0;
@@ -739,10 +815,6 @@
   }
 
   /* In the column, a 100% basis is the full height and wrapped the line off to the right */
-  .hint {
-    flex-basis: auto;
-  }
-
   /* No room beside the stacked devices: the caption's Next button stands in */
   .arrow {
     display: none;
