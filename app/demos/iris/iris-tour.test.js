@@ -16,7 +16,7 @@ describe('Iris tour', () => {
     let tour = play(wheel('convert'));
     expect(tourStep(tour).key).toBe('wheels');
     expect(desk(tour).title).toBe('Now press ⌘, then ⌃');
-    expect(desk(tour).body).toContain('same key again');
+    expect(desk(tour).body).toContain('twice');
     tour = tourReduce(tour, { type: 'switch', kind: 'tools' });
     expect(desk(tour).title).toBe('Now press ⌃');
     tour = tourReduce(tour, { type: 'switch', kind: 'actions' });

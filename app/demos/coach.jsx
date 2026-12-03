@@ -37,7 +37,7 @@ export function Coach({ coach, total, docked = false, style, side, arrow, peek, 
     >
       {!docked && arrow !== undefined && <span className={styles.coachArrow} style={{ '--arrow': `${arrow}px` }} aria-hidden="true" />}
       <p className={styles.coachTitle}>{withKeys(coach.title)}</p>
-      <p className={styles.coachBody}>{withKeys(coach.body)}</p>
+      {coach.body && <p className={styles.coachBody}>{withKeys(coach.body)}</p>}
       <p className={styles.coachFoot}>{done ? 'Tour done' : `Step ${coach.index + 1} of ${total}`}</p>
     </aside>
   );

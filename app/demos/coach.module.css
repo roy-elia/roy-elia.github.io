@@ -50,7 +50,10 @@
   z-index: 31;
   top: 0;
   left: 0;
-  width: 262px;
+  /* As wide as its words, within bounds: a two-word tip gets a small card */
+  width: max-content;
+  min-width: 180px;
+  max-width: 262px;
   padding: 11px 13px 0;
   border-radius: 12px;
   font-size: 12.5px;
@@ -81,6 +84,7 @@
     position: relative;
     z-index: auto;
     width: auto;
+    max-width: none;
     text-align: left;
   }
 }

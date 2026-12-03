@@ -488,76 +488,76 @@ function coachFor(state, seen, { adding }) {
   const base = { index };
 
   if (state.stackWindow) {
-    return { ...base, title: 'Paste Next', body: `Click it, or press ${STACK_HOTKEY}. Each paste sends the next clip, in order.`, target: '[data-coach="paste-next"]', prefer: ['left', 'below'] };
+    return { ...base, title: 'Click Paste Next', body: `Or press ${STACK_HOTKEY}.`, target: '[data-coach="paste-next"]', prefer: ['left', 'below'] };
   }
   switch (key) {
     case 'copy':
-      return { ...base, ...copyOf('text'), title: 'Copy a line', body: 'Click Copy, or press ⌘C on a real Mac. Clipper keeps every copy.' };
+      return { ...base, ...copyOf('text'), title: 'Copy the first line', body: 'Clipper keeps every copy.' };
     case 'open':
       return seen.plainPaste
-        ? { ...base, ...icon, title: 'That was a plain paste', body: `⌘V only knows your last copy. Press ${PANEL_HOTKEY} or click here to see everything you copied.` }
-        : { ...base, ...icon, title: 'Open the shelf', body: `Press ${PANEL_HOTKEY} or click here. ⌘V pastes only your last copy; the shelf holds them all.` };
+        ? { ...base, ...icon, title: `Press ${PANEL_HOTKEY} instead`, body: '⌘V only has your last copy.' }
+        : { ...base, ...icon, title: `Press ${PANEL_HOTKEY}`, body: 'Opens the shelf: all your copies.' };
     case 'paste': {
-      if (!on('text')) return { ...base, ...copyOf('text'), title: 'Copy it again', body: 'Clear History took it away. Copy the first line, then paste it from the shelf.' };
+      if (!on('text')) return { ...base, ...copyOf('text'), title: 'Copy the first line again' };
       if (shelf) {
-        return { ...base, target: CARD('[data-coach-sample="text"]'), prefer: ['above'], title: 'Click the card', body: 'It pastes after Title: in Paste here.txt. Dragging it there works too.' };
+        return { ...base, target: CARD('[data-coach-sample="text"]'), prefer: ['above'], title: 'Click this card', body: 'It pastes after Title:.' };
       }
       if (state.slots[0]) {
-        return { ...base, target: '[data-field="0"]', prefer: ['left', 'below'], title: 'Title: has another clip', body: 'Click Title:, then open the shelf and pick the first line.' };
+        return { ...base, target: '[data-field="0"]', prefer: ['left', 'below'], title: 'Click Title:', body: 'Then paste the first line.' };
       }
-      return { ...base, ...icon, title: 'Open the shelf again', body: `Press ${PANEL_HOTKEY}, then click “Ship the sticky cart today”.` };
+      return { ...base, ...icon, title: `Press ${PANEL_HOTKEY}`, body: 'Then click the first line.' };
     }
     case 'more': {
       const want = FIELD_WANTS.find((w, i) => i > 0 && state.slots[i]?.sampleKey !== w.key);
       const field = FIELD_WANTS.indexOf(want);
       const cardName = want.key === 'link' ? 'Link' : 'Colour';
       if (!shelf && !on('link')) {
-        return { ...base, ...copyOf('link'), title: 'Copy the link', body: 'Then copy the colour. A plain clipboard would forget the link; Clipper won’t.' };
+        return { ...base, ...copyOf('link'), title: 'Copy the link', body: 'Then the colour.' };
       }
       if (!shelf && !on('color')) {
-        return { ...base, ...copyOf('color'), title: 'Now copy the colour', body: 'Two copies in a row. ⌘V would only have this one.' };
+        return { ...base, ...copyOf('color'), title: 'Copy the colour', body: 'Both stay on the shelf.' };
       }
       if (shelf && !on(want.key)) {
-        return { ...base, target: '[data-coach="icon"]', prefer: ['below'], title: `Copy the ${want.key === 'link' ? 'link' : 'colour'} first`, body: 'Close the shelf (Esc or click here), then copy the link and the colour, one after the other.' };
+        return { ...base, target: '[data-coach="icon"]', prefer: ['below'], title: 'Press Esc', body: 'Then copy the link and the colour.' };
       }
       if (shelf) {
-        return { ...base, target: CARD(`[data-coach-sample="${want.key}"]`), prefer: ['above'], title: `Click the ${cardName} card`, body: `It pastes after ${want.label}:. Both clips were still here.` };
+        return { ...base, target: CARD(`[data-coach-sample="${want.key}"]`), prefer: ['above'], title: `Click the ${cardName} card` };
       }
       if (state.cursor !== field) {
-        return { ...base, target: `[data-field="${field}"]`, prefer: ['left', 'below'], title: `Click “${want.label}:”`, body: 'That’s where the next paste goes.' };
+        return { ...base, target: `[data-field="${field}"]`, prefer: ['left', 'below'], title: `Click “${want.label}:”` };
       }
-      return { ...base, ...icon, title: `Press ${PANEL_HOTKEY}`, body: `Both clips are on the shelf. Pick the ${cardName} card.` };
+      return { ...base, ...icon, title: `Press ${PANEL_HOTKEY}`, body: `Then click ${cardName}.` };
     }
     case 'secret':
       if (!state.copied.includes('secret')) {
-        return { ...base, ...copyOf('secret'), title: 'Copy the API key', body: 'Clipper spots secrets as you copy them.' };
+        return { ...base, ...copyOf('secret'), title: 'Copy the API key', body: 'Clipper hides secrets.' };
       }
-      return { ...base, ...icon, title: 'Open the shelf', body: 'The key shows as a locked card, masked, and Claude can’t read it.' };
+      return { ...base, ...icon, title: `Press ${PANEL_HOTKEY}`, body: 'The key is masked.' };
     case 'board':
-      if (!shelf) return { ...base, ...icon, title: 'Make a pinboard', body: `Pinboards keep the clips you reuse. Open the shelf: ${PANEL_HOTKEY}.` };
-      if (adding) return { ...base, target: '[data-coach="board-name"]', prefer: ['above'], title: 'Name the board', body: 'Type a name like “Launch” and press Return.' };
-      if (!state.boards.length) return { ...base, target: '[data-add-board]', prefer: ['above'], title: 'Make a pinboard', body: 'Click + to add a board for the clips you reuse.' };
-      if (state.board !== null) return { ...base, target: '[data-board-tab="__clipboard"]', prefer: ['above'], title: 'Back to Clipboard', body: 'Pick a clip there to pin to your board.' };
+      if (!shelf) return { ...base, ...icon, title: `Press ${PANEL_HOTKEY}`, body: 'Next: a pinboard.' };
+      if (adding) return { ...base, target: '[data-coach="board-name"]', prefer: ['above'], title: 'Type a name, press Return' };
+      if (!state.boards.length) return { ...base, target: '[data-add-board]', prefer: ['above'], title: 'Click + for a pinboard' };
+      if (state.board !== null) return { ...base, target: '[data-board-tab="__clipboard"]', prefer: ['above'], title: 'Back to Clipboard' };
       return {
         ...base,
         target: CARD('[data-coach-card="0"]'),
         prefer: ['above'],
-        title: 'Pin a clip',
-        body: `Drag this card onto the ${state.boards[0]} tab, or right-click it › Pin to ${state.boards[0]}.`,
+        title: `Drag this onto ${state.boards[0]}`,
+        body: 'Or right-click › Pin.',
       };
     case 'stack':
       if (!state.stack.length) {
         return shelf
-          ? { ...base, target: CARD('[data-coach-card="0"]'), prefer: ['above'], title: 'Right-click a card', body: 'Choose Add to Paste Stack. Queue two or three, in the order you want them.' }
-          : { ...base, ...icon, title: 'Queue a Paste Stack', body: `Open the shelf (${PANEL_HOTKEY}), then right-click a card.` };
+          ? { ...base, target: CARD('[data-coach-card="0"]'), prefer: ['above'], title: 'Right-click a card', body: 'Add to Paste Stack.' }
+          : { ...base, ...icon, title: `Press ${PANEL_HOTKEY}`, body: 'Next: Paste Stack.' };
       }
       return shelf
-        ? { ...base, target: '[data-coach="stack-pill"]', prefer: ['above', 'left'], title: `${state.stack.length} queued`, body: `Close the shelf (Esc), then press ${STACK_HOTKEY}. Each press pastes the next one.` }
-        : { ...base, target: '[data-testid="clipper-notes"]', prefer: ['left', 'below'], title: 'Paste them in order', body: `Each ${STACK_HOTKEY} pastes the next clip into Paste here.txt.` };
+        ? { ...base, target: '[data-coach="stack-pill"]', prefer: ['above', 'left'], title: `Press Esc, then ${STACK_HOTKEY}`, body: 'Pastes them in order.' }
+        : { ...base, target: '[data-testid="clipper-notes"]', prefer: ['left', 'below'], title: `Press ${STACK_HOTKEY}`, body: 'Pastes the next one.' };
     case 'claude':
-      return { ...base, target: '[data-coach="prompts"]', prefer: ['left'], title: 'Ask Claude', body: 'Pick a question. Claude reads these clips through Clipper’s MCP server, never the secret.' };
+      return { ...base, target: '[data-coach="prompts"]', prefer: ['left'], title: 'Ask Claude a question', body: 'It never sees the secret.' };
     default:
-      return { ...base, target: null, title: 'That’s the tour', body: 'Keep playing, or switch to Watch the real app.' };
+      return { ...base, target: null, title: 'That’s the tour' };
   }
 }
 

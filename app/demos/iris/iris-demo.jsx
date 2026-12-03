@@ -127,7 +127,7 @@ export function irisCoach(tour, { touch }) {
   const open = tour.wheel;
   const dragging = open?.mode === 'drag' && !touch;
   const base = { index };
-  const pageTip = touch ? 'Tap the same button again for its next page.' : 'Press the same key again to turn its page: more options.';
+  const pageTip = touch ? 'Tap one twice: more options.' : 'Same key twice: more options.';
 
   // Bring the visitor to `kind`'s wheel, then ring `petal` on it
   const onWheelOf = (kind, petal, { title, body, closed }) => {
@@ -140,7 +140,6 @@ export function irisCoach(tour, { touch }) {
         ...onWheel,
         target: wheel,
         title: `Press ${KIND_KEY[kind]} for ${KIND_NAME[kind]}`,
-        body: `Keep holding the file. ${KIND_KEY[kind]} brings the ${KIND_NAME[kind]} wheel back.`,
       };
     }
     if (open || touch) {
@@ -148,8 +147,7 @@ export function irisCoach(tour, { touch }) {
         ...base,
         target: kindButton(kind),
         prefer: ['below'],
-        title: `Pick ${KIND_NAME[kind]} up here`,
-        body: touch ? `With a file selected, tap ${KIND_NAME[kind]}, then ${petal}.` : `Or, while dragging a file, hold ${KIND_KEY[kind]}.`,
+        title: `${touch ? 'Tap' : 'Click'} ${KIND_NAME[kind]} up here`,
       };
     }
     return { ...base, ...onFile, ...closed };
@@ -158,8 +156,8 @@ export function irisCoach(tour, { touch }) {
   switch (key) {
     case 'drag':
       return touch
-        ? { ...base, ...onFile, title: 'Drag aurora.png', body: 'Hold it and drag: the Convert wheel opens under your finger. Or tap it, then Convert above.' }
-        : { ...base, ...onFile, title: 'Drag aurora.png and hold ⇧', body: 'Pick the file up and, mid-drag, hold ⇧: the Convert wheel opens under the pointer.' };
+        ? { ...base, ...onFile, title: 'Drag aurora.png', body: 'Hold until the wheel opens.' }
+        : { ...base, ...onFile, title: 'Drag aurora.png, hold ⇧', body: 'Opens the Convert wheel.' };
     case 'wheels': {
       const left = ['convert', 'tools', 'actions'].filter(kind => !tour.kinds.includes(kind));
       if (dragging) {
@@ -168,7 +166,7 @@ export function irisCoach(tour, { touch }) {
           ...onWheel,
           target: wheel,
           title: `Now press ${left.map(kind => KIND_KEY[kind]).join(', then ')}`,
-          body: `Each key is its own wheel: ⇧ Convert, ⌘ Tools, ⌃ Actions. ${pageTip}`,
+          body: pageTip,
         };
       }
       if (open || touch) {
@@ -177,30 +175,27 @@ export function irisCoach(tour, { touch }) {
           target: kindButton(left[0]),
           prefer: ['below'],
           title: `Try ${left.map(kind => KIND_NAME[kind]).join(' and ')}`,
-          body: touch ? `Each is its own wheel. ${pageTip}` : `Each is its own wheel; mid-drag, ⌘ and ⌃ do the same. ${pageTip}`,
+          body: pageTip,
         };
       }
-      return { ...base, ...onFile, title: 'Drag it again, then switch keys', body: 'Hold ⇧ while dragging, then press ⌘, then ⌃, without letting go.' };
+      return { ...base, ...onFile, title: 'Drag it, hold ⇧, then ⌘, then ⌃' };
     }
     case 'convert':
       return onWheelOf('convert', 'JPEG', {
         title: open?.mode === 'click' ? 'Click JPEG' : 'Let go over JPEG',
-        body: 'Iris writes aurora.jpg next to the original. Turned the page? Press ⇧ until JPEG is back.',
-        closed: { title: 'Back to ⇧ Convert', body: 'Drag aurora.png, hold ⇧ and let go over JPEG.' },
+        closed: { title: 'Drag aurora.png, hold ⇧', body: 'Then let go over JPEG.' },
       });
     case 'tools':
       return onWheelOf('tools', 'Compress', {
         title: open?.mode === 'click' ? 'Click Compress' : 'Let go over Compress',
-        body: 'Or any tool: Metadata shows what a photo gives away, Resize and Crop edit a copy.',
-        closed: { title: 'Now ⌘ Tools', body: touch ? 'Tap a photo, then Tools above.' : 'Drag a photo, hold ⌘ and let go over a tool, like Compress.' },
+        closed: touch ? { title: 'Tap aurora.png, then Tools' } : { title: 'Drag aurora.png, hold ⌘', body: 'Then let go over Compress.' },
       });
     case 'look':
-      return { ...base, ...onFile, title: touch ? 'Double-tap a file' : 'Double-click a file', body: touch ? 'Quick Look opens, as in Finder.' : 'Quick Look opens, as in Finder. Space works too.' };
+      return { ...base, ...onFile, title: touch ? 'Double-tap a file' : 'Double-click a file', body: 'Opens Quick Look.' };
     case 'actions':
       if (open && open.count > 1) {
         return onWheelOf('actions', 'Zip', {
           title: open.mode === 'click' ? 'Click Zip' : 'Let go over Zip',
-          body: 'One archive of all of them, with an undo.',
         });
       }
       if (tour.selected > 1) {
@@ -208,19 +203,18 @@ export function irisCoach(tour, { touch }) {
           ...base,
           target: '[data-coach="files"] [data-selected]',
           prefer: ['right', 'below', 'above'],
-          title: touch ? 'Now Actions, up above' : 'Drag them and hold ⌃',
-          body: touch ? 'Tap Actions above, then Zip.' : '⌃ is the Actions wheel: let go over Zip.',
+          title: touch ? 'Tap Actions, then Zip' : 'Drag them, hold ⌃',
         };
       }
       return {
         ...base,
         target: '[data-coach="files"]',
         prefer: ['below', 'right'],
-        title: 'Last, ⌃ Actions on several files',
-        body: touch ? 'Tap one file, then another while it’s selected.' : 'Select a few: drag a box around them, or click one and press ⌘A.',
+        title: 'Select a few files',
+        body: touch ? 'Tap one, then another.' : 'Drag a box, or click one and press ⌘A.',
       };
     default:
-      return { ...base, target: null, title: 'That’s the tour', body: 'Every wheel has more on its next page. Or switch to Watch the real app.' };
+      return { ...base, target: null, title: 'That’s the tour' };
   }
 }
 
