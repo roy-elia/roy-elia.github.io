@@ -232,9 +232,12 @@ export function useCoachLayout({ on, coach, root, desktop, card, keep = '', busy
           };
           // Only what shares the target's side counts: a step in the side panel leaves the screen in the background
           const sameSide = n => deskEl.contains(n) === inDesk;
-          const keepRects = keep ? [...rootEl.querySelectorAll(keep)].filter(n => n.offsetWidth && sameSide(n)).map(rel) : [];
           const home = keep && (anchorEl ?? el).closest(keep);
           const outer = home ? [rel(home)] : [];
+          // `overBlank`: the popover may sit on other windows' empty space (still never on their text or controls),
+          // to stay close to the thing it points at
+          const kept = keep && !(coach.overBlank && home) ? [...rootEl.querySelectorAll(keep)].filter(n => n.offsetWidth && sameSide(n)).map(rel) : [];
+          const keepRects = coach.overBlank && home ? outer : kept;
           const busyRects = keep && busy ? [...rootEl.querySelectorAll(busy)].filter(n => n.offsetWidth && n.closest(keep) && sameSide(n)).map(rel) : [];
           pop = place(around, cw, ch, bounds, coach.prefer ?? ['below'], t, keepRects, outer, busyRects);
         } else {

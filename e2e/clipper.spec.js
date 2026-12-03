@@ -248,3 +248,31 @@ test('Windows visitors see Ctrl shortcuts, and a Win+Shift shortcut opens nothin
   await page.keyboard.press('Control+Shift+KeyV');
   await expect(panel).toBeVisible();
 });
+
+test('an empty Paste Stack opened early: the tour says to close it, not to press keys behind it', async ({ page }) => {
+  const desktop = await openClipper(page);
+  const coach = page.getByTestId('clipper-coach');
+  const ring = page.getByTestId('clipper-coach-ring');
+  await desktop.getByRole('button', { name: 'Copy the text' }).click();
+  await page.keyboard.press('ControlOrMeta+Shift+KeyC');
+
+  await expect(coach).toContainText('Close this window');
+  await expect(ring).toHaveAttribute('data-target', '[data-coach="stack-close"]');
+  // On a laptop screen with room under the window: close to it, and not on top of it
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect
+    .poll(async () => {
+      const tip = await coach.boundingBox();
+      const win = await page.getByTestId('clipper-stack').boundingBox();
+      const gap = tip.y - (win.y + win.height);
+      return gap >= 0 && gap < 40;
+    })
+    .toBe(true);
+  await page.screenshot({ path: 'test-results/coach-stack-early.png' });
+  await page.getByRole('button', { name: 'Hide tips' }).click();
+  await expect(page.getByText(/Close the Paste Stack/)).toBeVisible();
+  await expect(page.getByText(/Click Paste Next/)).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Close Paste Stack' }).click();
+  await expect(page.getByText(/open Clipper’s shelf/)).toBeVisible();
+});

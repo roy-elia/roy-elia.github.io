@@ -557,12 +557,16 @@ function McpPanel({ state, dispatch, reduced }) {
   );
 }
 
+// An empty Paste Stack window covers the desktop the next step needs; the last steps are in Claude's panel, clear of it
+const emptyStackInTheWay = (state, key) => state.stackWindow && !state.stack.length && key !== 'claude' && key !== 'done';
+
 // The sentence under the laptop: what to do next, for the step the visitor is on
 function instruction(state, seen, keys) {
   const { key } = currentStep(state, seen);
   const shelf = state.panel;
   const openFirst = `open the shelf (${keys.panel}, or the clip icon at the top right)`;
-  if (state.stackWindow) return `Click Paste Next: the stack pastes into Paste here.txt in order (or press ${keys.stack}).`;
+  if (state.stackWindow && state.stack.length) return `Click Paste Next: the stack pastes into Paste here.txt in order (or press ${keys.stack}).`;
+  if (emptyStackInTheWay(state, key)) return 'The Paste Stack is empty. Close the Paste Stack window, then carry on.';
   switch (key) {
     case 'copy':
       return `Click Copy next to “Ship the sticky cart today”. In the real app this is just ${keys.copy}: Clipper keeps everything you copy.`;
@@ -639,9 +643,10 @@ function coachFor(state, seen, { adding, menu, keys }) {
   if (state.stackWindow && state.stack.length) {
     return { ...base, title: 'Click Paste Next', body: `Or press ${keys.stack}.`, target: '[data-coach="paste-next"]', prefer: ['below', 'left'] };
   }
-  // An empty Paste Stack window: nothing to paste, so before the stack step is done the way out is to close it
-  if (state.stackWindow && key === 'stack') {
-    return { ...base, title: 'Close this window', body: `Then ${keys.panel}, right-click a card.`, target: '[data-coach="stack-close"]', prefer: ['below', 'left'] };
+  // Nothing to paste: the way out is to close the window
+  if (emptyStackInTheWay(state, key)) {
+    const body = key === 'stack' ? `Then ${keys.panel}, right-click a card.` : 'Nothing is queued yet.';
+    return { ...base, title: 'Close this window', body, target: '[data-coach="stack-close"]', prefer: ['below', 'left'], overBlank: true };
   }
   switch (key) {
     case 'copy':
