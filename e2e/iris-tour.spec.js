@@ -38,7 +38,7 @@ test('the Iris tour visits all three wheels and does one thing on each', async (
   await startDrag(page, aurora);
   await page.keyboard.down('Shift');
   await expect(coach).toContainText('Now press ⌘, then ⌃');
-  await expect(coach).toContainText('same key again');
+  await expect(coach).toContainText('twice');
   await expect(ring).toHaveAttribute('data-target', '[data-coach="wheel"]');
   await page.keyboard.up('Shift');
   await page.keyboard.down('Meta');
@@ -60,7 +60,7 @@ test('the Iris tour visits all three wheels and does one thing on each', async (
   await expect(page.getByText(/saved 1 file/)).toBeVisible();
 
   // ⌘ Tools: Compress
-  await expect(coach).toContainText('Now ⌘ Tools');
+  await expect(coach).toContainText('Drag aurora.png, hold ⌘');
   await startDrag(page, aurora);
   await page.keyboard.down('Meta');
   await expect(coach).toContainText('Let go over Compress');
@@ -76,10 +76,10 @@ test('the Iris tour visits all three wheels and does one thing on each', async (
   await page.keyboard.press('Escape');
 
   // ⌃ Actions on several files: Zip
-  await expect(coach).toContainText('Last, ⌃ Actions on several files');
+  await expect(coach).toContainText('Select a few files');
   await page.locator('[data-file="part1"]').first().click();
   await page.keyboard.press('ControlOrMeta+KeyA');
-  await expect(coach).toContainText('Drag them and hold ⌃');
+  await expect(coach).toContainText('Drag them, hold ⌃');
   await startDrag(page, page.locator('[data-file="memo"]').first());
   await page.keyboard.down('Control');
   await expect(coach).toContainText('Let go over Zip');

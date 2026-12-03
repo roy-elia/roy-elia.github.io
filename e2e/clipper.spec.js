@@ -107,22 +107,22 @@ test('the coach rings the thing to use next and answers a plain ⌘V', async ({ 
   const panel = page.getByTestId('clipper-panel');
 
   await expect(coach).toContainText('Step 1 of 8');
-  await expect(coach).toContainText('Copy a line');
+  await expect(coach).toContainText('Copy the first line');
   await expect(ring).toHaveAttribute('data-target', '[data-coach-copy="text"]');
   await desktop.getByRole('button', { name: 'Copy the text' }).click();
-  await expect(coach).toContainText('Open the shelf');
+  await expect(coach).toContainText('Press ⇧⌘V');
   await expect(ring).toHaveAttribute('data-target', '[data-coach="icon"]');
 
   // The popover never blocks a click on what it covers
   await notes.locator('[data-field="0"]').click();
   await page.keyboard.press('ControlOrMeta+KeyV');
   await expect(notes).toContainText('Ship the sticky cart today');
-  await expect(coach).toContainText('That was a plain paste');
+  await expect(coach).toContainText('Press ⇧⌘V instead');
 
   await page.keyboard.press('ControlOrMeta+Shift+KeyV');
   await expect(panel).toBeVisible();
   // Step 4 sends the visitor back for two copies in a row, the case a plain clipboard can't do
-  await expect(coach).toContainText('Copy the link first');
+  await expect(coach).toContainText('Press Esc');
   await page.keyboard.press('Escape');
   await expect(coach).toContainText('Copy the link');
   await expect(ring).toHaveAttribute('data-target', '[data-coach-copy="link"]');
