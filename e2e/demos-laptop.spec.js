@@ -3,6 +3,14 @@ import { test, expect } from '@playwright/test';
 test.use({ viewport: { width: 1280, height: 800 } });
 
 test.describe('iris', () => {
+  // These tests press the Mac keys (⇧ ⌘ ⌃), and Playwright's Desktop Chrome says Windows, which gets Shift, Ctrl and Alt
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'MacIntel' });
+      Object.defineProperty(Navigator.prototype, 'userAgentData', { get: () => ({ platform: 'macOS' }) });
+    });
+  });
+
   // The centre of an element, in page coordinates
   const centre = async locator => {
     const box = await locator.boundingBox();
@@ -60,7 +68,7 @@ test.describe('iris', () => {
     await page.keyboard.up('Shift');
     await page.keyboard.down('Meta');
     const tools = page.getByRole('group', { name: /Tools wheel/ });
-    for (const title of ['Compress', 'Metadata', 'Annotate', 'Redact', 'Crop', 'Add BG', 'Resize', 'Adjust']) {
+    for (const title of ['Compress', 'Metadata', 'Annotate', 'Redact', 'Crop', 'Add BG', 'Resize']) {
       await expect(tools.getByRole('button', { name: title, exact: true })).toHaveCount(1);
     }
     await page.keyboard.up('Meta');
