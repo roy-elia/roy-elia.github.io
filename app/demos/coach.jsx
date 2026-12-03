@@ -45,28 +45,88 @@ export function Coach({ coach, total, docked = false, style, side, arrow, peek, 
 
 // Where the ring and the popover go: measured each frame while the coach is up (the shelf slides in, cards scroll,
 // windows reflow), in the demo root's own coordinates. Sides are tried in the step's order; the first that fits wins.
+// With `keep` rects (windows, the shelf), a spot that covers less of them wins instead: the popover may move to
+// the far side of the target's own window, with its arrow still aimed at the target, rather than sit on top of
+// what the visitor is reading or about to click.
 const GAP = 12;
-function place(t, cw, ch, bounds, prefer, aim = t) {
+const SIDES = ['below', 'above', 'right', 'left'];
+// Overlap this small (a window's shadowed corner) counts as none, so the step's preferred side still wins
+const SLACK = 160;
+const overlap = (a, b) =>
+  Math.max(0, Math.min(a.r, b.r) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.y, b.y));
+
+function spotBeside(t, side, cw, ch, bounds) {
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
   const cx = t.x + t.w / 2;
   const cy = t.y + t.h / 2;
-  // The arrow points at `aim` (the ringed thing), which may sit inside the anchor the popover is placed beside
-  const ax = aim.x + aim.w / 2;
-  const ay = aim.y + aim.h / 2;
   const at = {
     below: { x: clamp(cx - cw / 2, bounds.x, bounds.r - cw), y: t.y + t.h + GAP, fits: t.y + t.h + GAP + ch <= bounds.b },
     above: { x: clamp(cx - cw / 2, bounds.x, bounds.r - cw), y: t.y - GAP - ch, fits: t.y - GAP - ch >= bounds.y },
     left: { x: t.x - GAP - cw, y: clamp(cy - ch / 2, bounds.y, bounds.b - ch), fits: t.x - GAP - cw >= bounds.x },
     right: { x: t.x + t.w + GAP, y: clamp(cy - ch / 2, bounds.y, bounds.b - ch), fits: t.x + t.w + GAP + cw <= bounds.r },
   };
-  const side = prefer.find(s => at[s].fits) ?? prefer[0];
-  const { x, y } = at[side];
+  return at[side];
+}
+
+export function place(t, cw, ch, bounds, prefer, aim = t, keep = [], outer = [], busy = []) {
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
+  let best = null;
+  if (!keep.length) {
+    const side = prefer.find(s => spotBeside(t, s, cw, ch, bounds).fits) ?? prefer[0];
+    best = { side, ...spotBeside(t, side, cw, ch, bounds) };
+  } else {
+    const ring = { x: aim.x - 6, y: aim.y - 6, r: aim.x + aim.w + 6, b: aim.y + aim.h + 6 };
+    // Covering the target is the worst; then a control or a line of text; then a window's empty part
+    const covers = box =>
+      keep.reduce((sum, k) => sum + overlap(box, k), 0) +
+      busy.reduce((sum, k) => sum + overlap(box, k), 0) * 4 +
+      overlap(box, ring) * 40;
+    const sides = [...prefer, ...SIDES.filter(s => !prefer.includes(s))];
+    // The target first, in the step's order; then the box round it (its window), every side
+    const candidates = [
+      ...sides.map(side => ({ around: t, side })),
+      ...outer.flatMap(box => SIDES.map(side => ({ around: box, side }))),
+    ];
+    candidates.forEach((c, order) => {
+      const spot = spotBeside(c.around, c.side, cw, ch, bounds);
+      if (!spot.fits) return;
+      const covered = covers({ x: spot.x, y: spot.y, r: spot.x + cw, b: spot.y + ch });
+      const cost = (covered <= SLACK ? 0 : covered) + order;
+      if (!best || cost < best.cost) best = { cost, covered, side: c.side, ...spot };
+    });
+    // Nowhere beside it is clear (a crowded, narrow screen): the nearest quiet spot anywhere inside the bounds
+    if (!best || best.covered > SLACK) {
+      const ax = aim.x + aim.w / 2;
+      const ay = aim.y + aim.h / 2;
+      const far = spot => Math.hypot(spot.x + cw / 2 - ax, spot.y + ch / 2 - ay) * 12;
+      if (best) best.cost = best.covered + far(best);
+      const step = 12;
+      for (let y = bounds.y; y <= bounds.b - ch; y += step) {
+        for (let x = bounds.x; x <= bounds.r - cw; x += step) {
+          const box = { x, y, r: x + cw, b: y + ch };
+          const cost = covers(box) + far(box);
+          if (!best || cost < best.cost) {
+            const side =
+              y >= ring.b ? 'below' : box.b <= ring.y ? 'above' : x >= ring.r ? 'right' : 'left';
+            best = { cost, covered: cost, side, x, y };
+          }
+        }
+      }
+    }
+    if (!best) best = { side: prefer[0], ...spotBeside(t, prefer[0], cw, ch, bounds) };
+  }
+  const { x, y, side } = best;
+  // The arrow points at `aim` (the ringed thing), which may sit inside the box the popover is placed beside
+  const ax = aim.x + aim.w / 2;
+  const ay = aim.y + aim.h / 2;
   const vertical = side === 'below' || side === 'above';
   const arrow = vertical ? clamp(ax - x, 18, cw - 18) : clamp(ay - y, 16, ch - 16);
   return { x: Math.round(x), y: Math.round(y), side, arrow: Math.round(arrow) };
 }
 
-export function useCoachLayout({ on, coach, root, desktop, card }) {
+// `keep`: a selector for what the popover should not cover (windows, the shelf); without it, sides are tried in order
+// `busy`: what inside those matters most (controls, lines of text)
+export function useCoachLayout({ on, coach, root, desktop, card, keep = '', busy = '' }) {
   const [layout, setLayout] = useState(null);
   // A target may be a list of selectors: the first one on screen wins (a petal, else its wheel)
   const targets = coach?.target ? [].concat(coach.target) : [];
@@ -147,7 +207,17 @@ export function useCoachLayout({ on, coach, root, desktop, card }) {
           const anchorEl = anchors.map(sel => rootEl.querySelector(sel)).find(Boolean);
           const ab = anchorEl?.getBoundingClientRect();
           const around = ab ? { x: ab.left - rb.left, y: ab.top - rb.top, w: ab.width, h: ab.height } : t;
-          pop = place(around, cw, ch, bounds, coach.prefer ?? ['below'], t);
+          const rel = n => {
+            const r = n.getBoundingClientRect();
+            return { x: r.left - rb.left, y: r.top - rb.top, r: r.right - rb.left, b: r.bottom - rb.top, w: r.width, h: r.height };
+          };
+          // Only what shares the target's side counts: a step in the side panel leaves the screen in the background
+          const sameSide = n => deskEl.contains(n) === inDesk;
+          const keepRects = keep ? [...rootEl.querySelectorAll(keep)].filter(n => n.offsetWidth && sameSide(n)).map(rel) : [];
+          const home = keep && (anchorEl ?? el).closest(keep);
+          const outer = home ? [rel(home)] : [];
+          const busyRects = keep && busy ? [...rootEl.querySelectorAll(busy)].filter(n => n.offsetWidth && n.closest(keep) && sameSide(n)).map(rel) : [];
+          pop = place(around, cw, ch, bounds, coach.prefer ?? ['below'], t, keepRects, outer, busyRects);
         } else {
           pop = { x: Math.round(desk.x + (desk.r - desk.x - cw) / 2), y: Math.round(desk.b - ch - 28) };
         }
@@ -170,7 +240,7 @@ export function useCoachLayout({ on, coach, root, desktop, card }) {
     };
     // coach is a fresh object every render; its target and sides are what matter
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, target, prefer, anchor, dock, avoid.join('|'), noRing, coach?.title]);
+  }, [on, target, prefer, anchor, dock, avoid.join('|'), noRing, keep, busy, coach?.title]);
   return layout;
 }
 

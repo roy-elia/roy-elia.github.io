@@ -1473,8 +1473,20 @@
 }
 
 /* Claude on the MCP side */
+/* ---- Claude panel: laid out like a Claude chat, in the site's light or dark theme ---- */
 .mcp {
-  flex: 0 0 310px;
+  --cl-bg: #faf9f5;
+  --cl-surface: #ffffff;
+  --cl-user: #f0eee6;
+  --cl-line: rgb(31 30 29 / 0.14);
+  --cl-text: #141413;
+  --cl-body: #3d3d3a;
+  --cl-muted: #73726c;
+  --cl-accent: #d97757;
+  --cl-chip: rgb(31 30 29 / 0.05);
+  --cl-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 18px -6px rgb(0 0 0 / 0.1);
+
+  flex: 0 0 320px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -1482,10 +1494,27 @@
   /* As tall as the screen beside it: the log scrolls instead of stretching the row */
   align-self: stretch;
   contain: size;
-  padding: 14px;
-  border-radius: 12px;
-  background: color-mix(in lab, var(--text) 4%, transparent);
-  box-shadow: 0 0 0 1px var(--c-line);
+  padding: 14px 14px 12px;
+  border-radius: 16px;
+  color: var(--cl-text);
+  background: var(--cl-bg);
+  box-shadow: 0 0 0 1px var(--cl-line), var(--cl-shadow);
+  transition:
+    background-color var(--durationM, 0.3s) ease,
+    color var(--durationM, 0.3s) ease;
+}
+
+:global(.dark) .mcp,
+:global([data-theme='dark']) .mcp {
+  --cl-bg: #262624;
+  --cl-surface: #30302e;
+  --cl-user: #141413;
+  --cl-line: rgb(222 220 209 / 0.14);
+  --cl-text: #faf9f5;
+  --cl-body: #c2c0b6;
+  --cl-muted: #9c9a92;
+  --cl-chip: rgb(222 220 209 / 0.07);
+  --cl-shadow: 0 4px 24px -8px rgb(0 0 0 / 0.5);
 }
 
 @container (max-width: 900px) {
@@ -1499,29 +1528,52 @@
   }
 }
 
-.mcpHeader {
+.chatHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--cl-line);
+}
+
+.chatMark {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--cl-accent);
+}
+
+.chatHeadText {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .mcpTitle {
   margin: 0;
-  font-size: var(--fontSizeBodyS);
-  font-weight: var(--fontWeightMedium);
-  color: var(--textTitle);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--cl-text);
 }
 
-.mcpMeta {
+.mcpFlow {
   margin: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   font-size: 11.5px;
-  color: var(--c-muted);
+  color: var(--cl-muted);
 
   & code {
+    padding: 1px 6px;
+    border-radius: 999px;
     font-family: var(--monoFontStack);
+    font-size: 10.5px;
+    color: var(--cl-body);
+    background: var(--cl-chip);
   }
 }
 
@@ -1529,12 +1581,13 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--primary);
+  background: #4caf6e;
+  box-shadow: 0 0 0 2px color-mix(in lab, #4caf6e 22%, transparent);
 }
 
 .tools {
   font-size: 12px;
-  color: var(--c-muted);
+  color: var(--cl-muted);
 
   & summary {
     cursor: pointer;
@@ -1556,8 +1609,8 @@
     border-radius: 5px;
     font-family: var(--monoFontStack);
     font-size: 11px;
-    color: var(--c-ink);
-    background: color-mix(in lab, var(--text) 7%, transparent);
+    color: var(--cl-body);
+    background: var(--cl-chip);
   }
 }
 
@@ -1567,44 +1620,137 @@
   overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
+  padding: 2px 2px 4px;
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in lab, var(--text) 20%, transparent) transparent;
+  scrollbar-color: var(--cl-line) transparent;
 }
 
 .mcpEmpty {
   margin: 0;
-  font-size: var(--fontSizeBodyXS);
+  font-size: 12px;
   line-height: 1.5;
-  color: var(--c-muted);
+  color: var(--cl-muted);
 }
 
 .exchange {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
   animation: noteIn 0.25s ease both;
 }
 
+/* The visitor's message: a soft bubble on the right, as in Claude */
 .ask {
   align-self: flex-end;
-  max-width: 90%;
+  max-width: 88%;
   margin: 0;
-  padding: 7px 11px;
-  border-radius: 12px 12px 4px 12px;
+  padding: 8px 12px;
+  border-radius: 14px;
   font-size: 13px;
-  line-height: 1.35;
-  background: color-mix(in lab, var(--text) 10%, transparent);
+  line-height: 1.4;
+  color: var(--cl-text);
+  background: var(--cl-user);
+}
+
+/* Claude's reply: no bubble, a spark beside serif text */
+.reply {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  animation: noteIn 0.25s ease both;
+}
+
+.replyMark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--cl-accent);
+
+  &[data-thinking] {
+    animation: spin 1.6s linear infinite;
+  }
+}
+
+.replyBody {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.replyText {
+  margin: 0;
+  font-family: ui-serif, Georgia, 'Times New Roman', serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--cl-text);
+  overflow-wrap: anywhere;
+}
+
+/* The tool call, folded like Claude's tool-use block */
+.callDetails {
+  font-size: 12px;
+  color: var(--cl-muted);
+  border: 1px solid var(--cl-line);
+  border-radius: 10px;
+  background: var(--cl-surface);
+
+  & summary {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 10px;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  & summary::-webkit-details-marker {
+    display: none;
+  }
+
+  & summary::after {
+    content: '';
+    width: 6px;
+    height: 6px;
+    margin-left: auto;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    rotate: -45deg;
+    transition: rotate var(--durationS, 0.2s) ease;
+  }
+
+  &[open] summary::after {
+    rotate: 45deg;
+  }
+
+  & code {
+    font-family: var(--monoFontStack);
+    color: var(--cl-body);
+  }
+
+  & > div {
+    margin: 0 8px 8px;
+  }
+}
+
+.toolIcon {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1.5px solid currentColor;
+  opacity: 0.8;
 }
 
 .call,
 .result {
   border-radius: 8px;
-  background: color-mix(in lab, var(--text) 5%, transparent);
+  background: var(--cl-chip);
 }
 
 .result {
-  background: color-mix(in lab, var(--primary) 8%, transparent);
+  background: color-mix(in lab, var(--cl-accent) 9%, transparent);
 
   &[data-error] {
     background: color-mix(in lab, var(--error) 12%, transparent);
@@ -1616,11 +1762,11 @@
   padding: 6px 10px 0;
   font-size: 11px;
   font-weight: 600;
-  color: var(--c-muted);
+  color: var(--cl-muted);
 
   & code {
     font-family: var(--monoFontStack);
-    color: var(--textTitle);
+    color: var(--cl-text);
   }
 }
 
@@ -1636,31 +1782,18 @@
   line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  color: var(--textBody);
+  color: var(--cl-body);
   max-height: 220px;
   overflow: auto;
 }
 
 .calling {
-  margin: 0;
-  font-size: 12px;
-  color: var(--c-muted);
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--cl-muted);
 
   & code {
     font-family: var(--monoFontStack);
-  }
-
-  &::after {
-    content: '';
-    display: inline-block;
-    width: 10px;
-    height: 10px;
-    margin-left: 8px;
-    vertical-align: -1px;
-    border: 1.5px solid currentColor;
-    border-right-color: transparent;
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
   }
 }
 
@@ -1670,6 +1803,18 @@
   }
 }
 
+/* The composer at the foot of the chat; the questions sit in it as suggestion chips */
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--cl-line);
+  border-radius: 16px;
+  background: var(--cl-surface);
+  box-shadow: var(--cl-shadow);
+}
+
 .prompts {
   display: flex;
   flex-wrap: wrap;
@@ -1677,22 +1822,28 @@
 }
 
 .prompt {
-  padding: 7px 14px;
-  color: var(--textBody);
-  border: 1px solid color-mix(in lab, var(--text) 16%, transparent);
-  border-radius: 999px;
-  font-size: var(--fontSizeBodyXS);
+  padding: 5px 10px;
+  color: var(--cl-body);
+  border: 1px solid var(--cl-line);
+  border-radius: 8px;
+  font-size: 12px;
   line-height: 1.3;
   text-align: left;
   transition:
     color var(--durationS) ease,
-    border-color var(--durationS) ease;
-  background: color-mix(in lab, var(--text) 4%, transparent);
+    border-color var(--durationS) ease,
+    background-color var(--durationS) ease;
+  background: transparent;
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    color: var(--textTitle);
-    border-color: color-mix(in lab, var(--text) 32%, transparent);
+    color: var(--cl-text);
+    background: var(--cl-chip);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--cl-accent);
+    outline-offset: 1px;
   }
 
   &:disabled {
@@ -1701,11 +1852,31 @@
   }
 }
 
+.composerBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 0 0 4px;
+  font-size: 12.5px;
+  color: var(--cl-muted);
+}
+
+.send {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: #fff;
+  background: var(--cl-accent);
+  opacity: 0.55;
+}
+
 .mcpNote {
   margin: 0;
-  font-size: 11.5px;
+  font-size: 11px;
   line-height: 1.4;
-  color: var(--c-muted);
+  color: var(--cl-muted);
 }
 
 .visuallyHidden {
@@ -2081,82 +2252,6 @@
   font-style: normal;
   color: var(--d-accent);
   background: rgb(43 98 235 / 0.12);
-}
-
-/* ---- Claude panel ---- */
-.mcpLead {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--textBody);
-}
-
-.mcpFlow {
-  margin: 2px 0 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  color: var(--c-muted);
-
-  & code {
-    padding: 1px 6px;
-    border-radius: 999px;
-    font-family: var(--monoFontStack);
-    background: color-mix(in lab, var(--primary) 12%, transparent);
-    color: var(--textTitle);
-  }
-}
-
-.reply {
-  align-self: flex-start;
-  max-width: 96%;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 9px 11px;
-  border-radius: 12px 12px 12px 4px;
-  background: color-mix(in lab, var(--primary) 9%, transparent);
-  animation: noteIn 0.25s ease both;
-}
-
-.replyWho {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--primary);
-}
-
-.replyText {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--textTitle);
-  overflow-wrap: anywhere;
-}
-
-.callDetails {
-  font-size: 11.5px;
-  color: var(--c-muted);
-
-  & summary {
-    width: fit-content;
-    cursor: pointer;
-  }
-
-  & code {
-    font-family: var(--monoFontStack);
-  }
-
-  & > div {
-    margin-top: 6px;
-  }
-}
-
-.prompt {
-  padding: 5px 11px;
-  font-size: 12px;
 }
 
 /* Clear History asks first, as a small macOS alert over the desktop */

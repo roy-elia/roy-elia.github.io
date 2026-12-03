@@ -51,6 +51,31 @@ test('the hotkey opens the panel and Esc closes it without closing the demo', as
   await expect(page.getByTestId('clipper-desktop')).toHaveCount(0, { timeout: 15000 });
 });
 
+test('⇧⌘V caught by the real Clipper app still opens the demo shelf', async ({ page }) => {
+  await openClipper(page);
+  const panel = page.getByTestId('clipper-panel');
+
+  // The OS hands V to Clipper: the page sees only ⇧ and ⌘ go down, then loses focus
+  await page.keyboard.down('Shift');
+  await page.keyboard.down('Meta');
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.keyboard.up('Meta');
+  await page.keyboard.up('Shift');
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  // From then on the demo teaches ⌃⇧V, which the real Clipper leaves alone
+  await expect(page.getByRole('button', { name: /^Open shelf/ })).toContainText('⌃⇧V');
+  await page.keyboard.press('Control+Shift+KeyV');
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // ⇧ alone, then leaving the browser, opens nothing
+  await page.keyboard.down('Shift');
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.keyboard.up('Shift');
+  await expect(panel).toHaveCount(0);
+});
+
 test('click a line of Paste here.txt and ⌘V pastes there; Claude never reads the secret', async ({ page }) => {
   const desktop = await openClipper(page);
   const notes = page.getByTestId('clipper-notes');
@@ -141,4 +166,60 @@ test('the coach rings the thing to use next and answers a plain ⌘V', async ({ 
   await expect(page.getByText(/Step 4 of 8/)).toBeVisible();
   await page.getByRole('button', { name: 'Show tips' }).click();
   await expect(coach).toBeVisible();
+});
+
+test('the coach points into a card menu, stays off the Paste Stack, and moves on once it is empty', async ({ page }) => {
+  const desktop = await openClipper(page);
+  const coach = page.getByTestId('clipper-coach');
+  const ring = page.getByTestId('clipper-coach-ring');
+  const notes = page.getByTestId('clipper-notes');
+  const panel = page.getByTestId('clipper-panel');
+  const card = sample => panel.locator(`[data-coach-sample="${sample}"] [data-card-index]`);
+  const shelf = () => page.keyboard.press('ControlOrMeta+Shift+KeyV');
+  const box = async locator => locator.boundingBox();
+  const apart = (a, b) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+
+  // Steps 1 to 6, quickly
+  await desktop.locator('[data-coach-copy="text"]').click();
+  await shelf();
+  await card('text').click();
+  await desktop.locator('[data-coach-copy="link"]').click();
+  await desktop.locator('[data-coach-copy="color"]').click();
+  await notes.locator('[data-field="1"]').click();
+  await shelf();
+  await card('link').click();
+  await notes.locator('[data-field="2"]').click();
+  await shelf();
+  await card('color').click();
+  await desktop.locator('[data-coach-copy="secret"]').click();
+  await shelf();
+  await panel.locator('[data-add-board]').click();
+  await page.keyboard.type('Keys');
+  await page.keyboard.press('Enter');
+  await panel.locator('[data-coach-card="0"] [data-card-index]').click({ button: 'right' });
+  await expect(ring).toHaveAttribute('data-target', '[data-menu-key="pin:Keys"]');
+  await page.locator('[data-menu-key="pin:Keys"]').click();
+
+  // Step 7: the open menu gets the ring on Add to Paste Stack, which also has the focus
+  await panel.locator('[data-coach-card="0"] [data-card-index]').click({ button: 'right' });
+  const add = page.locator('[data-menu-key="stack"]');
+  await expect(ring).toHaveAttribute('data-target', '[data-menu-key="stack"]');
+  await expect(add).toBeFocused();
+  await expect(coach).toContainText('Click Add to Paste Stack');
+  await expect(coach).not.toHaveAttribute('style', /opacity: 0/);
+  await add.click();
+
+  // The Paste Stack window: the popover stays off its list
+  await panel.getByRole('button', { name: /options|more/i }).first().click();
+  await page.getByRole('menuitem', { name: 'Show Paste Stack' }).click();
+  const stack = page.getByTestId('clipper-stack');
+  await expect(coach).toContainText('Click Paste Next');
+  await page.waitForTimeout(400);
+  expect(apart(await box(coach), await box(stack))).toBe(true);
+  await page.screenshot({ path: 'test-results/coach-stack.png' });
+
+  // Pasted: the popover leaves Paste Next for the next step
+  await stack.getByRole('button', { name: 'Paste Next' }).click();
+  await expect(coach).not.toContainText('Paste Next');
+  await page.screenshot({ path: 'test-results/coach-stack-empty.png' });
 });
