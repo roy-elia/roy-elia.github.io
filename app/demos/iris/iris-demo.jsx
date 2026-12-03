@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 // The device frame is Casa's, so this laptop matches the other demos and the 3D laptop
 import frames from '../casa/pdp-viewer.module.css';
 import { CaptionLinks, ResetButton } from '../caption';
+import { Coach, CoachDock, CoachPopover, CoachRing, useCoachLayout, useNarrow } from '../coach';
 import { FootagePlayer } from './footage-player';
 import { irisClip } from './footage';
 import { IrisDesktop } from './iris-desktop';
@@ -41,6 +42,122 @@ export const focus = [
   { start: 48.5, x: 0, y: 0, w: 0.75 },
 ];
 
+// The guided tour: five things that show what Iris is, each done when the desktop reports it (onTour)
+export const TOUR = [
+  { key: 'drag', label: 'Open a wheel' },
+  { key: 'switch', label: 'Switch wheels' },
+  { key: 'drop', label: 'Pick a petal' },
+  { key: 'look', label: 'Preview' },
+  { key: 'many', label: 'Zip several' },
+];
+
+export const TOUR_START = { opened: false, switched: false, ran: false, looked: false, ranMany: false, wheel: null, selected: 0, busy: false };
+
+export function tourStep(tour) {
+  const done = { drag: tour.opened, switch: tour.switched, drop: tour.ran, look: tour.looked, many: tour.ranMany };
+  const index = TOUR.findIndex(step => !done[step.key]);
+  return { index, key: index === -1 ? null : TOUR[index].key };
+}
+
+export function tourReduce(tour, event) {
+  switch (event.type) {
+    case 'wheel':
+      return { ...tour, opened: tour.opened || event.open, wheel: event.open ? { mode: event.mode, count: event.count } : null };
+    case 'switch':
+      return { ...tour, switched: true };
+    case 'run':
+      return { ...tour, ran: true, ranMany: tour.ranMany || event.count > 1 };
+    case 'look':
+      return { ...tour, looked: true };
+    case 'select':
+      return tour.selected === event.count ? tour : { ...tour, selected: event.count };
+    case 'busy':
+      return tour.busy === event.busy ? tour : { ...tour, busy: event.busy };
+    default:
+      return tour;
+  }
+}
+
+// What the coach says and rings for the step the visitor is on. `touch`: no keys to hold, so the
+// words follow the phone's path (a long drag opens the wheel, the buttons above pick one)
+export function irisCoach(tour, { touch }) {
+  const { index, key } = tourStep(tour);
+  const file = '[data-file="aurora"]';
+  const wheel = '[data-coach="wheel"]';
+  const kinds = '[data-coach="kinds"]';
+  const onFile = { target: file, prefer: ['right', 'below', 'above'] };
+  const onWheel = { prefer: ['right', 'left', 'below', 'above'] };
+  const open = tour.wheel;
+  const base = { index };
+  switch (key) {
+    case 'drag':
+      return touch
+        ? { ...base, ...onFile, title: 'Drag aurora.png', body: 'Hold it and drag: the Convert wheel opens under your finger. Or tap it, then Convert above.' }
+        : { ...base, ...onFile, title: 'Drag aurora.png and hold ⇧', body: 'Pick the file up and, mid-drag, hold ⇧: the Convert wheel opens under the pointer.' };
+    case 'switch':
+      if (open?.mode === 'drag' && !touch) {
+        return { ...base, ...onWheel, target: wheel, title: 'Now press ⌘, then ⌃', body: 'Keep holding the file. Each key is its own wheel: ⇧ Convert, ⌘ Tools, ⌃ Actions.' };
+      }
+      if (open || touch) {
+        return { ...base, target: kinds, prefer: ['below'], title: 'Try another wheel', body: touch ? 'Tap a file, then Tools or Actions up here.' : 'Pick Tools or Actions up here. Mid-drag, ⌘ and ⌃ do the same.' };
+      }
+      return { ...base, ...onFile, title: 'Drag it again, then switch keys', body: 'Hold ⇧ while dragging, then press ⌘ without letting go.' };
+    case 'drop':
+      if (open) {
+        return {
+          ...base,
+          ...onWheel,
+          target: ['[data-coach-item="JPEG"]', wheel],
+          anchor: wheel,
+          title: open.mode === 'click' ? 'Pick a petal' : 'Let go over a petal',
+          body: 'Iris does the job and puts the result next to the original. JPEG is a good first try.',
+        };
+      }
+      return {
+        ...base,
+        ...onFile,
+        title: 'Open a wheel, pick a petal',
+        body: touch ? 'Drag a file until the wheel opens, then lift over a petal.' : 'Drag a file, hold ⇧, ⌘ or ⌃, and let go over a petal.',
+      };
+    case 'look':
+      return { ...base, ...onFile, title: touch ? 'Double-tap a file' : 'Double-click a file', body: touch ? 'Quick Look opens, as in Finder.' : 'Quick Look opens, as in Finder. Space works too.' };
+    case 'many':
+      if (open && open.count > 1) {
+        return { ...base, ...onWheel, target: ['[data-coach-item="Zip"]', wheel], anchor: wheel, title: 'Let go over Zip', body: 'One archive of all of them. Not on this wheel? ⌃ switches to Actions.' };
+      }
+      if (tour.selected > 1) {
+        return {
+          ...base,
+          target: '[data-coach="files"] [data-selected]',
+          prefer: ['right', 'below', 'above'],
+          title: touch ? 'Now Actions, up above' : 'Drag them and hold ⌃',
+          body: touch ? 'Tap Actions above, then Zip.' : 'Actions has Zip: let go over it.',
+        };
+      }
+      return {
+        ...base,
+        target: '[data-coach="files"]',
+        prefer: ['below', 'right'],
+        title: 'Select a few files',
+        body: touch ? 'Tap one, then another while it’s selected.' : 'Drag a box around two or more, or click one and press ⌘A.',
+      };
+    default:
+      return { ...base, target: null, title: 'That’s the tour', body: 'Try Tools › Metadata on a photo, or switch to Watch the real app.' };
+  }
+}
+
+function useTouch() {
+  const [touch, setTouch] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia('(hover: none)');
+    const update = () => setTouch(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return touch;
+}
+
 function useReducedMotion() {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
@@ -67,10 +184,18 @@ export default function IrisDemo({ project }) {
   const [request, setRequest] = useState(null);
   const links = project?.links ?? [];
 
+  const [tour, setTour] = useState(TOUR_START);
+  const onTour = useCallback(event => setTour(current => tourReduce(current, event)), []);
+  const [tipsOff, setTipsOff] = useState(false);
+  const touch = useTouch();
+  const narrow = useNarrow();
+
   const reset = () => {
     setRound(value => value + 1);
     setKind('convert');
     setRequest(null);
+    setTour(TOUR_START);
+    setTipsOff(false);
   };
 
   const pickWheel = (id, event) => {
@@ -86,6 +211,10 @@ export default function IrisDemo({ project }) {
   // Full screen: the whole demo (wheel buttons, screen and caption) fills the display. Esc
   // leaves it; the demo sheet keeps that Esc from closing the demo too
   const root = useRef(null);
+  const screenRef = useRef(null);
+  const tipRef = useRef(null);
+  const coach = view === 'try' && !tipsOff ? irisCoach(tour, { touch }) : null;
+  const layout = useCoachLayout({ on: Boolean(coach), coach, root, desktop: screenRef, card: tipRef });
   const [full, setFull] = useState(false);
   const [canFull, setCanFull] = useState(false);
   useEffect(() => {
@@ -108,7 +237,7 @@ export default function IrisDemo({ project }) {
     <div ref={root} className={`${frames.viewer} ${styles.viewer}`} data-full={full || undefined}>
       <div className={frames.controls}>
         {view === 'try' && (
-          <div className={frames.modes} role="group" aria-label="Wheel">
+          <div className={frames.modes} role="group" aria-label="Wheel" data-coach="kinds">
             {KINDS.map(item => (
               <button
                 key={item.id}
@@ -166,18 +295,22 @@ export default function IrisDemo({ project }) {
           <div className={`${frames.stage} ${styles.stage}`}>
             <figure className={frames.device} data-frame="laptop" data-fill>
               <div className={frames.bezel}>
-                <div className={`${frames.screen} ${styles.screen}`} data-frame-screen>
+                <div ref={screenRef} className={`${frames.screen} ${styles.screen}`} data-frame-screen>
                   <IrisDesktop
                     key={round}
                     wheelKind={kind}
                     onWheelKind={setKind}
                     wheelRequest={request}
                     reduced={reduced}
+                    onTour={onTour}
                   />
-                  {/* Stays up the whole time: the keys are the part a visitor forgets mid-drag */}
-                  <p className={styles.hint}>
-                    Drag a file and hold ⇧, ⌘ or ⌃, or select it and pick a wheel above
-                  </p>
+                  {/* With the tips hidden, the one-line reminder comes back: the keys are the part a
+                      visitor forgets mid-drag */}
+                  {!coach && (
+                    <p className={styles.hint}>
+                      Drag a file and hold ⇧, ⌘ or ⌃, or select it and pick a wheel above
+                    </p>
+                  )}
                 </div>
               </div>
               <div className={`${frames.base} ${styles.base}`} aria-hidden />
@@ -185,13 +318,38 @@ export default function IrisDemo({ project }) {
           </div>
           {/* Phones: the pill inside a ~300 px screen covered the file names and shrank to
               ~10 px, so the same instruction sits under the laptop instead */}
-          <p className={styles.hintBelow}>Drag a file, or tap it and pick a wheel above. Double-tap to preview</p>
+          {coach && narrow ? (
+            <CoachDock>
+              <Coach coach={coach} total={TOUR.length} docked reduced={reduced} testId="iris-coach" />
+            </CoachDock>
+          ) : (
+            !coach && <p className={styles.hintBelow}>Drag a file, or tap it and pick a wheel above. Double-tap to preview</p>
+          )}
           <div className={frames.caption}>
             <h3 className={frames.name}>{project?.title ?? 'Iris'}</h3>
+            {/* The tip takes no clicks (it never covers a file or a petal), so it is put away from here */}
+            <button type="button" className={frames.reset} onClick={() => setTipsOff(off => !off)}>
+              {tipsOff ? 'Show tips' : 'Hide tips'}
+            </button>
             <ResetButton onClick={reset} />
             <CaptionLinks links={links} />
           </div>
         </>
+      )}
+
+      {/* The ring round the thing to use next, and the tip beside it; both step aside while a
+          window, preview or menu has the screen */}
+      {coach && <CoachRing ring={layout?.ring} target={coach.target} busy={tour.busy} reduced={reduced} testId="iris-coach-ring" />}
+      {coach && !narrow && (
+        <CoachPopover
+          coach={coach}
+          total={TOUR.length}
+          layout={layout}
+          busy={tour.busy}
+          cardRef={tipRef}
+          reduced={reduced}
+          testId="iris-coach"
+        />
       )}
     </div>
   );

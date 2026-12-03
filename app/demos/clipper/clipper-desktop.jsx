@@ -23,6 +23,7 @@ import {
   visibleItems,
 } from './clipper-model';
 import { ClipperGlyph, Icon } from './icons';
+import { Coach, CoachDock, CoachPopover, CoachRing, useCoachLayout, useNarrow } from '../coach';
 import styles from './clipper-desktop.module.css';
 
 export function useReducedMotion() {
@@ -560,139 +561,6 @@ function coachFor(state, seen, { adding }) {
   }
 }
 
-// Shortcuts in the coach's words show as keycaps
-const KEY_RUN = /(⌃⇧V|⇧⌘V|⇧⌘C|⌥⌘V|⌘V|⌘C)/;
-function withKeys(text) {
-  return text.split(KEY_RUN).map((part, i) =>
-    KEY_RUN.test(part) ? (
-      <kbd key={i} className={styles.coachKey}>
-        {part}
-      </kbd>
-    ) : (
-      part
-    )
-  );
-}
-
-function Coach({ coach, total, docked = false, style, side, arrow, peek, cardRef }) {
-  const done = coach.index === -1;
-  return (
-    <aside
-      ref={cardRef}
-      className={styles.coach}
-      style={style}
-      data-docked={docked || undefined}
-      data-side={side}
-      data-peek={peek || undefined}
-      aria-label="What to try next"
-      data-testid={docked ? 'clipper-coach-docked' : 'clipper-coach'}
-    >
-      {!docked && arrow !== undefined && <span className={styles.coachArrow} style={{ '--arrow': `${arrow}px` }} aria-hidden="true" />}
-      <p className={styles.coachTitle}>{withKeys(coach.title)}</p>
-      <p className={styles.coachBody}>{withKeys(coach.body)}</p>
-      <p className={styles.coachFoot}>{done ? 'Tour done' : `Step ${coach.index + 1} of ${total}`}</p>
-    </aside>
-  );
-}
-
-// Where the ring and the popover go: measured each frame while the coach is up (the shelf slides in, cards scroll,
-// windows reflow), in the demo root's own coordinates. Sides are tried in the step's order; the first that fits wins.
-const GAP = 12;
-function place(t, cw, ch, bounds, prefer) {
-  const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
-  const cx = t.x + t.w / 2;
-  const cy = t.y + t.h / 2;
-  const at = {
-    below: { x: clamp(cx - cw / 2, bounds.x, bounds.r - cw), y: t.y + t.h + GAP, fits: t.y + t.h + GAP + ch <= bounds.b },
-    above: { x: clamp(cx - cw / 2, bounds.x, bounds.r - cw), y: t.y - GAP - ch, fits: t.y - GAP - ch >= bounds.y },
-    left: { x: t.x - GAP - cw, y: clamp(cy - ch / 2, bounds.y, bounds.b - ch), fits: t.x - GAP - cw >= bounds.x },
-    right: { x: t.x + t.w + GAP, y: clamp(cy - ch / 2, bounds.y, bounds.b - ch), fits: t.x + t.w + GAP + cw <= bounds.r },
-  };
-  const side = prefer.find(s => at[s].fits) ?? prefer[0];
-  const { x, y } = at[side];
-  const vertical = side === 'below' || side === 'above';
-  const arrow = vertical ? clamp(cx - x, 18, cw - 18) : clamp(cy - y, 16, ch - 16);
-  return { x: Math.round(x), y: Math.round(y), side, arrow: Math.round(arrow) };
-}
-
-function useCoachLayout({ on, coach, root, desktop, card }) {
-  const [layout, setLayout] = useState(null);
-  const target = coach?.target ?? null;
-  const prefer = coach?.prefer?.join() ?? '';
-  useEffect(() => {
-    if (!on || !coach) {
-      setLayout(null);
-      return undefined;
-    }
-    let frame;
-    let last = '';
-    // The pointer, so the popover can fade when the visitor reaches for something under it
-    const pointer = { x: -1, y: -1 };
-    const onMove = event => {
-      pointer.x = event.clientX;
-      pointer.y = event.clientY;
-    };
-    document.addEventListener('pointermove', onMove, { passive: true });
-    const tick = () => {
-      frame = requestAnimationFrame(tick);
-      const rootEl = root.current;
-      const deskEl = desktop.current;
-      if (!rootEl || !deskEl) return;
-      const rb = rootEl.getBoundingClientRect();
-      const db = deskEl.getBoundingClientRect();
-      const desk = { x: db.left - rb.left, y: db.top - rb.top, r: db.right - rb.left, b: db.bottom - rb.top };
-      const el = target && rootEl.querySelector(target);
-      let ring = null;
-      let t = null;
-      if (el) {
-        const b = el.getBoundingClientRect();
-        t = { x: b.left - rb.left, y: b.top - rb.top, w: b.width, h: b.height };
-        const inDesk = deskEl.contains(el);
-        // A target scrolled out of the desktop (a card off the shelf's edge) gets no ring
-        const visible = !inDesk || (t.x + t.w > desk.x && t.x < desk.r && t.y + t.h > desk.y && t.y < desk.b);
-        if (b.width && visible) {
-          const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 6;
-          ring = { x: t.x - 4, y: t.y - 4, w: t.w + 8, h: t.h + 8, r: Math.min(radius + 4, 22) };
-        }
-      }
-      const c = card.current;
-      let pop = null;
-      if (c) {
-        const cw = c.offsetWidth;
-        const ch = c.offsetHeight;
-        if (t && ring) {
-          const inDesk = deskEl.contains(el);
-          const pad = 10;
-          const bounds = inDesk
-            ? { x: desk.x + pad, y: desk.y + 30, r: desk.r - pad, b: desk.b - pad }
-            : { x: pad, y: pad, r: rb.width - pad, b: rb.height - pad };
-          pop = place(t, cw, ch, bounds, coach.prefer ?? ['below']);
-        } else {
-          pop = { x: Math.round(desk.x + (desk.r - desk.x - cw) / 2), y: Math.round(desk.b - ch - 28) };
-        }
-      }
-      if (pop && c) {
-        const px = pointer.x - rb.left;
-        const py = pointer.y - rb.top;
-        pop.peek = px >= pop.x && px <= pop.x + c.offsetWidth && py >= pop.y && py <= pop.y + c.offsetHeight;
-      }
-      const next = JSON.stringify({ ring, pop });
-      if (next !== last) {
-        last = next;
-        setLayout({ ring, pop });
-      }
-    };
-    tick();
-    return () => {
-      cancelAnimationFrame(frame);
-      document.removeEventListener('pointermove', onMove);
-    };
-    // coach is a fresh object every render; its target and sides are what matter
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, target, prefer, coach?.title]);
-  return layout;
-}
-
 function Steps({ state, seen }) {
   const { index, done } = currentStep(state, seen);
   return (
@@ -737,15 +605,8 @@ export function ClipperDesktop({ active = true, footer = null }) {
   // The coach card can be put away; the sentence under the laptop then shows instead
   const [coachOff, setCoachOff] = useState(false);
   // Phones: the windows fill the desktop, so the popover docks under the screen (the ring still shows the target)
-  const [narrow, setNarrow] = useState(false);
+  const narrow = useNarrow();
   const coachRef = useRef();
-  useEffect(() => {
-    const query = window.matchMedia('(max-width: 767px)');
-    const update = () => setNarrow(query.matches);
-    update();
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
   const [docFocused, setDocFocused] = useState(false);
   // The shelf's trash (Clear History) asks first, as the real app does; pinned clips stay
   const [confirmClear, setConfirmClear] = useState(false);
@@ -1608,9 +1469,9 @@ export function ClipperDesktop({ active = true, footer = null }) {
           <figcaption className={styles.caption}>
             {/* Phones: the desktop has no room beside its windows, so the coach sits here, right under the screen */}
             {coach && narrow && (
-              <div className={styles.coachDock}>
-                <Coach coach={coach} total={STEPS.length} docked />
-              </div>
+              <CoachDock>
+                <Coach coach={coach} total={STEPS.length} docked reduced={reduced} testId="clipper-coach" />
+              </CoachDock>
             )}
             <Steps state={state} seen={seen} />
             <span className={styles.hint} aria-live="polite" data-coached={coach ? '' : undefined}>
@@ -1642,34 +1503,18 @@ export function ClipperDesktop({ active = true, footer = null }) {
       </div>
 
       {/* The ring round the thing to use next, and the popover attached to it */}
-      {coach && layout?.ring && (
-        <div
-          className={styles.coachRing}
-          data-testid="clipper-coach-ring"
-          data-target={coach.target}
-          data-busy={coachBusy || undefined}
-          aria-hidden="true"
-          style={{
-            transform: `translate(${layout.ring.x}px, ${layout.ring.y}px)`,
-            width: layout.ring.w,
-            height: layout.ring.h,
-            borderRadius: layout.ring.r,
-          }}
-        />
+      {coach && (
+        <CoachRing ring={layout?.ring} target={coach.target} busy={coachBusy} reduced={reduced} testId="clipper-coach-ring" />
       )}
       {coach && !narrow && (
-        <Coach
+        <CoachPopover
           coach={coach}
           total={STEPS.length}
+          layout={layout}
+          busy={coachBusy}
           cardRef={coachRef}
-          side={layout?.pop?.side}
-          arrow={layout?.ring ? layout?.pop?.arrow : undefined}
-          peek={layout?.pop?.peek}
-          style={{
-            transform: layout?.pop ? `translate(${layout.pop.x}px, ${layout.pop.y}px)` : undefined,
-            visibility: layout?.pop ? undefined : 'hidden',
-            opacity: coachBusy ? 0 : undefined,
-          }}
+          reduced={reduced}
+          testId="clipper-coach"
         />
       )}
     </div>

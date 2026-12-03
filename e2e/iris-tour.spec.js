@@ -1,0 +1,76 @@
+import { test, expect } from '@playwright/test';
+
+// The Iris tour: the ring and tip follow a real drag, a key switch mid-drag, a drop on a petal,
+// Quick Look and a Zip of several files
+const center = async loc => {
+  const b = await loc.boundingBox();
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+};
+
+async function startDrag(page, loc) {
+  const c = await center(loc);
+  await page.mouse.move(c.x, c.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) await page.mouse.move(c.x + i * 6, c.y + i * 4);
+}
+
+async function dropOn(page, title) {
+  const petal = page.locator(`[data-coach-item="${title}"]`).first();
+  // The wheel animates in (or swaps when a key changes it): aim once it has settled
+  await expect(petal).toBeVisible();
+  await page.waitForTimeout(400);
+  const c = await center(petal);
+  await page.mouse.move(c.x, c.y, { steps: 8 });
+  await page.mouse.up();
+}
+
+test('the Iris tour rings each next thing, from the first drag to a Zip', async ({ page }) => {
+  await page.goto('/demo/iris');
+  const aurora = page.locator('[data-file="aurora"]').first();
+  await aurora.waitFor();
+  const coach = page.getByTestId('iris-coach');
+  const ring = page.getByTestId('iris-coach-ring');
+
+  await expect(coach).toContainText('Step 1 of 5');
+  await expect(ring).toHaveAttribute('data-target', '[data-file="aurora"]');
+
+  // Hold ⇧ mid-drag: the Convert wheel, and the ring moves onto it
+  await startDrag(page, aurora);
+  await page.keyboard.down('Shift');
+  await expect(coach).toContainText('Now press ⌘, then ⌃');
+  await expect(ring).toHaveAttribute('data-target', '[data-coach="wheel"]');
+
+  // Another key, another wheel
+  await page.keyboard.up('Shift');
+  await page.keyboard.down('Meta');
+  await expect(coach).toContainText('Let go over a petal');
+  await page.keyboard.up('Meta');
+  await page.keyboard.down('Shift');
+  await dropOn(page, 'JPEG');
+  await page.keyboard.up('Shift');
+  await expect(coach).toContainText('Double-click a file');
+  // Quick Look waits for the conversion to finish, as Finder's would
+  await expect(page.getByText(/saved 1 file/)).toBeVisible();
+
+  await aurora.dblclick();
+  // Quick Look has the screen: the tip steps aside, then the next step shows
+  await expect(coach).toHaveCSS('opacity', '0');
+  await page.keyboard.press('Escape');
+  await expect(coach).toContainText('Select a few files');
+
+  await page.locator('[data-file="part1"]').first().click();
+  await page.keyboard.press('ControlOrMeta+KeyA');
+  await expect(coach).toContainText('Drag them and hold ⌃');
+  await startDrag(page, page.locator('[data-file="memo"]').first());
+  await page.keyboard.down('Control');
+  await expect(coach).toContainText('Let go over Zip');
+  await expect(ring).toHaveAttribute('data-target', '[data-coach-item="Zip"]|[data-coach="wheel"]');
+  await dropOn(page, 'Zip');
+  await page.keyboard.up('Control');
+  await expect(coach).toContainText('That’s the tour');
+
+  // Hide tips brings the old one-line hint back
+  await page.getByRole('button', { name: 'Hide tips' }).click();
+  await expect(coach).toHaveCount(0);
+  await expect(page.getByText('Drag a file and hold ⇧, ⌘ or ⌃, or select it and pick a wheel above')).toBeVisible();
+});

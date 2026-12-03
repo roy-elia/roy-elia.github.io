@@ -87,6 +87,8 @@ export const IrisWheel = forwardRef(function IrisWheel(
     <div
       ref={ref}
       className={styles.wheel}
+      data-coach="wheel"
+      data-coach-shape="round"
       data-open={opened || undefined}
       data-reduced={reduced || undefined}
       style={{
@@ -241,6 +243,7 @@ export const IrisWheel = forwardRef(function IrisWheel(
               className={styles.label}
               data-hot={hot || undefined}
               data-petal={index}
+              data-coach-item={item.title}
               aria-disabled={item.disabled ? true : undefined}
               aria-label={
                 item.disabled
