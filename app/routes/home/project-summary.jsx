@@ -203,6 +203,7 @@ export function ProjectSummary({
           className={styles.title}
           data-visible={visible}
           id={titleId}
+          style={{ '--chars': title.length }}
         >
           {title}
         </Heading>

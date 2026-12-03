@@ -18,69 +18,121 @@ const labelOf = id => STAGES.find(stage => stage.id === id)?.label ?? id;
 
 // The index of Approval: the stages before it run before the phone gets anything
 export const APPROVAL_INDEX = STAGES.findIndex(stage => stage.id === 'approval');
+const PUBLISH_INDEX = APPROVAL_INDEX + 1;
 
 // Where the run stands for each phase of the phone's review
-function stateOf(stage, { phase, reason, running, runStep }) {
-  const before = APPROVAL_INDEX;
-  const index = STAGES.findIndex(item => item.id === stage.id);
+function stateOf(index, { phase, reason, running, runStep }) {
   if (running) {
     if (index < runStep) return 'done';
     return index === runStep ? 'active' : 'todo';
   }
-  if (index < before) {
-    if (phase === 'rejected' && reason?.route === stage.id) return 'back';
+  if (index < APPROVAL_INDEX) {
+    if (phase === 'rejected' && STAGES[index].id === reason?.route) return 'back';
     return 'done';
   }
-  if (stage.id === 'approval') {
+  if (index === APPROVAL_INDEX) {
     if (phase === 'review' || phase === 'why') return 'waiting';
-    if (phase === 'rejected') return 'rejected';
-    return 'done';
+    return phase === 'rejected' ? 'rejected' : 'done';
   }
-  // publish
   if (phase === 'publishing') return 'active';
   if (phase === 'published') return 'done';
+  if (phase === 'failed') return 'failed';
   if (phase === 'rejected') return 'blocked';
   return 'todo';
 }
 
-function statusLine({ phase, step, reason, running, runStep }) {
+// How far the accent fills the rail, in stages
+function reachOf({ phase, running, runStep }) {
+  if (running) return runStep;
+  if (phase === 'publishing' || phase === 'failed') return APPROVAL_INDEX + 0.5;
+  if (phase === 'published') return PUBLISH_INDEX;
+  return APPROVAL_INDEX;
+}
+
+// The line under the rail: the stage in charge, then what it did or is waiting for
+function statusOf({ phase, step, reason, running, runStep }) {
   if (running) {
     const stage = STAGES[runStep];
-    return `${stage.label}: ${RUN_FACTS[stage.id]}`;
+    return [`${stage.label}:`, RUN_FACTS[stage.id]];
   }
   switch (phase) {
     case 'publishing':
-      return `Approved → ${PUBLISH_STEPS[Math.max(step, 0)]?.label ?? 'Publishing'}`;
+      return ['Publishing:', PUBLISH_STEPS[Math.max(step, 0)]?.label ?? 'Uploading'];
     case 'published':
-      return 'Published to YouTube · recorded in the publish ledger';
+      return ['Published', 'to YouTube and recorded in the publish ledger.'];
+    case 'failed':
+      return [
+        'Stopped before the upload.',
+        'If the file changes after approval, its SHA-256 no longer matches and nothing publishes.',
+      ];
     case 'why':
-      return 'Rejected · the bot asks why';
+      return ['Rejected:', 'the bot asks why.'];
     case 'rejected':
       return reason?.route
-        ? `“${reason.label}” → back to ${labelOf(reason.route)}. Nothing was published.`
-        : 'Run ended at Approval. Nothing was published.';
+        ? [
+            'Rejected:',
+            `“${reason.label}” goes back to ${labelOf(
+              reason.route
+            )}. Nothing was published.`,
+          ]
+        : ['Rejected:', 'the run ends here. Nothing was published.'];
     default:
-      return 'Paused at Approval: nothing publishes until a person taps Approve';
+      return ['Waiting at Approval:', 'nothing publishes until a person taps Approve.'];
   }
 }
 
 // progress: { phase, step, reason } from the phone's TelegramChat, plus { running, runStep }
 // while the stages before Approval play
 export function PipelineStages({ progress }) {
+  const routeIndex =
+    !progress.running && progress.phase === 'rejected' && progress.reason?.route
+      ? STAGES.findIndex(stage => stage.id === progress.reason.route)
+      : -1;
+  const [lead, rest] = statusOf(progress);
+  const tone =
+    progress.phase === 'failed' || (progress.phase === 'rejected' && !progress.running)
+      ? 'no'
+      : progress.phase === 'published' && !progress.running
+      ? 'ok'
+      : undefined;
+
   return (
-    <div className={styles.run} data-phase={progress.running ? 'running' : progress.phase}>
-      <ol className={styles.row} aria-label="The pipeline run">
-        {STAGES.map(stage => {
-          const state = stateOf(stage, progress);
-          return (
-            <li key={stage.id} className={styles.stage} data-state={state}>
-              <span className={styles.label}>{stage.label}</span>
-            </li>
-          );
-        })}
-      </ol>
-      <p className={styles.status} role="status">
-        {statusLine(progress)}
+    <div className={styles.run} style={{ '--reach': reachOf(progress) }}>
+      <div className={styles.track}>
+        <span className={styles.rail} aria-hidden />
+        <span className={styles.fill} data-tone={tone} aria-hidden />
+        {routeIndex >= 0 && (
+          // The route a rejection takes: from Approval back to the stage that repairs it
+          <svg
+            key={progress.reason.id}
+            className={styles.route}
+            viewBox={`0 0 ${STAGES.length * 100} 40`}
+            preserveAspectRatio="none"
+            aria-hidden
+          >
+            <path
+              d={`M ${APPROVAL_INDEX * 100 + 50} 40 C ${APPROVAL_INDEX * 100 + 50} 4, ${
+                routeIndex * 100 + 50
+              } 4, ${routeIndex * 100 + 50} 40`}
+              pathLength="1"
+              vectorEffect="non-scaling-stroke"
+            />
+          </svg>
+        )}
+        <ol className={styles.stages} aria-label="The pipeline run">
+          {STAGES.map((stage, index) => {
+            const state = stateOf(index, progress);
+            return (
+              <li key={stage.id} className={styles.stage} data-state={state}>
+                <span className={styles.dot} aria-hidden />
+                <span className={styles.label}>{stage.label}</span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+      <p className={styles.status} data-tone={tone} role="status">
+        <b>{lead}</b> {rest}
       </p>
     </div>
   );

@@ -22,8 +22,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: calc(var(--pt) * 50);
-  padding: calc(var(--pt) * 14) calc(var(--pt) * 30) 0 calc(var(--pt) * 40);
+  /* iOS on an island phone: 54 pt, the time and icons level with the island's centre */
+  height: calc(var(--pt) * 54);
+  padding: 0 calc(var(--pt) * 34) calc(var(--pt) * 6) calc(var(--pt) * 44);
   background: #17212b;
   font-size: calc(var(--pt) * 16);
   font-weight: 600;
@@ -518,6 +519,30 @@
     background: #4fae4e;
   }
 
+  [data-state='failed'] & {
+    border-color: #e5484d;
+    background: #e5484d;
+  }
+
+  /* A cross */
+  [data-state='failed'] &::before,
+  [data-state='failed'] &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 55%;
+    height: calc(var(--pt) * 2);
+    border-radius: 1px;
+    background: #0e1621;
+    translate: -50% -50%;
+    rotate: 45deg;
+  }
+
+  [data-state='failed'] &::after {
+    rotate: -45deg;
+  }
+
   /* Tick */
   [data-state='done'] &::after {
     content: '';
@@ -561,12 +586,26 @@
 }
 
 .composer {
+  position: relative;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: calc(var(--pt) * 56);
-  padding: calc(var(--pt) * 8) calc(var(--pt) * 12) calc(var(--pt) * 22);
+  /* The home indicator's 34 pt safe area under the field */
+  padding: calc(var(--pt) * 8) calc(var(--pt) * 12) calc(var(--pt) * 34);
+
+  &::after {
+    content: '';
+    position: absolute;
+    bottom: calc(var(--pt) * 8);
+    left: 50%;
+    width: calc(var(--pt) * 134);
+    height: calc(var(--pt) * 5);
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.85);
+    translate: -50% 0;
+  }
   border-top: 0.5px solid rgb(255 255 255 / 0.08);
   background: #17212b;
 }
@@ -705,18 +744,19 @@
   }
 }
 
-/* The Short playing in the approval, over its still until YouTube's player has loaded */
+/* The Short playing in the approval, over its still until it is actually playing. Drawn
+   larger than its frame so the edges, where YouTube puts its title and logo, fall outside */
 .videoLive {
   position: absolute;
-  top: 0;
+  top: 50%;
   left: 50%;
-  height: 100%;
+  height: 132%;
   aspect-ratio: 9 / 16;
   border: 0;
   opacity: 0;
-  translate: -50% 0;
+  translate: -50% -50%;
   pointer-events: none;
-  transition: opacity 400ms ease;
+  transition: opacity 500ms ease;
 
   &[data-ready] {
     opacity: 1;
