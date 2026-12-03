@@ -40,6 +40,17 @@ export const REVIEW = {
   sizeLabel: '1080×1920',
 };
 
+// What each stage did on this run, from the same log (thread 8d6c9305…, Aug 23, 2026). The
+// stage row plays these before the approval reaches the phone. Source handles are left out.
+export const RUN_FACTS = {
+  scout: 'searched 2 TikTok source accounts; top clip scored 722,850 for engagement',
+  strategy: 'one clip, a 30-second cut, hook “Kyrgios slices past Alcaraz!”',
+  render: 're-encoded HEVC to H.264 and scanned 32 s of source for watermarks',
+  trend_intelligence: 'built a metadata trend profile for tennis Shorts',
+  optimize: 'wrote the title, caption, 5 hashtags and 10 tags',
+  approval: 'sent the render to Telegram for a person to review',
+};
+
 // telegram.py -> _build_approval_caption (YouTube Shorts, queue off, a revision left)
 export const APPROVAL_TITLE = '[APPROVAL] Ready to publish for YouTube Shorts';
 export const APPROVAL_PREVIEW =

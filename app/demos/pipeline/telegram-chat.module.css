@@ -130,6 +130,8 @@
 
 /* The scrolling message list */
 .chat {
+  /* The offset parent the review keys are measured against */
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: hidden auto;
@@ -700,5 +702,79 @@
 
   .toast {
     animation: none;
+  }
+}
+
+/* The Short playing in the approval, over its still until YouTube's player has loaded */
+.videoLive {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 100%;
+  aspect-ratio: 9 / 16;
+  border: 0;
+  opacity: 0;
+  translate: -50% 0;
+  pointer-events: none;
+  transition: opacity 400ms ease;
+
+  &[data-ready] {
+    opacity: 1;
+  }
+}
+
+/* Telegram's notification banner as the approval arrives */
+.banner {
+  position: absolute;
+  top: calc(var(--pt) * 54);
+  left: calc(var(--pt) * 10);
+  right: calc(var(--pt) * 10);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--pt) * 10);
+  padding: calc(var(--pt) * 10) calc(var(--pt) * 12);
+  border-radius: calc(var(--pt) * 18);
+  color: #fff;
+  background: rgb(40 52 66 / 0.94);
+  box-shadow: 0 calc(var(--pt) * 8) calc(var(--pt) * 24) rgb(0 0 0 / 0.35);
+  backdrop-filter: blur(12px);
+  font-size: calc(var(--pt) * 14);
+  line-height: 1.3;
+  animation: drop 2600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+
+  & img {
+    width: calc(var(--pt) * 36);
+    height: calc(var(--pt) * 36);
+    border-radius: 50%;
+  }
+
+  & > span {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  & > span > span {
+    overflow: hidden;
+    color: rgb(255 255 255 / 0.75);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+@keyframes drop {
+  0% {
+    opacity: 0;
+    translate: 0 -120%;
+  }
+  12%,
+  85% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 -120%;
   }
 }
