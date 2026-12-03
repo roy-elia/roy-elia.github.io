@@ -69,7 +69,7 @@
     headers: { 'Content-Type': 'application/json' } });
   const nativeFetch = window.fetch.bind(window);
   // Visit counters and telemetry: nothing to count in a demo, and each call costs the frame
-  const beacons = ["monorail-edge.shopifysvc.com","otlp-http-production.shopifysvc.com","error-analytics-sessions-production.shopifysvc.com","get.geojs.io","tracking.aws.judge.me","www.shopify.com","clarity.ms"];
+  const beacons = ["monorail-edge.shopifysvc.com","otlp-http-production.shopifysvc.com","error-analytics-sessions-production.shopifysvc.com","get.geojs.io","ipapi.co","tracking.aws.judge.me","www.shopify.com","clarity.ms"];
   const isBeacon = value => {
     try {
       const host = new URL(String(value), document.baseURI).hostname;

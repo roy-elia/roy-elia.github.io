@@ -62,12 +62,15 @@ const blockedInline = [
 // the contact-form captcha (neither can run in a copy: links open the store in a new tab)
 const blockedInlineAttrs = ['shopify.exit_interstitial', 'captcha-bootstrap'];
 
-// Hosts that only count visits; calls to them are answered empty inside the copy
+// Hosts that only count visits or look up the visitor's location (the delivery app's
+// country lookups: geojs, then ipapi, which rate-limits with 429s); calls to them are
+// answered empty inside the copy, and the delivery card keeps the dates saved in the page
 const beaconHosts = [
   'monorail-edge.shopifysvc.com',
   'otlp-http-production.shopifysvc.com',
   'error-analytics-sessions-production.shopifysvc.com',
   'get.geojs.io',
+  'ipapi.co',
   'tracking.aws.judge.me',
   'www.shopify.com',
   'clarity.ms',
