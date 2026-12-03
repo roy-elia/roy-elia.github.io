@@ -19,6 +19,13 @@ import styles from './telegram-chat.module.css';
 
 const STEP_MS = 750;
 const TOAST_MS = 1400;
+// Autoplay: until the visitor touches the demo it reviews the Short by itself, approving on
+// even runs and rejecting on odd ones, so both outcomes show without a tap
+const AUTO_START_MS = 2600;
+const AUTO_PRESS_MS = 450;
+const AUTO_REASON_MS = 1500;
+const AUTO_REPLAY_MS = 6500;
+const AUTO_REASON = 'weak_hook';
 
 const reducedMotion = () =>
   typeof window !== 'undefined' &&
@@ -28,11 +35,18 @@ const reducedMotion = () =>
 // It posts the real approval request for a Short; Approve walks the publish steps the
 // pipeline runs and then calls onPublished, Reject asks why, as the bot does.
 // phase: review -> publishing -> published | review -> why -> rejected
-export function TelegramChat({ active = true, onPublished, onReset }) {
+// autoplay: true until the visitor interacts; the chat then taps its own keys in a loop
+export function TelegramChat({ active = true, autoplay = false, onPublished, onReset }) {
   const [phase, setPhase] = useState('review');
   const [step, setStep] = useState(-1);
   const [reason, setReason] = useState(null);
   const [toast, setToast] = useState(null);
+  // The key autoplay is about to tap, drawn pressed so the tap reads as a tap
+  const [pressing, setPressing] = useState(null);
+  const runs = useRef(0);
+  // Autoplay never moves focus: only a visitor's own tap does
+  const autoRef = useRef(autoplay);
+  autoRef.current = autoplay;
   const timers = useRef([]);
   const chatRef = useRef(null);
   const approveRef = useRef(null);
@@ -68,7 +82,7 @@ export function TelegramChat({ active = true, onPublished, onReset }) {
     showToast(TOAST.approved);
     setPhase('publishing');
     setStep(0);
-    statusRef.current?.focus({ preventScroll: true });
+    if (!autoRef.current) statusRef.current?.focus({ preventScroll: true });
     const ms = reducedMotion() ? 150 : STEP_MS;
     PUBLISH_STEPS.forEach((_, index) => {
       if (index === 0) return;
@@ -100,13 +114,47 @@ export function TelegramChat({ active = true, onPublished, onReset }) {
     setToast(null);
     onReset?.();
     chatRef.current?.scrollTo({ top: 0 });
-    requestAnimationFrame(() => approveRef.current?.focus({ preventScroll: true }));
+    if (!autoRef.current)
+      requestAnimationFrame(() => approveRef.current?.focus({ preventScroll: true }));
   };
 
   const other = () => showToast('In this demo: Approve or Reject');
 
+  // Autoplay: tap through one review, wait on the outcome, start the next run
+  useEffect(() => {
+    if (!active || !autoplay || reducedMotion()) return undefined;
+    const pending = [];
+    const at = (ms, fn) => pending.push(setTimeout(fn, ms));
+    const tap = (ms, key, fn) => {
+      at(ms, () => setPressing(key));
+      at(ms + AUTO_PRESS_MS, () => {
+        setPressing(null);
+        fn();
+      });
+    };
+    if (phase === 'review') {
+      const rejectRun = runs.current % 2 === 1;
+      tap(AUTO_START_MS, rejectRun ? 'reject' : 'approve', rejectRun ? reject : approve);
+    } else if (phase === 'why') {
+      const picked = REJECT_REASONS.find(item => item.id === AUTO_REASON);
+      tap(AUTO_REASON_MS, picked.id, () => pickReason(picked));
+    } else if (phase === 'published' || phase === 'rejected') {
+      at(AUTO_REPLAY_MS, () => {
+        runs.current += 1;
+        reset();
+      });
+    }
+    return () => {
+      pending.forEach(clearTimeout);
+      setPressing(null);
+    };
+    // The handlers are rebuilt each render but read only refs and setters
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, autoplay, phase]);
+
   // Move focus to what replaced the control that was just pressed
   useEffect(() => {
+    if (autoRef.current) return;
     if (phase === 'why') reasonRef.current?.focus({ preventScroll: true });
     if (phase === 'published' || phase === 'rejected')
       endRef.current?.focus({ preventScroll: true });
@@ -199,6 +247,7 @@ export function TelegramChat({ active = true, onPublished, onReset }) {
                 ref={approveRef}
                 type="button"
                 className={`${styles.key} ${styles.approve}`}
+                data-pressed={pressing === 'approve' || undefined}
                 onClick={approve}
                 disabled={!active}
               >
@@ -210,6 +259,7 @@ export function TelegramChat({ active = true, onPublished, onReset }) {
               <button
                 type="button"
                 className={styles.key}
+                data-pressed={pressing === 'reject' || undefined}
                 onClick={reject}
                 disabled={!active}
               >
@@ -240,6 +290,7 @@ export function TelegramChat({ active = true, onPublished, onReset }) {
                   ref={index === 0 ? reasonRef : undefined}
                   type="button"
                   className={styles.key}
+                  data-pressed={pressing === item.id || undefined}
                   onClick={() => pickReason(item)}
                 >
                   {item.label}

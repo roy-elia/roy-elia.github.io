@@ -13,9 +13,18 @@ import styles from './pipeline-demo.module.css';
 export default function PipelineDemo({ active = true }) {
   // { id, key }: the Short the phone just published; key restarts the laptop's pop-up
   const [published, setPublished] = useState(null);
+  // The phone reviews Shorts by itself until the visitor touches either device; from then
+  // on every tap is theirs
+  const [autoplay, setAutoplay] = useState(true);
+  const takeOver = () => setAutoplay(false);
 
   return (
-    <div className={frames.viewer}>
+    <div
+      className={frames.viewer}
+      onPointerDownCapture={takeOver}
+      onKeyDownCapture={takeOver}
+      onWheelCapture={takeOver}
+    >
       <div className={frames.stage}>
         <figure className={frames.device} data-frame="laptop">
           <div className={frames.bezel}>
@@ -30,6 +39,7 @@ export default function PipelineDemo({ active = true }) {
             <div className={`${frames.screen} ${styles.phoneScreen}`} data-frame-screen>
               <TelegramChat
                 active={active}
+                autoplay={autoplay}
                 onPublished={id => setPublished({ id, key: Date.now() })}
                 onReset={() => setPublished(null)}
               />
