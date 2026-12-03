@@ -2291,7 +2291,7 @@
   transition:
     transform 0.45s cubic-bezier(0.16, 1, 0.3, 1),
     opacity 0.2s ease;
-  /* Clicks go through to whatever it covers; only Hide tips takes them */
+  /* Clicks go through to whatever it covers: it only ever points (Hide tips is in the caption row) */
   pointer-events: none;
 
   /* The pointer is under it: it fades so the visitor can see and use what is there */
@@ -2306,7 +2306,6 @@
 
   /* Docked under the screen on phones: same popover, in the page's flow, no arrow */
   &[data-docked] {
-    pointer-events: auto;
     position: relative;
     z-index: auto;
     width: auto;
@@ -2364,30 +2363,12 @@
 }
 
 .coachFoot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   margin: 9px -13px 0;
   padding: 6px 13px 7px;
   border-top: 0.5px solid rgb(0 0 0 / 0.1);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: #6e6e73;
-}
-
-.coachHide {
-  pointer-events: auto;
-  padding: 0;
-  border: 0;
-  font: inherit;
-  color: #2b62eb;
-  background: none;
-  cursor: pointer;
-
-  &:hover {
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
 }
 
 /* Keycaps as macOS draws them in menus and help: white cap, hairline, a pressed lower edge */

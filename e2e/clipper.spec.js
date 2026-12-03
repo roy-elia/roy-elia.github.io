@@ -135,7 +135,7 @@ test('the coach rings the thing to use next and answers a plain ⌘V', async ({ 
   await expect(panel.locator('[data-coach-sample="link"] [data-card-index]')).toHaveAttribute('tabindex', '0');
 
   // Hiding the tips brings the sentence under the laptop back, with a way to show them again
-  await coach.getByRole('button', { name: 'Hide tips' }).click();
+  await page.getByRole('button', { name: 'Hide tips' }).click();
   await expect(coach).toHaveCount(0);
   await expect(ring).toHaveCount(0);
   await expect(page.getByText(/Step 4 of 8/)).toBeVisible();

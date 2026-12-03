@@ -574,7 +574,7 @@ function withKeys(text) {
   );
 }
 
-function Coach({ coach, total, onHide, docked = false, style, side, arrow, peek, cardRef }) {
+function Coach({ coach, total, docked = false, style, side, arrow, peek, cardRef }) {
   const done = coach.index === -1;
   return (
     <aside
@@ -590,12 +590,7 @@ function Coach({ coach, total, onHide, docked = false, style, side, arrow, peek,
       {!docked && arrow !== undefined && <span className={styles.coachArrow} style={{ '--arrow': `${arrow}px` }} aria-hidden="true" />}
       <p className={styles.coachTitle}>{withKeys(coach.title)}</p>
       <p className={styles.coachBody}>{withKeys(coach.body)}</p>
-      <p className={styles.coachFoot}>
-        <span>{done ? 'Tour done' : `Step ${coach.index + 1} of ${total}`}</span>
-        <button type="button" className={styles.coachHide} onClick={onHide}>
-          Hide tips
-        </button>
-      </p>
+      <p className={styles.coachFoot}>{done ? 'Tour done' : `Step ${coach.index + 1} of ${total}`}</p>
     </aside>
   );
 }
@@ -679,9 +674,7 @@ function useCoachLayout({ on, coach, root, desktop, card }) {
       if (pop && c) {
         const px = pointer.x - rb.left;
         const py = pointer.y - rb.top;
-        const hide = c.querySelector('button')?.getBoundingClientRect();
-        const onHide = hide && pointer.x >= hide.left && pointer.x <= hide.right && pointer.y >= hide.top && pointer.y <= hide.bottom;
-        pop.peek = !onHide && px >= pop.x && px <= pop.x + c.offsetWidth && py >= pop.y && py <= pop.y + c.offsetHeight;
+        pop.peek = px >= pop.x && px <= pop.x + c.offsetWidth && py >= pop.y && py <= pop.y + c.offsetHeight;
       }
       const next = JSON.stringify({ ring, pop });
       if (next !== last) {
@@ -1083,10 +1076,6 @@ export function ClipperDesktop({ active = true, footer = null }) {
   }, [coachTarget, state.panel]);
   // A context menu or a drag is the visitor busy with the step: the coach steps back until it closes
   const coachBusy = Boolean(menuFor || drag);
-  const hideCoach = () => {
-    setCoachOff(true);
-    requestAnimationFrame(() => root.current?.querySelector('[data-show-tips]')?.focus({ preventScroll: true }));
-  };
 
   return (
     <div className={styles.wrap} ref={root} data-reduced={reduced || undefined}>
@@ -1620,7 +1609,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
             {/* Phones: the desktop has no room beside its windows, so the coach sits here, right under the screen */}
             {coach && narrow && (
               <div className={styles.coachDock}>
-                <Coach coach={coach} total={STEPS.length} onHide={hideCoach} docked />
+                <Coach coach={coach} total={STEPS.length} docked />
               </div>
             )}
             <Steps state={state} seen={seen} />
@@ -1634,11 +1623,10 @@ export function ClipperDesktop({ active = true, footer = null }) {
               <button type="button" className={styles.reset} aria-pressed={state.panel} onClick={() => dispatch({ type: 'panel' })}>
                 {state.panel ? 'Close shelf' : 'Open shelf'} <kbd className={styles.captionKbd}>{PANEL_HOTKEY}</kbd>
               </button>
-              {coachOff && (
-                <button type="button" className={styles.reset} data-show-tips onClick={() => setCoachOff(false)}>
-                  Show tips
-                </button>
-              )}
+              {/* The coach takes no clicks itself (it never covers a control), so it is put away from here */}
+              <button type="button" className={styles.reset} onClick={() => setCoachOff(off => !off)}>
+                {coachOff ? 'Show tips' : 'Hide tips'}
+              </button>
               <button type="button" className={styles.reset} onClick={reset}>
                 Reset
               </button>
@@ -1673,7 +1661,6 @@ export function ClipperDesktop({ active = true, footer = null }) {
         <Coach
           coach={coach}
           total={STEPS.length}
-          onHide={hideCoach}
           cardRef={coachRef}
           side={layout?.pop?.side}
           arrow={layout?.ring ? layout?.pop?.arrow : undefined}
