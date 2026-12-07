@@ -18,7 +18,7 @@ const CharTypeSoft = 'soft';
 // How often a scrambling character may swap to a new glyph
 const GLYPH_HOLD_MS = 50;
 
-// Before paint on the client; the app is client-rendered, this only keeps a server render quiet
+// Before paint on the client; useEffect during the build's prerender, where layout effects warn
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 /** How long a slow decode of `text` takes, in seconds */
@@ -30,6 +30,16 @@ export function decodeDuration(text) {
 function shuffleDuration(text) {
   return Math.min(0.55, Math.max(0.35, text.length * 0.04));
 }
+
+const escapeChar = value =>
+  value === '<' ? '&lt;' : value === '>' ? '&gt;' : value === '&' ? '&amp;' : value;
+
+/** The settled text as the animation draws it: one value span per character */
+export const valueMarkup = text =>
+  text
+    .split('')
+    .map(value => `<span class="${styles.value}">${escapeChar(value)}</span>`)
+    .join('');
 
 function randomGlyph() {
   return glyphs[Math.floor(Math.random() * glyphs.length)];
@@ -94,15 +104,12 @@ export const DecoderText = memo(
     const output = useRef([{ type: CharType.Glyph, value: '' }]);
     const container = useRef();
     const reduceMotion = useReducedMotion();
-    // A slow line (the hero) starts out as its real text: it is what the page paints
-    // first, and the scramble then plays over it
+    // A slow line (the hero) starts out as its real text: it is in the prerendered HTML
+    // (the markup below), so it paints with the page, before any JS, and the scramble then
+    // plays over it. Only the starting output is set here; the DOM already holds the text.
     useBeforePaint(() => {
       if (!slow || reduceMotion) return;
-      const content = text.split('');
-      output.current = content.map(value => ({ type: CharType.Value, value }));
-      container.current.innerHTML = content
-        .map(value => `<span class="${styles.value}">${value === '<' ? '&lt;' : value === '>' ? '&gt;' : value === '&' ? '&amp;' : value}</span>`)
-        .join('');
+      output.current = text.split('').map(value => ({ type: CharType.Value, value }));
     }, [slow, reduceMotion, text]);
 
     useEffect(() => {
@@ -113,8 +120,7 @@ export const DecoderText = memo(
       const renderOutput = () => {
         const characterMap = output.current.map(item => {
           const style = item.drop ? ` style="--drop:${item.drop}em"` : '';
-          const value = item.value === '<' ? '&lt;' : item.value === '>' ? '&gt;' : item.value === '&' ? '&amp;' : item.value;
-          return `<span class="${styles[item.type]}"${style}>${value}</span>`;
+          return `<span class="${styles[item.type]}"${style}>${escapeChar(item.value)}</span>`;
         });
 
         containerInstance.innerHTML = characterMap.join('');
@@ -185,7 +191,13 @@ export const DecoderText = memo(
     return (
       <span className={classes(styles.text, className)} {...rest}>
         <VisuallyHidden className={styles.label}>{text}</VisuallyHidden>
-        <span aria-hidden className={styles.content} ref={container} />
+        <span
+          aria-hidden
+          className={styles.content}
+          ref={container}
+          // The same string on every render, so React never rewrites what the animation drew
+          dangerouslySetInnerHTML={slow ? { __html: valueMarkup(text) } : undefined}
+        />
       </span>
     );
   }
