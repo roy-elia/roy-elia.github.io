@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef } from 'react';
-import { Link, useParams, useRouteError } from '@remix-run/react';
+import { Link, useParams, useRouteError } from 'react-router';
 import { Loader } from '~/components/loader';
 import { projects } from '~/content';
 import { demos } from '~/demos';

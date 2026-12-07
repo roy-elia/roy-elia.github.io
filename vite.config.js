@@ -1,4 +1,4 @@
-import { vitePlugin as remix } from '@remix-run/dev';
+import { reactRouter } from '@react-router/dev/vite';
 import { defineConfig } from 'vite';
 import jsconfigPaths from 'vite-jsconfig-paths';
 
@@ -15,14 +15,7 @@ export default defineConfig({
     port: 7777,
   },
   plugins: [
-    remix({
-      ssr: false,
-      routes(defineRoutes) {
-        return defineRoutes(route => {
-          route('/', 'routes/home/route.js', { index: true });
-        });
-      },
-    }),
+    reactRouter(),
     jsconfigPaths(),
   ],
 });

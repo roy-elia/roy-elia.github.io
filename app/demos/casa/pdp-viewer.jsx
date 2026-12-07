@@ -4,6 +4,7 @@ import styles from './pdp-viewer.module.css';
 import { frameWidthWrong, frameZoomSupported } from '../frame-zoom';
 import { DeviceStatus, SafariBar } from '../device-status';
 import { useVideoInView } from '~/hooks/useVideoInView';
+import { useHydrated } from '~/hooks/useHydrated';
 
 const LAPTOP_WIDTH = 1440;
 const PHONE_WIDTH = 390;
@@ -531,7 +532,10 @@ export function PdpViewer({ active = true }) {
     query.addEventListener?.('change', sync);
     return () => query.removeEventListener?.('change', sync);
   }, []);
-  const single = narrow;
+  // The prerendered page can't know the screen, so it and the hydrating render draw no
+  // devices; the render right after hydration draws the right ones (no laptop images on phones)
+  const hydrated = useHydrated();
+  const single = hydrated && narrow;
   const lead = single && device === 'phone' ? 'phone' : 'laptop';
 
   const tabRefs = useRef([]);
@@ -881,7 +885,7 @@ export function PdpViewer({ active = true }) {
     },
   ];
 
-  const shown = single ? frames.filter(item => item.kind === device) : frames;
+  const shown = !hydrated ? [] : single ? frames.filter(item => item.kind === device) : frames;
 
   return (
     <div className={styles.viewer} data-single={single || undefined}>

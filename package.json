@@ -7,9 +7,9 @@
   "sideEffects": false,
   "type": "module",
   "scripts": {
-    "build": "remix vite:build && node scripts/preload-home.mjs && cp build/client/index.html build/client/404.html && node scripts/demo-pages.mjs && touch build/client/.nojekyll",
-    "dev": "remix vite:dev",
-    "preview": "serve build/client -l 4173 -s",
+    "build": "react-router build && mv build/client/__spa-fallback.html build/client/404.html && touch build/client/.nojekyll",
+    "dev": "react-router dev",
+    "preview": "serve build/client -l 4173",
     "postinstall": "node ./scripts/draco.cjs",
     "test": "vitest run --passWithNoTests",
     "e2e": "playwright test",
@@ -20,19 +20,19 @@
   },
   "dependencies": {
     "@fontsource/montserrat": "^5.3.0",
-    "@remix-run/node": "^2.17.5",
-    "@remix-run/react": "^2.17.5",
+    "@react-router/node": "^7.18.7",
     "framer-motion": "11.0.5",
     "isbot": "^4.1.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
+    "react-router": "^7.18.7",
     "three": "^0.161.0",
     "three-stdlib": "^2.29.4"
   },
   "devDependencies": {
     "@csstools/postcss-global-data": "^2.1.1",
     "@playwright/test": "1.65.1",
-    "@remix-run/dev": "^2.17.5",
+    "@react-router/dev": "^7.18.7",
     "eslint": "^8.56.0",
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-import": "^2.29.1",
@@ -50,6 +50,6 @@
     "vitest": "^2"
   },
   "engines": {
-    "node": ">=19.9.0"
+    "node": ">=20.0.0"
   }
 }

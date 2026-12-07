@@ -4,7 +4,7 @@
 
 Source for [roy-elia.github.io](https://roy-elia.github.io): a portfolio where every project can be tried live, from a Shopify store and an AI agent pipeline to Mac apps and a deployed ML model. Each project opens a working (or clearly labelled simulated) demo in the browser.
 
-Built with [Remix](https://remix.run/) in SPA mode, [Three.js](https://threejs.org/) and [Framer Motion](https://www.framer.com/motion/), and deployed as a static site on GitHub Pages.
+Built with [React Router](https://reactrouter.com/) in framework mode (the home page and demo pages are prerendered to static HTML at build time), [Three.js](https://threejs.org/) and [Framer Motion](https://www.framer.com/motion/), and deployed as a static site on GitHub Pages.
 
 ## Credits
 

@@ -28,7 +28,9 @@ export default defineConfig({
     ? []
     : [
         {
-          command: `npm run build && npx serve build/client -l ${PORT} -s`,
+          // No `-s`: each page is its own prerendered file, and `-s` would answer every
+          // path with the home page's HTML (GitHub Pages serves the real file)
+          command: `npm run build && npx serve build/client -l ${PORT}`,
           port: Number(PORT),
           reuseExistingServer: false,
           timeout: 300_000,

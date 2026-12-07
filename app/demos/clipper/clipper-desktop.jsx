@@ -1225,7 +1225,9 @@ export function ClipperDesktop({ active = true, footer = null }) {
                       {keys.touch ? 'tap' : `${keys.panel} or click`}
                     </span>
                   )}
-                  <span className={styles.clock} aria-hidden="true">
+                  {/* The prerendered page carries the build's time; the mount effect
+                      that sets `now` redraws it at once with the visitor's */}
+                  <span className={styles.clock} aria-hidden="true" suppressHydrationWarning>
                     {clock}
                   </span>
                 </span>

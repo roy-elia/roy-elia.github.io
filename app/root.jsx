@@ -7,11 +7,11 @@ import {
   useLocation,
   useNavigation,
   useRouteError,
-} from '@remix-run/react';
+} from 'react-router';
 import { ThemeProvider, themeStyles } from '~/components/theme-provider';
 import MontserratBook from '@fontsource/montserrat/files/montserrat-latin-400-normal.woff2';
 import MontserratMedium from '@fontsource/montserrat/files/montserrat-latin-500-normal.woff2';
-import { Suspense, lazy, useEffect, useLayoutEffect, useState } from 'react';
+import { Suspense, lazy, startTransition, useEffect, useLayoutEffect, useState } from 'react';
 import { VisuallyHidden } from '~/components/visually-hidden';
 import { Navbar } from '~/layouts/navbar';
 import { Progress } from '~/components/progress';
@@ -108,7 +108,10 @@ export function Layout({ children }) {
         <Links />
         <link rel="canonical" href={canonicalUrl} />
         {config.umamiWebsiteId && (
+          // The prerender and browser bundles print the inlined helpers differently
+          // (Function#toString); the script already ran, so the difference is harmless
           <script
+            suppressHydrationWarning
             dangerouslySetInnerHTML={{ __html: analyticsScript(config.umamiWebsiteId) }}
           />
         )}
@@ -130,7 +133,9 @@ export default function App() {
 
   useIsoLayoutEffect(() => {
     const initial = getInitialTheme();
-    setTheme(initial);
+    // The inline theme script already painted it; a transition lets a demo's Suspense
+    // boundary finish hydrating instead of being thrown away and rendered again (React #421)
+    startTransition(() => setTheme(initial));
     applyTheme(initial);
   }, []);
 
