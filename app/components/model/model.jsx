@@ -1573,7 +1573,8 @@ const Device = ({
         if (element) element.dataset.devicesReady = Number(element.dataset.devicesReady ?? 0) + 1;
       })
       .catch(() => {});
-  }, [loadDevice]);
+    // container is a ref object (stable); listed for the lint rule
+  }, [loadDevice, container]);
 
   useEffect(() => {
     if (!loadDevice || !show) return;
@@ -1738,7 +1739,8 @@ const Device = ({
       cancelled = true;
       video.removeEventListener('loadeddata', warmTexture);
     };
-  }, [screenVideo, isNearViewport, engaged, sceneId]);
+    // renderer is a ref object (stable); listed for the lint rule
+  }, [screenVideo, isNearViewport, engaged, sceneId, renderer]);
 
   // Play only while on screen, the tab is visible, the scene may render and a slot is free
   useEffect(() => {

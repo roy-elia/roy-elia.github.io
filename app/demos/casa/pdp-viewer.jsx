@@ -662,6 +662,8 @@ export function PdpViewer({ active = true }) {
     exploredRef.current = true;
     setExplored(true);
     peek.current.timers.forEach(clearTimeout);
+    // The dip is cancelled: pages that grow may re-align at once
+    liveSync.current.holdUntil = 0;
   }, [startWhenQuiet]);
   useEffect(() => () => peek.current.timers.forEach(clearTimeout), []);
 
@@ -761,6 +763,8 @@ export function PdpViewer({ active = true }) {
         const at = el()?.scrollTop;
         if (at == null || Math.abs(at - top) < 2) return;
       }
+      // A real scroll, not our echo: this page leads, and the other follows it
+      state.leader = kind;
       cancelAnimationFrame(state.frame);
       state.frame = requestAnimationFrame(() => {
         const from = el();
@@ -807,26 +811,42 @@ export function PdpViewer({ active = true }) {
     // When its height changes it takes the other page's share again.
     let height = 0;
     let follow = 0;
+    let held = 0;
+    const realign = () => {
+      const from = doc();
+      if (!from || from.scrollHeight === height) return;
+      // Mid-dip: try again once it is over. Dropped instead, growth that stopped during the
+      // dip was never matched, and the two pages stayed apart.
+      const wait = (liveSync.current.holdUntil ?? 0) - performance.now();
+      if (wait > 0) {
+        clearTimeout(held);
+        held = setTimeout(realign, wait);
+        return;
+      }
+      height = from.scrollHeight;
+      cancelAnimationFrame(follow);
+      follow = requestAnimationFrame(() => {
+        // The page the visitor scrolled stays where they put it: the other one follows its
+        // new share. Taking the other's share instead pulled it back while the other one
+        // had not caught up yet.
+        if (liveSync.current.leader === kind) {
+          syncFrom(kind, ratioOf(from));
+          return;
+        }
+        const to = scrollerOf(kind === 'laptop' ? 'phone' : 'laptop')?.el;
+        if (!to || !(to.scrollHeight > to.clientHeight)) return;
+        const top = Math.round(ratioOf(to) * (from.scrollHeight - from.clientHeight));
+        if (Math.abs(from.scrollTop - top) < 2) return;
+        liveSync.current.busy = { target: win, top };
+        win.scrollTo({ top, behavior: 'instant' });
+      });
+    };
     try {
-      new win.ResizeObserver(() => {
-        const from = doc();
-        if (!from || from.scrollHeight === height) return;
-        if (performance.now() < (liveSync.current.holdUntil ?? 0)) return;
-        height = from.scrollHeight;
-        cancelAnimationFrame(follow);
-        follow = requestAnimationFrame(() => {
-          const to = scrollerOf(kind === 'laptop' ? 'phone' : 'laptop')?.el;
-          if (!to || !(to.scrollHeight > to.clientHeight)) return;
-          const top = Math.round(ratioOf(to) * (from.scrollHeight - from.clientHeight));
-          if (Math.abs(from.scrollTop - top) < 2) return;
-          liveSync.current.busy = { target: win, top };
-          win.scrollTo({ top, behavior: 'instant' });
-        });
-      }).observe(win.document.body);
+      new win.ResizeObserver(realign).observe(win.document.body);
     } catch {
       // The frame's window is gone, or has no ResizeObserver
     }
-  }, [markExplored, onScrolled, reach, reachOnMove, requestPeek, scrollerOf]);
+  }, [markExplored, onScrolled, reach, reachOnMove, requestPeek, scrollerOf, syncFrom]);
 
   useEffect(() => () => cancelAnimationFrame(liveSync.current.frame), []);
 

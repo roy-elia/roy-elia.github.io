@@ -59,7 +59,8 @@ export function FootagePlayer({ title, clip, chapters, captions, focus = null, l
   const multi = parts.length > 1;
   // The part loaded in the video element; its start turns the element's time into the clip's time.
   const part = useRef(0);
-  const now = el => parts[part.current].start + el.currentTime;
+  // Stable per clip: the play/pause listeners below read the current clip's parts
+  const now = useCallback(el => parts[part.current].start + el.currentTime, [parts]);
 
   // Loads part `index` (unless it is loaded already), seeks to `offset` seconds into it, and plays if asked.
   const load = useCallback(
@@ -140,7 +141,7 @@ export function FootagePlayer({ title, clip, chapters, captions, focus = null, l
       el.removeEventListener('pause', onPause);
       el.removeEventListener('seeked', onSeeked);
     };
-  }, [multi]);
+  }, [multi, now]);
 
   const toggle = useCallback(() => {
     const el = video.current;
