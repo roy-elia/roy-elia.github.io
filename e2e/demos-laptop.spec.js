@@ -191,14 +191,14 @@ test.describe('iris', () => {
     const video = page.locator('video');
     await expect(video).toHaveAttribute('poster', /\/media\/iris-footage\.jpg/);
     const list = page.getByRole('list', { name: 'Chapters' });
-    const titles = ['Drag a file', 'Convert wheel', 'Three wheels', 'Strip metadata', 'Zip a folder'];
+    const titles = ['Convert a file', 'Three wheels', 'Strip metadata', 'Compress video', 'Document to PDF', 'Zip everything'];
     for (const title of titles) {
       await expect(list.getByRole('button', { name: new RegExp(title) })).toBeVisible();
     }
     // A later chapter loads its own part of the footage and plays from there
     await list.getByRole('button', { name: /Strip metadata/ }).click();
     await expect(list.getByRole('button', { name: /Strip metadata/ })).toHaveAttribute('aria-current', 'step');
-    await expect.poll(() => video.evaluate(v => v.currentSrc)).toMatch(/\/media\/footage\/iris-5\./);
+    await expect.poll(() => video.evaluate(v => v.currentSrc)).toMatch(/\/media\/footage\/iris-3\./);
     await expect.poll(() => video.evaluate(v => v.currentTime)).toBeGreaterThan(0.5);
     await page.getByRole('button', { name: 'Try it' }).click();
     await expect(page.getByRole('button', { name: /^aurora\.png/ })).toBeVisible();
