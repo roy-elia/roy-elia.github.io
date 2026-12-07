@@ -61,10 +61,14 @@ async function settle(page, id) {
 // as part of the dive from the first frame the dived canvas is pinned to the window,
 // through the first frame the dialog reports 'open' (the handover's last frame).
 // `stalls`: busy-loop the main thread for these many ms, one per frame, from the first
-// pinned frame on, so the dive's frame monitor sees them as slow frames.
+// frame after the dive's frame monitor starts, so it sees them as slow frames. The monitor
+// starts only once the dive has drawn smooth frames (waitForSmoothFrames, added after this
+// test): stalls before that are absorbed by the wait by design, so they must come after.
 async function recordDiveFrames(page, stalls = []) {
   await page.evaluate(stalls => {
     window.__diveFrames = null;
+    // The takeover reports each frame it feeds the monitor here (test probe)
+    if (stalls.length) window.__takeoverProbe = { monitorTicks: [] };
     document.addEventListener(
       'click',
       () => {
@@ -76,7 +80,8 @@ async function recordDiveFrames(page, stalls = []) {
           );
           const phase = dialog?.dataset.phase;
           frames.push({ now, pinned, phase, path: dialog?.dataset.path });
-          if (pinned && pending.length) {
+          const monitoring = (window.__takeoverProbe?.monitorTicks?.length ?? 0) > 0;
+          if (pinned && monitoring && pending.length) {
             const until = performance.now() + pending.shift();
             while (performance.now() < until);
           }
