@@ -22,34 +22,47 @@ const LazyPlayer = lazy(preloadPlayer);
 // Real footage: a screen recording of Iris running on a clean Mac desktop, used live in Finder on sample
 // files. Chapter and caption times are seconds into media-src/footage/iris.mov.
 export const chapters = [
-  { start: 0, title: 'Drag a file', body: 'Pick up any file in Finder. Nothing happens until you hold a key.' },
-  { start: 9.5, title: 'Convert wheel', body: 'Hold ⇧ while dragging: the Convert wheel opens. Drop on WebP.' },
-  { start: 17.0, title: 'Three wheels', body: '⇧ Convert, ⌘ Tools, ⌃ Actions: switch keys mid-drag to switch wheels.' },
-  { start: 29.5, title: 'Strip metadata', body: 'Tools › Metadata shows what a photo gives away, and strips it.' },
-  { start: 40.0, title: 'Zip a folder', body: 'Select everything, hold ⌃, drop on Zip.' },
+  { start: 0, title: 'Convert a file', body: 'Drag a file and hold ⇧. Tap ⇧ again for more formats, then drop on WebP.' },
+  { start: 5, title: 'Three wheels', body: '⇧ Convert, ⌘ Tools, ⌃ Actions: switch keys mid-drag to switch wheels.' },
+  { start: 10, title: 'Strip metadata', body: 'Tools › Metadata shows what a photo carries, and strips it.' },
+  { start: 14, title: 'Compress video', body: 'Drag a video, hold ⌘, drop on Compress.' },
+  { start: 19.5, title: 'Document to PDF', body: 'The wheel changes with the file: a Word document offers document formats.' },
+  { start: 23, title: 'Zip everything', body: 'Select all, hold ⌃, drop on Zip.' },
 ];
 
 export const captions = [
-  { start: 0, end: 9.5, text: 'A real Finder window. Drag aurora.png.' },
-  { start: 9.5, end: 14.0, text: 'Hold ⇧: the Convert wheel opens under the pointer. Drop on WebP.' },
-  { start: 14.0, end: 17.0, text: 'Done: the WebP copy sits next to the original.' },
-  { start: 17.0, end: 29.5, text: 'Drag the photo and switch keys: ⇧, ⌘, ⌃, then back to ⌘ for Tools.' },
-  { start: 29.5, end: 35.0, text: 'Metadata lists the camera, the dates and the location.' },
-  { start: 35.0, end: 40.0, text: 'Strip All Metadata writes a clean copy.' },
-  { start: 40.0, end: 49.0, text: 'Select all, drag, hold ⌃ for Actions, drop on Zip.' },
-  { start: 49.0, end: 54.0, text: 'Archive.zip, with an undo if you change your mind.' },
+  { start: 0, end: 1.4, text: 'Drag aurora.png and hold ⇧.' },
+  { start: 1.4, end: 2.6, text: '⇧ again: a second page of formats.' },
+  { start: 2.6, end: 5.0, text: 'Drop on WebP: the copy appears next to the original.' },
+  { start: 5.0, end: 8.4, text: 'One drag, every wheel: ⇧, ⌘, ⌘ again, ⌃.' },
+  { start: 8.4, end: 10.0, text: 'Back to ⌘ and drop on Metadata.' },
+  { start: 10.0, end: 14.0, text: 'Strip All Metadata writes a clean copy.' },
+  { start: 14.0, end: 17.5, text: 'A video gets video tools. Drop on Compress.' },
+  { start: 17.5, end: 19.5, text: 'Pick a strength, and it saves a smaller copy.' },
+  { start: 19.5, end: 23.0, text: 'notes.docx to PDF in one drop.' },
+  { start: 23.0, end: 26.5, text: 'Select all, drag, hold ⌃, drop on Zip.' },
+  { start: 26.5, end: 30.4, text: 'Archive.zip, with an undo if you change your mind.' },
 ];
 
 // Where the player zooms, from these times on: the top-left x and y and the width, as shares of
-// the frame (the height follows the frame's own shape). The Finder window and its wheels sit in
-// the top-left three quarters; the Zip drag at 43-48 s spills out to the right, so it shows whole.
+// the frame (the height follows the frame's own shape). The Finder window sits in the top-left
+// three quarters; while a wheel is open the view pushes in on it, then pulls back for the result.
+const WINDOW = { x: 0, y: 0, w: 0.75 };
+const WHEEL = { x: 0.16, y: 0.28, w: 0.55 };
 export const focus = [
-  { start: 0, x: 0, y: 0, w: 0.75 },
+  { start: 0, ...WINDOW },
+  { start: 0.9, ...WHEEL },
+  { start: 3.4, ...WINDOW },
+  { start: 5.4, ...WHEEL },
   // The Metadata window reaches further down: its Cancel and Save Copy row
-  { start: 29.5, x: 0, y: 0, w: 0.82 },
-  { start: 40, x: 0, y: 0, w: 0.75 },
-  { start: 43, x: 0, y: 0, w: 1 },
-  { start: 48.5, x: 0, y: 0, w: 0.75 },
+  { start: 9.8, x: 0, y: 0, w: 0.82 },
+  { start: 13.4, ...WINDOW },
+  { start: 14.9, ...WHEEL },
+  { start: 16.4, ...WINDOW },
+  { start: 20, ...WHEEL },
+  { start: 21.4, ...WINDOW },
+  { start: 24.9, ...WHEEL },
+  { start: 26.4, ...WINDOW },
 ];
 
 // The guided tour: open a wheel, see all three, turn a page, then do one thing on each (⇧ Convert, ⌘ Tools,

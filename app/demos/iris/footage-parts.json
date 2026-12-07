@@ -64,45 +64,39 @@
   "iris": [
     {
       "start": 0,
-      "duration": 9.5,
+      "duration": 5,
       "webm": "/media/footage/iris-1.webm",
       "mp4": "/media/footage/iris-1.mp4"
     },
     {
-      "start": 9.5,
-      "duration": 7.5,
+      "start": 5,
+      "duration": 5,
       "webm": "/media/footage/iris-2.webm",
       "mp4": "/media/footage/iris-2.mp4"
     },
     {
-      "start": 17,
-      "duration": 6.3,
+      "start": 10,
+      "duration": 4,
       "webm": "/media/footage/iris-3.webm",
       "mp4": "/media/footage/iris-3.mp4"
     },
     {
-      "start": 23.3,
-      "duration": 6.2,
+      "start": 14,
+      "duration": 5.5,
       "webm": "/media/footage/iris-4.webm",
       "mp4": "/media/footage/iris-4.mp4"
     },
     {
-      "start": 29.5,
-      "duration": 10.5,
+      "start": 19.5,
+      "duration": 3.5,
       "webm": "/media/footage/iris-5.webm",
       "mp4": "/media/footage/iris-5.mp4"
     },
     {
-      "start": 40,
-      "duration": 6.8,
+      "start": 23,
+      "duration": 7.3,
       "webm": "/media/footage/iris-6.webm",
       "mp4": "/media/footage/iris-6.mp4"
-    },
-    {
-      "start": 46.8,
-      "duration": 6.7,
-      "webm": "/media/footage/iris-7.webm",
-      "mp4": "/media/footage/iris-7.mp4"
     }
   ]
 }

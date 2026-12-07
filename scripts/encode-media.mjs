@@ -180,7 +180,7 @@ const realIds = ['iris', 'clipper', 'pipeline-telegram'];
 // seconds into it. Iris: lisbon-trip.jpg dragged, Convert wheel, Tools and Actions wheels,
 // Metadata panel opening, so the laptop shows the real app before the demo opens.
 // Clipper: the shelf open, Color and Link cards dragged onto the Launch pinboard, then that board.
-const footageLoopStart = { iris: 17.5, clipper: 43 };
+const footageLoopStart = { iris: 5, clipper: 43 };
 // Real clips that are not a demo loop: shown inside a demo, never replacing its loop
 const realOnly = { 'pipeline-telegram': PHONE };
 const done = [];

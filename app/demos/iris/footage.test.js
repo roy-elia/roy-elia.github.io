@@ -18,7 +18,7 @@ describe('footage player', () => {
   });
 
   for (const [name, clip, chapters, captions, count] of [
-    ['iris', irisClip, irisChapters, irisCaptions, 5],
+    ['iris', irisClip, irisChapters, irisCaptions, 6],
     ['clipper', clipperClip, clipperChapters, clipperCaptions, 7],
   ]) {
     it(`${name}: ${count} chapters and captions inside the clip, in order`, () => {

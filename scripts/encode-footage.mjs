@@ -24,7 +24,7 @@ const MAX_PART = 10.5;
 // Chapter starts, in seconds: the same numbers as the chapters in clipper-demo.jsx and iris-demo.jsx.
 const walkthroughs = {
   clipper: { starts: [0, 6.5, 11.5, 25.5, 40.0, 56.0, 66.0], end: 75.0 },
-  iris: { starts: [0, 9.5, 17.0, 29.5, 40.0], end: 53.5 },
+  iris: { starts: [0, 5, 10, 14, 19.5, 23], end: 30.3 },
 };
 
 const dir = (process.env.FFMPEG_DIR ?? '').replace(/([^/])$/, '$1/');
