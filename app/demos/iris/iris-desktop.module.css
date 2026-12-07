@@ -1708,12 +1708,12 @@ button.page {
 .lookScrim {
   position: absolute;
   inset: 0;
-  z-index: 5;
+  z-index: 10;
 }
 
 .look {
   position: absolute;
-  z-index: 6;
+  z-index: 11;
   top: 50%;
   left: 50%;
   display: flex;
@@ -2057,4 +2057,119 @@ button.page {
   .hold {
     animation: none;
   }
+}
+
+/* A real picture as a file's icon or preview */
+.fileImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.thumb > .fileImage {
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+}
+
+/* The picture the visitor draws on: sized to the picture, so shares of it map exactly */
+.draw {
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  cursor: crosshair;
+  touch-action: none;
+
+  & > img {
+    display: block;
+    max-width: 100%;
+    max-height: calc(210 * var(--u));
+    user-select: none;
+  }
+
+  & > svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  & polyline {
+    vector-effect: non-scaling-stroke;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+}
+
+.drawBox {
+  position: absolute;
+  background: #0b0b0d;
+}
+
+.lookReal {
+  display: block;
+  max-width: 100%;
+  max-height: calc(330 * var(--u));
+  margin: auto;
+}
+
+iframe.lookReal {
+  width: 100%;
+  height: calc(330 * var(--u));
+  border: 0;
+  background: #fff;
+}
+
+.lookText {
+  width: 100%;
+  max-height: calc(330 * var(--u));
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.lookDownload {
+  color: inherit;
+  white-space: nowrap;
+}
+
+.addFiles {
+  display: block;
+  margin-top: auto;
+  padding: calc(6 * var(--u)) calc(8 * var(--u));
+  border: 1px dashed currentcolor;
+  border-radius: calc(6 * var(--u));
+  font-size: calc(11 * var(--u));
+  text-align: center;
+  cursor: pointer;
+  opacity: 0.8;
+
+  & > input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+  }
+
+  &:focus-within {
+    outline: 2px solid var(--brand);
+  }
+}
+
+.desktop[data-compact] .addFiles {
+  margin: 0;
+  white-space: nowrap;
 }
