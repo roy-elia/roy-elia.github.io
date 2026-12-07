@@ -148,18 +148,13 @@ test.describe('iris', () => {
 
   test('iris: double-click opens Quick Look, Space and Esc close it', async ({ page }) => {
     await page.goto('/demo/iris');
-    const checks = [
-      ['lisbon-trip.jpg', 'Open with Preview'],
-      ['sunset.mp4', 'Open with QuickTime Player'],
-      ['voice-memo.wav', 'Open with QuickTime Player'],
-      ['part1.pdf', 'Open with Preview'],
-    ];
-    for (const [name, app] of checks) {
+    // Samples are real files, so each can be downloaded
+    for (const name of ['lisbon-trip.jpg', 'sunset.mp4', 'voice-memo.wav', 'part1.pdf']) {
       const file = page.getByRole('button', { name: new RegExp(`^${name.replace('.', '\\.')}`) });
       await file.dblclick();
       const look = page.getByRole('dialog', { name });
       await expect(look).toBeVisible();
-      await expect(look.getByText(app)).toBeVisible();
+      await expect(look.getByRole('link', { name: 'Download' })).toBeVisible();
       await expect(page.getByRole('group', { name: /wheel, page/ })).toHaveCount(0);
       await page.keyboard.press('Escape');
       await expect(look).toHaveCount(0);

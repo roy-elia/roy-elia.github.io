@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { DrawSurface } from './editors';
+import { canRun, EngineError, macOnly, runReal } from './engines/run';
 import { FileIcon, IrisGlyph, Symbol } from './iris-icons';
 import { IrisWheel, wheelDiameter } from './iris-wheel';
 import { KEYMAPS, kindForKey } from './keymap';
@@ -24,14 +26,34 @@ import styles from './iris-desktop.module.css';
 const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 // The recording's Demo folder
+// Real files, fetched only when something is done with them
+const sample = (id, name, size) => ({ id, name, size, src: `/media/iris-samples/${name}` });
 export const SAMPLES = [
-  { id: 'aurora', name: 'aurora.png', size: 415_000 },
-  { id: 'lisbon', name: 'lisbon-trip.jpg', size: 204_000 },
-  { id: 'part1', name: 'part1.pdf', size: 88_000 },
-  { id: 'part2', name: 'part2.pdf', size: 96_000 },
-  { id: 'sunset', name: 'sunset.mp4', size: 3_100_000 },
-  { id: 'memo', name: 'voice-memo.wav', size: 1_900_000 },
+  sample('aurora', 'aurora.png', 238036),
+  sample('lisbon', 'lisbon-trip.jpg', 14877),
+  sample('part1', 'part1.pdf', 73585),
+  sample('part2', 'part2.pdf', 18830),
+  sample('sunset', 'sunset.mp4', 142531),
+  sample('memo', 'voice-memo.wav', 352878),
 ];
+const MAX_OWN = 6;
+// What an <img> can show
+const DRAWABLE = /\.(png|jpe?g|webp|gif|bmp|avif|ico)$/i;
+const pictureOf = file => (DRAWABLE.test(file.name) ? file.url ?? file.src : null);
+const bytesOf = async file => {
+  if (file.blob) return file.blob;
+  if (!file.src) throw new EngineError(`${file.name} is only a preview, not a real file`);
+  const response = await fetch(file.src);
+  if (!response.ok) throw new EngineError(`Couldn’t load ${file.name}`);
+  return response.blob();
+};
+const withBytes = files => Promise.all(files.map(async file => ({ name: file.name, blob: await bytesOf(file) })));
+
+// A file's icon: the picture itself where there is one
+function Icon({ file, uid }) {
+  const url = pictureOf(file);
+  return url ? <img className={styles.fileImage} src={url} alt="" draggable={false} /> : <FileIcon name={file.name} uid={uid} />;
+}
 
 // The screen is this many points tall (a 13-inch Mac shows about 800; fewer here keeps the
 // text readable in the laptop frame), and a phone's screen shows a closer crop
@@ -133,7 +155,7 @@ const CLOCK = 'Mon 9:41 AM';
  * and hold ⇧, ⌘ or ⌃: that wheel opens under the pointer; switch keys to switch wheels, and
  * let go on a petal to run it. Without a key, a resting mouse or a touch drag opens the
  * wheel picked above the screen. A click, a tap or Enter opens it over the window instead.
- * Nothing is read or converted: outputs are names only.
+ * Pictures and Zip are done for real, in the browser; other results are marked as previews.
  */
 export function IrisDesktop({
   wheelKind,
@@ -356,7 +378,25 @@ export function IrisDesktop({
 
   // Writes `names` beside their sources after a short job, then offers Show and Undo. An
   // entry may be { name, source, ratio } to say which file it came from and how big it is.
-  const write = (op, sources, names) => {
+  const urls = useRef(new Set());
+  useEffect(() => {
+    const made = urls.current;
+    return () => made.forEach(url => URL.revokeObjectURL(url));
+  }, []);
+  const urlFor = blob => {
+    const url = URL.createObjectURL(blob);
+    urls.current.add(url);
+    return url;
+  };
+
+  // `work` is { item, options } for something an engine can really do; without it the
+  // outputs are previews: names and sizes only, and the toast says so
+  const write = (op, sources, names, work) => {
+    const blobs = work
+      ? withBytes(work.from ?? sources).then(real => runReal(work.item, real, work.options))
+      : Promise.resolve(null);
+    // Handled below, once the capsule has had its moment
+    blobs.catch(() => {});
     setToast(null);
     setJob({
       op,
@@ -368,7 +408,7 @@ export function IrisDesktop({
         setJob(current => current && { ...current, running: true })
       )
     );
-    later(() => {
+    const finish = made => {
       const total = sources.reduce((sum, file) => sum + file.size, 0);
       const added = names.map((entry, i) => {
         const { name, ...given } = typeof entry === 'string' ? { name: entry } : entry;
@@ -389,7 +429,8 @@ export function IrisDesktop({
           id: `out-${nextId.current++}`,
           name,
           kind: fileKind(name),
-          size: Math.max(1, Math.round(from * ratio)),
+          size: made ? made[i].size : Math.max(1, Math.round(from * ratio)),
+          ...(made ? { blob: made[i], url: urlFor(made[i]) } : { preview: true }),
           output: true,
           fresh: true,
         };
@@ -407,10 +448,18 @@ export function IrisDesktop({
       setJob(null);
       setSelected([]);
       showToast({
-        text: `${op}: saved ${added.length} file${added.length === 1 ? '' : 's'}`,
+        text: `${op}: saved ${added.length} file${added.length === 1 ? '' : 's'}${made ? '' : ' (preview only)'}`,
         outIds: added.map(file => file.id),
       });
-    }, JOB_MS);
+    };
+    later(
+      () =>
+        blobs.then(finish, error => {
+          setJob(null);
+          showToast({ text: error instanceof EngineError ? error.message : `${op} didn’t work on this file`, info: true });
+        }),
+      JOB_MS
+    );
   };
 
   // Runs the chosen petal on the wheel's files
@@ -420,6 +469,11 @@ export function IrisDesktop({
     if (!sources.length) return;
     tour.current?.({ type: 'run', count: sources.length, item: item.id, kind: kindRef.current });
     closeWheel();
+    const fileType = selectionKind(sources.map(file => file.name));
+    if (macOnly(item, fileType)) {
+      setPanel({ type: 'mac-only', ids, label: item.title });
+      return;
+    }
     if (item.opens) {
       open(item.opens, sources);
       return;
@@ -427,6 +481,17 @@ export function IrisDesktop({
     if (item.window === 'metadata') {
       const file = sources[0];
       const sample = sampleMetadata(file.name);
+      if (file.kind === 'image')
+        bytesOf(file)
+          .then(async blob => (await import('./engines/metadata')).readMetadata(blob))
+          .then(read =>
+            setMeta(current =>
+              current?.fileId !== file.id
+                ? current
+                : { ...current, fields: read.fields, original: read.dateTaken, values: { ...current.values, 'Date taken': read.dateTaken } }
+            )
+          )
+          .catch(() => {});
       setMeta({
         fileId: file.id,
         values: {
@@ -449,7 +514,7 @@ export function IrisDesktop({
       sources.map(file => file.name),
       files.map(file => file.name)
     );
-    if (names.length) write(operationName(item), sources, names);
+    if (names.length) write(operationName(item), sources, names, canRun(item, fileType) ? { item } : null);
   };
 
   const refocus = id =>
@@ -1073,25 +1138,28 @@ export function IrisDesktop({
     event.dataTransfer.dropEffect = 'copy';
     setDropHover(true);
   };
-  const onDrop = event => {
-    setDropHover(false);
-    const dropped = event.dataTransfer?.files?.[0];
-    if (!dropped) return;
-    event.preventDefault();
-    const point = toScreen(event);
-    const names = files.map(file => file.name);
-    const [name] = outputNames(
-      { kind: 'tool', suffix: '' },
-      [dropped.name.slice(0, 80) || 'file'],
-      names
-    );
-    const id = `drop-${nextId.current++}`;
+  const addFiles = list => {
+    const taken = files.map(file => file.name);
+    const added = [...list].slice(0, MAX_OWN).map(own => {
+      const [name] = outputNames({ kind: 'tool', suffix: '' }, [own.name.slice(0, 80) || 'file'], taken);
+      taken.push(name);
+      return { id: `drop-${nextId.current++}`, name, kind: fileKind(name), size: own.size, blob: own, url: urlFor(own), dropped: true, fresh: true };
+    });
     setFiles(current => [
       ...current.filter(file => !file.dropped),
-      { id, name, kind: fileKind(name), size: dropped.size, dropped: true, fresh: true },
+      ...[...current.filter(file => file.dropped), ...added].slice(-MAX_OWN),
     ]);
-    setSelected([id]);
-    openWheel([id], point, 'click');
+    setSelected(added.map(file => file.id));
+    return added.map(file => file.id);
+  };
+  const onDrop = event => {
+    setDropHover(false);
+    const dropped = event.dataTransfer?.files;
+    if (!dropped?.length) return;
+    event.preventDefault();
+    const point = toScreen(event);
+    const ids = addFiles(dropped);
+    openWheel(ids, point, 'click');
   };
 
   // The Metadata window
@@ -1129,7 +1197,11 @@ export function IrisDesktop({
       : metadataCopyName(metaFile.name, taken);
     const id = metaFile.id;
     setMeta(null);
-    write(strip ? 'Strip metadata' : 'Edit metadata', [metaFile], [name]);
+    const work =
+      metaFile.kind === 'image'
+        ? { item: { id: strip ? 'strip' : 'tags' }, options: { values: meta.values, removeLocation: meta.removeLocation } }
+        : null;
+    write(strip ? 'Strip metadata' : 'Edit metadata', [metaFile], [name], work);
     // Focus goes back to the file, as Cancel does, rather than to the page
     requestAnimationFrame(() =>
       screenRef.current?.querySelector(`[data-file="${id}"]`)?.focus()
@@ -1154,6 +1226,21 @@ export function IrisDesktop({
   const busy = Boolean(job);
   const ghostFiles = ghost ? ghost.ids.map(fileById).filter(Boolean) : [];
   const hubFile = wheel?.mode === 'click' ? wheelFiles[0] : null;
+
+  // In the sidebar, or the toolbar where a phone's screen has no sidebar
+  const addControl = (
+    <label className={styles.addFiles} onPointerDown={event => event.stopPropagation()}>
+      Add your files
+      <input
+        type="file"
+        multiple
+        onChange={event => {
+          addFiles(event.target.files);
+          event.target.value = '';
+        }}
+      />
+    </label>
+  );
 
   return (
     // The screen hit-tests the pointer for the wheel; keyboard users reach the same actions
@@ -1300,6 +1387,7 @@ export function IrisDesktop({
               </li>
             ))}
           </ul>
+          {!compact && addControl}
         </nav>
 
         <div className={styles.main}>
@@ -1322,6 +1410,7 @@ export function IrisDesktop({
             <span className={styles.glassGroup} data-round aria-hidden>
               <Symbol name="search" className={styles.toolIcon} />
             </span>
+            {compact && addControl}
           </div>
 
           {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
@@ -1345,7 +1434,7 @@ export function IrisDesktop({
                     data-selected
                   >
                     <span className={styles.icon}>
-                      <FileIcon name={file.name} uid={file.id} />
+                      <Icon file={file} uid={file.id} />
                     </span>
                     <input
                       className={styles.renameInput}
@@ -1403,7 +1492,7 @@ export function IrisDesktop({
                   onContextMenu={event => onFileContextMenu(event, file)}
                 >
                   <span className={styles.icon} data-coach-icon>
-                    <FileIcon name={file.name} uid={file.id} />
+                    <Icon file={file} uid={file.id} />
                   </span>
                   <span className={styles.name}>{file.name}</span>
                 </button>
@@ -1455,7 +1544,7 @@ export function IrisDesktop({
           hubThumb={
             hubFile && (
               <>
-                <FileIcon name={hubFile.name} uid={`hub-${hubFile.id}`} />
+                <Icon file={hubFile} uid={`hub-${hubFile.id}`} />
                 {wheelFiles.length > 1 && (
                   <span className={styles.badge}>{wheelFiles.length}</span>
                 )}
@@ -1503,7 +1592,7 @@ export function IrisDesktop({
                 className={styles.ghostIcon}
                 style={{ '--k': list.length - 1 - i }}
               >
-                <FileIcon name={file.name} uid={`g-${file.id}`} />
+                <Icon file={file} uid={`g-${file.id}`} />
               </span>
             ))}
           {ghostFiles.length > 1 && (
@@ -1544,9 +1633,10 @@ export function IrisDesktop({
           names={sorted.map(file => file.name)}
           reduced={reduced}
           onClose={closePanel}
-          onWrite={(op, entries) => {
+          label={panel.label}
+          onWrite={(op, entries, edit) => {
             setPanel(null);
-            write(op, panelFiles, entries);
+            write(op, panelFiles, entries, edit ? { item: { id: 'edit' }, options: { edit } } : null);
           }}
           onShare={target => {
             setPanel(null);
@@ -1951,8 +2041,23 @@ function QuickLook({ file, reduced, onClose }) {
     }
   };
 
+  const link = file.url ?? file.src;
+  const [text, setText] = useState(null);
+  const readable = /\.(txt|md|csv|json|html)$/i.test(file.name);
+  useEffect(() => {
+    if (readable && file.blob) file.blob.slice(0, 20_000).text().then(setText);
+  }, [file, readable]);
+
   let body;
-  if (kind === 'image' || kind === 'video')
+  if (pictureOf(file)) body = <img className={styles.lookReal} src={link} alt={file.name} />;
+  // The visitor's own or generated clips have no captions to offer
+  /* eslint-disable jsx-a11y/media-has-caption */
+  else if (link && kind === 'video') body = <video className={styles.lookReal} src={link} controls playsInline />;
+  else if (link && kind === 'audio') body = <audio className={styles.lookReal} src={link} controls />;
+  /* eslint-enable jsx-a11y/media-has-caption */
+  else if (link && kind === 'pdf') body = <iframe className={styles.lookReal} src={link} title={file.name} />;
+  else if (text !== null) body = <pre className={styles.lookText}>{text}</pre>;
+  else if (kind === 'image' || kind === 'video')
     body = (
       <Thumb file={file} uid={`look-${file.id}`} className={styles.lookPicture}>
         {kind === 'video' && <span className={styles.lookShade} aria-hidden />}
@@ -2027,10 +2132,16 @@ function QuickLook({ file, reduced, onClose }) {
           <h2 id={`${uid}-title`} className={styles.lookTitle}>
             {file.name}
           </h2>
-          {app && <span className={styles.lookApp}>Open with {app}</span>}
+          {link ? (
+            <a className={styles.lookDownload} href={link} download={file.name}>
+              Download
+            </a>
+          ) : (
+            <span className={styles.lookApp}>{file.preview ? 'Preview only' : app && `Open with ${app}`}</span>
+          )}
         </div>
         <div className={styles.lookBody}>{body}</div>
-        {plays && (
+        {plays && !link && (
           <div className={styles.lookControls} data-playing={playing || undefined}>
             <button
               type="button"
@@ -2064,7 +2175,7 @@ function Thumb({ file, uid, as: Tag = 'div', className, children, ...rest }) {
       data-plain={picture ? undefined : true}
       {...rest}
     >
-      <FileIcon name={file.name} uid={uid} />
+      <Icon file={file} uid={uid} />
       {children}
     </Tag>
   );
@@ -2228,7 +2339,7 @@ const INITIAL = {
 
 // The demo's stand-ins for Iris's editor windows, sheets and Terminal: one small window per
 // tool, each ending in Save Copy (through the job capsule), a sheet action, or Done
-function ToolPanel({ type, sources, names, reduced, onClose, onWrite, onShare, onMove }) {
+function ToolPanel({ type, label, sources, names, reduced, onClose, onWrite, onShare, onMove }) {
   const file = sources[0];
   const [v, setV] = useState(() => ({ ...INITIAL[type] }));
   // A patch, or a function of the current state for clicks that come fast
@@ -2260,7 +2371,7 @@ function ToolPanel({ type, sources, names, reduced, onClose, onWrite, onShare, o
   }, [v.lines]);
 
   // Writes [{ name, source, ratio }] through the job capsule, never over an existing name
-  const save = (op, entries) => {
+  const save = (op, entries, edit) => {
     const unique = outputNames(
       PLAIN,
       entries.map(entry => entry.name),
@@ -2268,7 +2379,8 @@ function ToolPanel({ type, sources, names, reduced, onClose, onWrite, onShare, o
     );
     onWrite(
       op,
-      entries.map((entry, i) => ({ ...entry, name: unique[i] }))
+      entries.map((entry, i) => ({ ...entry, name: unique[i] })),
+      edit
     );
   };
   // One or more outputs for every selected file
@@ -2373,9 +2485,98 @@ function ToolPanel({ type, sources, names, reduced, onClose, onWrite, onShare, o
     </label>
   );
 
+  const url = file.kind === 'image' && sources.every(source => source.blob || source.src) ? pictureOf(file) : null;
+  const [found, setFound] = useState(undefined);
+  useEffect(() => {
+    if (type !== 'qr' || !url) return;
+    bytesOf(file)
+      .then(async blob => (await import('./engines/image')).readQr({ name: file.name, blob }))
+      .then(setFound, () => setFound(null));
+  }, [type, url, file]);
+  // Keeps the output's own extension when the browser can write it
+  const edited = (op, suffix, edit) =>
+    save(
+      op,
+      each((b, e) => [{ name: `${b} ${suffix}.${/^(png|jpe?g|webp)$/i.test(e) ? e : 'png'}` }]),
+      edit
+    );
+  const drawBar = (hint, count, undo) => (
+    <div className={styles.toolBar}>
+      <span className={styles.hint}>{hint}</span>
+      <button type="button" className={styles.plainButton} disabled={!count} onClick={undo}>
+        Undo
+      </button>
+    </div>
+  );
+
   let body;
   let size;
-  switch (type) {
+  // The editors on a real picture; video and the rest keep the stand-ins below
+  const real = url && ['annotate', 'redact', 'crop', 'adjust', 'qr'].includes(type);
+  if (real && type === 'redact')
+    body = (
+      <>
+        <DrawSurface url={url} mode="box" boxes={v.boxes} label="Drag over a part to cover it" onBox={box => set(c => ({ boxes: [...c.boxes, box] }))} />
+        {drawBar('Drag over anything to black it out', v.boxes.length, () => set({ boxes: v.boxes.slice(0, -1) }))}
+        {footer('Save Copy', () => edited('Redact', 'redacted', { redact: v.boxes }), !v.boxes.length)}
+      </>
+    );
+  else if (real && type === 'annotate')
+    body = (
+      <>
+        <DrawSurface url={url} mode="pen" color={v.color} strokes={v.marks} label="Draw on the picture" onStroke={stroke => set(c => ({ marks: [...c.marks, stroke] }))} />
+        <div className={styles.chips}>
+          {PEN.map(color => (
+            <button key={color} type="button" className={styles.swatch} style={{ '--c': color }} aria-label={`Pen color ${color}`} aria-pressed={color === v.color} onClick={() => set({ color })} />
+          ))}
+        </div>
+        {drawBar('Draw on the picture', v.marks.length, () => set({ marks: v.marks.slice(0, -1) }))}
+        {footer('Save Copy', () => edited('Annotate', 'annotated', { strokes: v.marks }), !v.marks.length)}
+      </>
+    );
+  else if (real && type === 'crop')
+    body = (
+      <>
+        <DrawSurface url={url} mode="crop" boxes={v.box ? [v.box] : []} label="Drag over the part to keep" onBox={box => set({ box })} />
+        {drawBar('Drag over the part to keep', v.box ? 1 : 0, () => set({ box: null }))}
+        {footer('Save Copy', () => edited('Crop', 'cropped', { crop: v.box }), !v.box)}
+      </>
+    );
+  else if (real && type === 'adjust') {
+    const slide = (name, key) => slider(name, v[key] ?? 100, value => set({ [key]: value }), `${(v[key] ?? 100) - 100}`, 50, 150);
+    const changed = ['brightness', 'contrast', 'saturation'].some(key => (v[key] ?? 100) !== 100);
+    const level = key => (v[key] ?? 100) / 100;
+    body = (
+      <>
+        <Thumb file={file} uid="adjust" className={styles.preview} style={{ filter: `brightness(${level('brightness')}) contrast(${level('contrast')}) saturate(${level('saturation')})` }} />
+        {slide('Brightness', 'brightness')}
+        {slide('Contrast', 'contrast')}
+        {slide('Saturation', 'saturation')}
+        {footer('Save Copy', () => edited('Adjust', 'adjusted', { adjust: { brightness: level('brightness'), contrast: level('contrast'), saturation: level('saturation') } }), !changed)}
+      </>
+    );
+  } else if (real && type === 'qr')
+    body =
+      found === undefined ? (
+        <p className={styles.hint}>Looking for a QR code…</p>
+      ) : found === null ? (
+        <>
+          <p className={styles.hint}>No QR code found in {file.name}. Add a picture of one with “Add your files”.</p>
+          {doneFooter}
+        </>
+      ) : (
+        textResult(found)
+      );
+  else if (type === 'mac-only')
+    body = (
+      <>
+        <p className={styles.textResult}>
+          {label} is in the Mac app only: it needs macOS itself, Apple’s on-device models, or a format browsers can’t write. Nothing was made here.
+        </p>
+        {doneFooter}
+      </>
+    );
+  else switch (type) {
     case 'annotate':
       body = (
         <>
@@ -2991,7 +3192,7 @@ function ToolPanel({ type, sources, names, reduced, onClose, onWrite, onShare, o
   const subtitle =
     sources.length > 1 ? `${file.name} and ${sources.length - 1} more` : file.name;
   return (
-    <Panel title={TITLES[type]} subtitle={subtitle} size={size} onClose={onClose}>
+    <Panel title={TITLES[type] ?? label} subtitle={subtitle} size={size} onClose={onClose}>
       {body}
     </Panel>
   );
