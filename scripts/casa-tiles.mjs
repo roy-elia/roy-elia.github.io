@@ -20,6 +20,19 @@ export const TILE_KINDS = {
   mobile: { css: 390, band: 844, widths: [390, 780] },
 };
 
+// One clock for every Casa still: the store's sale countdown and delivery dates are drawn
+// from the time, so laptop and phone captures taken minutes apart showed different clocks.
+// Pinned to 12:01 local today (countdown 11h 59m) unless CASA_CLOCK gives an ISO time.
+export const captureClock = () => {
+  if (process.env.CASA_CLOCK) return new Date(process.env.CASA_CLOCK);
+  const at = new Date();
+  at.setHours(12, 1, 0, 0);
+  return at;
+};
+
+// PW_CHANNEL=chrome uses the installed Chrome when Playwright's own browser isn't installed
+export const launchOptions = () => (process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {});
+
 export const tilePath = (handle, kind, index, width) =>
   `${tilesDir}${handle}-${kind}-${index}-${width}.webp`;
 

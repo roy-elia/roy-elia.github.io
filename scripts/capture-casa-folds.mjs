@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { casaHandles } from '../app/media-pages.js';
+import { captureClock, launchOptions } from './casa-tiles.mjs';
 
 const base = (process.argv[2] ?? 'https://roy-elia.com').replace(/\/$/, '');
 const outDir = fileURLToPath(new URL('../public/media/casa/', import.meta.url));
@@ -20,7 +21,8 @@ const foldSizes = {
   mobile: { width: 390, height: 900, scale: 2 },
 };
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(launchOptions());
+const clock = captureClock();
 try {
   for (const [kind, size] of Object.entries(foldSizes)) {
     const context = await browser.newContext({
@@ -29,6 +31,7 @@ try {
       isMobile: kind === 'mobile',
       hasTouch: kind === 'mobile',
     });
+    await context.clock.setFixedTime(clock);
     for (const [handle, name] of casaHandles) {
       const page = await context.newPage();
       await page.goto(`${base}/casa-live/${handle}.html`, {

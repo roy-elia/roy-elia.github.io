@@ -5,7 +5,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium, devices } from '@playwright/test';
-import { TILE_KINDS, writeTiles } from './casa-tiles.mjs';
+import { TILE_KINDS, captureClock, launchOptions, writeTiles } from './casa-tiles.mjs';
 import { casaHandles } from '../app/media-pages.js';
 
 const rootUrl = new URL('..', import.meta.url);
@@ -178,7 +178,8 @@ async function smoothScroll(page, fraction, ms) {
   );
 }
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(launchOptions());
+const clock = captureClock();
 // KINDS=mobile / HANDLES=a,b re-record only those; VIDEO_ONLY=1 skips the full-page captures.
 const onlyKinds = process.env.KINDS ? process.env.KINDS.split(',') : null;
 const onlyHandles = process.env.HANDLES ? process.env.HANDLES.split(',') : null;
@@ -190,7 +191,15 @@ const offsets = readJson(`${srcDir}offsets.json`);
 try {
   for (const [handle] of casaHandles) {
     if (onlyHandles && !onlyHandles.includes(handle)) continue;
-    const page = { handle, url: `https://casadilumo.com/products/${handle}` };
+    // CASA_BASE=https://roy-elia.com captures the saved copies (public/casa-live/) the demo
+    // runs, so the stills match its live frames and posters (USD, same offer); without it, the
+    // live store, which shows a visitor's local currency and offer
+    const page = {
+      handle,
+      url: process.env.CASA_BASE
+        ? `${process.env.CASA_BASE.replace(/\/$/, '')}/casa-live/${handle}.html`
+        : `https://casadilumo.com/products/${handle}`,
+    };
     for (const [kind, cfg] of Object.entries(kinds)) {
       if (onlyKinds && !onlyKinds.includes(kind)) continue;
       if (!shotsOnly) {
@@ -215,6 +224,7 @@ try {
       }
       // 2. Full-page capture
       const shotContext = await browser.newContext(cfg.shot);
+      await shotContext.clock.setFixedTime(clock);
       const shotTab = await shotContext.newPage();
       await open(shotTab, page.url);
       await revealWholePage(shotTab);
