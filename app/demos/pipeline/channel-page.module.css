@@ -17,7 +17,7 @@
   background: #0f0f0f;
   font-family: Roboto, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui,
     sans-serif;
-  font-size: clamp(10px, 1.45cqi, 14px);
+  font-size: clamp(12px, 1.5cqi, 14px);
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
 
@@ -243,7 +243,7 @@
 
   /* The 4:3 fallback carries the 9:16 Short between black bars: crop to the Short */
   &[data-letterbox] {
-    scale: 1.34;
+    scale: 1.03;
   }
 }
 
@@ -537,7 +537,7 @@
   }
 
   .card:hover & .thumb[data-letterbox] {
-    scale: 1.4;
+    scale: 1.08;
   }
 
   .card[data-current] & {
@@ -1011,14 +1011,22 @@
   position: absolute;
   top: 0.6cqi;
   right: 0.6cqi;
-  display: grid;
-  place-items: center;
-  width: 2.4cqi;
-  height: 2.4cqi;
-  border-radius: 50%;
-  background: rgb(0 0 0 / 0.65);
-  font-size: 0.85em;
+  padding: 0.2cqi 0.9cqi;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.78);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25);
+  font-size: 0.8em;
   font-weight: 700;
+  white-space: nowrap;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* The pop-up when a Short is published from the phone; it rides the screen's bottom edge */
@@ -1351,4 +1359,41 @@
   font-size: 2cqi;
   font-weight: 700;
   line-height: 1.2;
+}
+
+/* Playlist cover: the whole 4:3 frame, not the crop a 9:16 card takes */
+.playlistCover .thumb[data-letterbox] {
+  scale: 1;
+}
+
+/* Touch: every control has a hit area of at least 44 x 44 px, drawn as an invisible
+   extension of the control, so the screen's small look stays */
+@media (pointer: coarse) {
+  .chip,
+  .noticeButton,
+  .backLink,
+  .ghost,
+  .youtubeOnlyLink,
+  .subscribe {
+    position: relative;
+  }
+
+  .tab::before,
+  .chip::before,
+  .step::before,
+  .close::before,
+  .arrow::before,
+  .noticeButton::before,
+  .backLink::before,
+  .ghost::before,
+  .youtubeOnlyLink::before,
+  .subscribe::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    translate: -50% -50%;
+  }
 }

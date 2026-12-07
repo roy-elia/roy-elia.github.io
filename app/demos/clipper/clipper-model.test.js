@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOARD_PALETTE,
+  MCP_PROMPTS,
   boardName,
   clipperKeys,
   currentStep,
@@ -137,12 +138,31 @@ describe('shelf controls and typing', () => {
     const other = promptFor('hello there');
     expect(other.tool).toBeNull();
     const s = run(initialState(at), { type: 'mcp', prompt: other }, { type: 'mcp', prompt: other });
-    expect(s.mcp[1].answer).toMatch(/Try one of the suggestions/);
+    expect(s.mcp[1].answer).toMatch(/scripted.*suggestions/);
     expect(new Set(s.mcp.map(e => e.id)).size).toBe(2);
   });
 });
 
+describe('Claude answers from this visit', () => {
+  const find = MCP_PROMPTS.find(p => p.key === 'find');
+  const ask = (...actions) => run(initialState(at), ...actions, { type: 'mcp', prompt: find }).mcp.at(-1).answer;
+  it('finds the link once copied', () => {
+    expect(ask({ type: 'copy', key: 'link' })).toMatch(/Here it is: https:\/\/developer\.apple\.com/);
+  });
+  it('says what was copied when the link was not', () => {
+    expect(ask({ type: 'copy', key: 'text' }, { type: 'copy', key: 'color' })).toMatch(/copied the text and the colour, but not the link/);
+    expect(ask()).toMatch(/haven’t copied anything yet/);
+  });
+  it('says the link was cleared when it was copied and then removed', () => {
+    expect(ask({ type: 'copy', key: 'link' }, { type: 'clear-history' })).toMatch(/gone from your history/);
+  });
+});
+
 describe('clipperKeys', () => {
+  it('flags touch visitors', () => {
+    expect(clipperKeys('mac', { touch: true }).touch).toBe(true);
+    expect(clipperKeys('pc').touch).toBe(false);
+  });
   it('shows a Mac Clipper’s own keys, and ⌃⇧ once the installed app is seen taking them', () => {
     expect(clipperKeys('mac')).toMatchObject({ panel: '⇧⌘V', stack: '⇧⌘C', copy: '⌘C', paste: '⌘V' });
     expect(clipperKeys('mac', { own: true })).toMatchObject({ panel: '⌃⇧V', stack: '⌃⇧C' });

@@ -12,3 +12,23 @@
   border-bottom: 0;
   background: #17212b;
 }
+
+/* Size the frames by the height the window leaves, as well as its width: on a short laptop
+   (1280 x 800) the pair stays inside the stage instead of running past it. The laptop is
+   ~1.13 of --h tall with its base; the rest is the stage row, the caption and the padding.
+   Doubled class: wins over the viewer's own --h, whatever the order of the stylesheets. */
+.devices.devices {
+  --h: min(
+    calc(var(--stage-h, 100dvh) * 0.62),
+    calc((100cqi - 140px) / 2.15),
+    1100px,
+    calc((var(--stage-h, 100dvh) - var(--pipeline-reserve, 220px)) / 1.13)
+  );
+}
+
+@media (max-width: 767px) {
+  /* Stacked on a phone: the viewer's own sizes take over again */
+  .devices.devices {
+    --h: initial;
+  }
+}

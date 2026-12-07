@@ -132,7 +132,9 @@ export function place(t, cw, ch, bounds, prefer, aim = t, keep = [], outer = [],
 
 // `keep`: a selector for what the popover should not cover (windows, the shelf); without it, sides are tried in order
 // `busy`: what inside those matters most (controls, lines of text)
-export function useCoachLayout({ on, coach, root, desktop, card, keep = '', busy = '' }) {
+// `idleMs`: with no pointer or key activity, measure only this often (0: every frame). Each measure forces a layout,
+// which every frame of a demo's opening move made costly; anything that moves the targets starts with a pointer or a key
+export function useCoachLayout({ on, coach, root, desktop, card, keep = '', busy = '', idleMs = 0 }) {
   const [layout, setLayout] = useState(null);
   // A target may be a list of selectors: the first one on screen wins (a petal, else its wheel)
   const targets = coach?.target ? [].concat(coach.target) : [];
@@ -141,10 +143,12 @@ export function useCoachLayout({ on, coach, root, desktop, card, keep = '', busy
   // `anchor`: place the popover beside this instead of the ringed target (a petal's whole wheel)
   const anchors = coach?.anchor ? [].concat(coach.anchor) : [];
   const anchor = anchors.join('|');
-  // `dock`: the tip sits in this element's lower edge, clear of `avoid` (a busy screen like Finder), with no arrow.
+  // `dock`: the tip sits in this element's lower edge, clear of `avoid` (a busy screen like Finder), with no arrow;
+  // never on `shun` when the lower edge has no clear spot.
   // `ring: false`: no ring (the demo marks the target itself, like a wheel's own glow)
   const dock = coach?.dock ?? '';
   const avoid = coach?.avoid ? [].concat(coach.avoid) : [];
+  const shun = coach?.shun ? [].concat(coach.shun) : [];
   const noRing = coach?.ring === false;
   useEffect(() => {
     if (!on || !coach) {
@@ -155,13 +159,29 @@ export function useCoachLayout({ on, coach, root, desktop, card, keep = '', busy
     let last = '';
     // The pointer, so the popover can fade when the visitor reaches for something under it
     const pointer = { x: -1, y: -1 };
+    let activeAt = performance.now();
+    let measuredAt = -Infinity;
     const onMove = event => {
       pointer.x = event.clientX;
       pointer.y = event.clientY;
+      activeAt = performance.now();
+    };
+    const onActive = () => {
+      activeAt = performance.now();
     };
     document.addEventListener('pointermove', onMove, { passive: true });
+    document.addEventListener('pointerdown', onActive, { passive: true, capture: true });
+    document.addEventListener('pointerup', onActive, { passive: true, capture: true });
+    document.addEventListener('keydown', onActive, { capture: true });
+    document.addEventListener('keyup', onActive, { capture: true });
     const tick = () => {
       frame = requestAnimationFrame(tick);
+      if (idleMs) {
+        const now = performance.now();
+        // Busy for a second after the last input (a wheel springs open, a window slides in), then at idleMs
+        if (now - activeAt > 1000 && now - measuredAt < idleMs) return;
+        measuredAt = now;
+      }
       const rootEl = root.current;
       const deskEl = desktop.current;
       if (!rootEl || !deskEl) return;
@@ -215,7 +235,33 @@ export function useCoachLayout({ on, coach, root, desktop, card, keep = '', busy
               (sum, r) => sum + Math.max(0, Math.min(spot.x + cw, r.r) - Math.max(spot.x, r.x)) * Math.max(0, Math.min(spot.y + ch, r.b) - Math.max(spot.y, r.y)),
               0
             );
-          const spot = spots.find(s => covered(s) === 0) ?? spots.reduce((best, s) => (covered(s) < covered(best) ? s : best));
+          // None of the three is clear (a wheel low in a short window): the lowest clear spot anywhere in the box,
+          // so the tip never sits on the wheel or its "again for more" line; failing that, the one that covers least
+          // `shun`: what it must never cover (the wheel); the rest of `avoid` may be covered least where it must
+          let spot = spots.find(s => covered(s) === 0);
+          if (!spot && shun.length) {
+            const hard = shun
+              .flatMap(sel => [...rootEl.querySelectorAll(sel)])
+              .map(n => n.getBoundingClientRect())
+              .filter(r => r.width)
+              .map(r => ({ x: r.left - rb.left, y: r.top - rb.top, r: r.right - rb.left, b: r.bottom - rb.top }));
+            const clear = s => hard.every(r => s.x + cw <= r.x || s.x >= r.r || s.y + ch <= r.y || s.y >= r.b);
+            // Anywhere on the screen, lowest first: under a short window the wallpaper has room the window has not
+            const step = 12;
+            let best = null;
+            for (let sy = desk.b - ch - inset; sy >= desk.y + inset; sy -= step) {
+              for (let sx = desk.x + inset; sx <= desk.r - cw - inset; sx += step) {
+                const s = { x: sx, y: sy };
+                if (!clear(s)) continue;
+                // Least covered, then nearest the middle of the dock
+                const c = covered(s) + Math.abs(sx + cw / 2 - (box.x + box.r) / 2) / 1000;
+                if (!best || c < best.c) best = { ...s, c };
+              }
+              if (best && best.c < 1) break;
+            }
+            spot = best ?? undefined;
+          }
+          spot ??= spots.reduce((best, s) => (covered(s) < covered(best) ? s : best));
           pop = { x: Math.round(spot.x), y: Math.round(spot.y), docked: true };
         } else if (t && (ring || noRing)) {
           const inDesk = deskEl.contains(el);
@@ -259,10 +305,14 @@ export function useCoachLayout({ on, coach, root, desktop, card, keep = '', busy
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerdown', onActive, { capture: true });
+      document.removeEventListener('pointerup', onActive, { capture: true });
+      document.removeEventListener('keydown', onActive, { capture: true });
+      document.removeEventListener('keyup', onActive, { capture: true });
     };
     // coach is a fresh object every render; its target and sides are what matter
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, target, prefer, anchor, dock, avoid.join('|'), noRing, keep, busy, coach?.title]);
+  }, [on, target, prefer, anchor, dock, avoid.join('|'), shun.join('|'), noRing, keep, busy, coach?.title, idleMs]);
   return layout;
 }
 

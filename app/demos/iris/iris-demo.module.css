@@ -88,6 +88,15 @@
   background: var(--background);
 }
 
+/* The browser refused its full screen (a sheet or frame that may not use it): the demo fills the window
+   itself, over everything */
+.viewer[data-full='css'] {
+  position: fixed;
+  z-index: 2147483000;
+  inset: 0;
+  min-height: 0;
+}
+
 .viewer[data-full] .stage[class] {
   --fill-reserve: 200px;
 }
@@ -106,4 +115,24 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+}
+
+/* Upright phones and tablets: the 16:10 screen was width-bound, a small picture in a half-empty window. The
+   screen grows taller there, up to the height the window has left (a shape the desktop lays out at a larger
+   scale, iris-desktop.jsx), so the demo fills the window */
+@media (orientation: portrait) and (max-width: 767px) {
+  .stage[class] .screen[class] {
+    height: max(var(--h), min(calc(var(--h) * 1.6 / 1.2), calc(100dvh - 470px)));
+  }
+}
+
+@media (orientation: portrait) and (min-width: 768px) and (max-width: 1100px) {
+  .stage[class] .screen[class] {
+    height: max(var(--h), min(calc(var(--h) * 1.6 / 1.15), calc(100dvh - var(--fill-reserve))));
+  }
+}
+
+/* A wheel bigger than the screen shows whole, over the screen's edge, rather than cut off */
+.screen:has([data-spill]) {
+  overflow: visible;
 }

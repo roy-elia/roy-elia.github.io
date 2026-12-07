@@ -75,10 +75,34 @@
 }
 
 .body {
+  /* The stage a demo may fill: set to the body's own size in px by demo-takeover.jsx.
+     Until then, the window less the header (56 px) */
+  --stage-w: 100vw;
+  --stage-h: calc(100dvh - 56px);
+
   position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;
+}
+
+/* Touch: every demo's view switch (Try it / Watch the real app, Live / Quick try, Scroll it
+   yourself / Watch a tour) is a compact pill row about 29 px tall. Its buttons get a 44 px
+   hit area around them, so the row keeps its look and its place in the layout */
+@media (pointer: coarse) {
+  .takeover [role='group'] > button[aria-pressed] {
+    position: relative;
+  }
+
+  .takeover [role='group'] > button[aria-pressed]::before {
+    /* ::before: ::after is the selected-dot in the demos' own toggle style */
+    content: '';
+    position: absolute;
+    top: min(0px, calc(50% - 22px));
+    bottom: min(0px, calc(50% - 22px));
+    left: min(0px, calc(50% - 22px));
+    right: min(0px, calc(50% - 22px));
+  }
 }
 
 .error {
@@ -115,6 +139,42 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+
+/* Over the poster while the demo's code loads: only once the demo is open (not during the
+   move), and after a short wait, so a quick load never flashes it */
+.loading {
+  position: absolute;
+  left: 50%;
+  bottom: var(--spaceL);
+  display: flex;
+  align-items: center;
+  gap: var(--spaceS);
+  padding: var(--spaceXS) var(--spaceM);
+  border-radius: 999px;
+  background: color-mix(in oklch, var(--background) 85%, transparent);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.12);
+  color: var(--textBody);
+  font-size: var(--fontSizeBodyXS);
+  translate: -50% 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.takeover[data-phase='open'] .loading {
+  visibility: visible;
+  animation: loadingIn var(--durationM) ease 600ms both;
+}
+
+@keyframes loadingIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 /* A closing demo shows no focus ring: Esc on the close button would otherwise ring it */

@@ -37,7 +37,7 @@ export const projects = [
       { label: 'YouTube channel', href: 'https://www.youtube.com/@AlcarazAttack' },
     ],
     simulated: false,
-    note: 'The bot’s real approval request plays on its own. Tap Approve or Reject to take over; the laptop is the live channel.',
+    note: 'The bot’s real approval request waits for you. Tap Approve or Reject; the laptop is the live channel.',
   },
   {
     id: 'iris',

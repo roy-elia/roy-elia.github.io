@@ -614,16 +614,12 @@ test('the pipeline demo: the bot’s review on the phone, the channel on the lap
   await expect(player).toContainText('2 of');
   await player.getByRole('button', { name: /Back to channel/ }).click();
   await expect(player).toHaveCount(0);
-  // A Short whose owner turned off embedding (#2 by views) goes to YouTube, never a dead embed
+  // A Short whose owner turned off embedding (#2 by views) is a labelled link to YouTube
+  // that opens a new tab, never a dead embed or a dead-end overlay
   await laptop.getByRole('button', { name: 'Popular' }).click();
-  await laptop.locator('li button').nth(1).click();
-  await expect(player).toContainText('plays on YouTube only');
-  await expect(player.locator('iframe')).toHaveCount(0);
-  await expect(player.getByRole('link', { name: /Watch on YouTube/ }).first()).toHaveAttribute(
-    'href',
-    /youtube\.com\/shorts\/_8yxdsOK3uY/
-  );
-  await player.getByRole('button', { name: /Back to channel/ }).click();
+  const ytOnly = laptop.locator('li a[href*="youtube.com/shorts/_8yxdsOK3uY"]');
+  await expect(ytOnly).toHaveAttribute('target', '_blank');
+  await expect(ytOnly).toContainText('YouTube ↗');
   await expect(player).toHaveCount(0);
   await expect(dialog).toHaveAttribute('data-phase', 'open');
   // Every tab has its own content

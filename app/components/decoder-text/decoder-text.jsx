@@ -1,6 +1,6 @@
 import { VisuallyHidden } from '~/components/visually-hidden';
-import { animate, useReducedMotion, useSpring } from 'framer-motion';
-import { memo, useEffect, useRef } from 'react';
+import { animate, useReducedMotion } from 'framer-motion';
+import { memo, useEffect, useLayoutEffect, useRef } from 'react';
 import { delay } from '~/utils/delay';
 import { classes } from '~/utils/style';
 import styles from './decoder-text.module.css';
@@ -18,9 +18,17 @@ const CharTypeSoft = 'soft';
 // How often a scrambling character may swap to a new glyph
 const GLYPH_HOLD_MS = 50;
 
+// Before paint on the client; the app is client-rendered, this only keeps a server render quiet
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
 /** How long a slow decode of `text` takes, in seconds */
 export function decodeDuration(text) {
-  return Math.max(0.7, text.length * 0.05);
+  return Math.min(0.6, Math.max(0.45, text.length * 0.03));
+}
+
+/** How long a headline decode of `text` takes, in seconds: settled well inside 600 ms */
+function shuffleDuration(text) {
+  return Math.min(0.55, Math.max(0.35, text.length * 0.04));
 }
 
 function randomGlyph() {
@@ -48,8 +56,9 @@ function scramble(content, output, schedule, progress, refresh) {
       return { type: CharType.Value, value };
     }
 
+    // Not started yet: the real character, so the line is readable from the first paint
     if (progress < start) {
-      return { type: CharType.Value, value: '' };
+      return { type: CharType.Value, value };
     }
 
     const previous = output[index];
@@ -85,7 +94,16 @@ export const DecoderText = memo(
     const output = useRef([{ type: CharType.Glyph, value: '' }]);
     const container = useRef();
     const reduceMotion = useReducedMotion();
-    const decoderSpring = useSpring(0, { stiffness: 8, damping: 5 });
+    // A slow line (the hero) starts out as its real text: it is what the page paints
+    // first, and the scramble then plays over it
+    useBeforePaint(() => {
+      if (!slow || reduceMotion) return;
+      const content = text.split('');
+      output.current = content.map(value => ({ type: CharType.Value, value }));
+      container.current.innerHTML = content
+        .map(value => `<span class="${styles.value}">${value === '<' ? '&lt;' : value === '>' ? '&gt;' : value === '&' ? '&amp;' : value}</span>`)
+        .join('');
+    }, [slow, reduceMotion, text]);
 
     useEffect(() => {
       const containerInstance = container.current;
@@ -101,11 +119,6 @@ export const DecoderText = memo(
 
         containerInstance.innerHTML = characterMap.join('');
       };
-
-      const unsubscribeSpring = decoderSpring.on('change', value => {
-        output.current = shuffle(content, output.current, value);
-        renderOutput();
-      });
 
       let cancelled = false;
       let tween;
@@ -136,7 +149,19 @@ export const DecoderText = memo(
           return;
         }
 
-        decoderSpring.set(content.length);
+        // A timed tween (not a spring) so a heading always settles in about half a second
+        tween = animate(0, content.length, {
+          duration: shuffleDuration(text),
+          ease: 'linear',
+          onUpdate: position => {
+            output.current = shuffle(content, output.current, position);
+            renderOutput();
+          },
+          onComplete: () => {
+            output.current = content.map(value => ({ type: CharType.Value, value }));
+            renderOutput();
+          },
+        });
       };
 
       if (start && !animation && !reduceMotion) {
@@ -154,9 +179,8 @@ export const DecoderText = memo(
       return () => {
         cancelled = true;
         tween?.stop();
-        unsubscribeSpring?.();
       };
-    }, [decoderSpring, reduceMotion, slow, start, startDelay, text]);
+    }, [reduceMotion, slow, start, startDelay, text]);
 
     return (
       <span className={classes(styles.text, className)} {...rest}>

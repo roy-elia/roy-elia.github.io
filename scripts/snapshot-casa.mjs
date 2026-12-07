@@ -242,6 +242,8 @@ function clean(html, handle) {
   });
   // Prefetch / preconnect hints for the stripped hosts
   out = out.replace(/<link\b[^>]*(klaviyo|shop\.app|monorail)[^>]*>/gi, '');
+  // The theme preloads overflow-list.css but never uses it on a product page: Chrome warns
+  out = out.replace(/[ \t]*<link\b[^>]*overflow-list\.css[^>]*>\n?/gi, '');
   // Protocol-relative and root-relative URLs resolve against the store
   const base = `<base href="${STORE}/products/${handle}">`;
   out = out.replace(/<head([^>]*)>/i, `<head$1>${base}<meta name="robots" content="noindex">${hideCss}${guardFor(handle)}`);

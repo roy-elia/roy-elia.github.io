@@ -126,7 +126,7 @@
    pdp-viewer.module.css [data-fill]): no bezel, camera or base, and as tall as the steps and
    caption under it allow (~345 px with the header and the view switch) */
 .figure[data-fill] {
-  max-width: min(1280px, calc((100dvh - 345px) * 1.6));
+  max-width: min(1920px, calc((100dvh - 290px) * 1.6));
 
   .bezel {
     width: 100%;
@@ -2017,8 +2017,8 @@
        readable, down to a 320x568 iPhone SE. A height, not a minimum: the stacked windows give way
        (the sample list scrolls) rather than push the steps below the fold. */
     height: 600px;
-    height: clamp(290px, calc(100vh - 340px), 600px);
-    height: clamp(290px, calc(100svh - 340px), 600px);
+    height: clamp(400px, calc(100vh - 340px), 600px);
+    height: clamp(400px, calc(100svh - 340px), 600px);
     min-height: 0;
     display: flex;
     flex-direction: column;
@@ -2448,4 +2448,93 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* ---- Touch screens (the main pointer is a finger): 44 px hit areas, and Claude's chat readable ---- */
+@media (pointer: coarse) {
+  /* Controls under and beside the screen are simply 44 px */
+  .reset,
+  .prompt,
+  .composerTool {
+    min-height: 44px;
+  }
+
+  .send {
+    width: 44px;
+    height: 44px;
+  }
+
+  .mcpNote {
+    font-size: 12px;
+  }
+
+  /* Controls drawn inside the Mac desktop keep their look: a transparent ::before pads the hit area to 44 px */
+  .copyButton,
+  .statusIcon,
+  .stackRemove,
+  .windowClose,
+  .macButton,
+  .iconButton,
+  .tab,
+  .stackPill {
+    position: relative;
+  }
+
+  .copyButton::before,
+  .statusIcon::before,
+  .cardMore::before,
+  .cardDelete::before,
+  .stackRemove::before,
+  .windowClose::before,
+  .macButton::before,
+  .iconButton::before,
+  .tab::before,
+  .stackPill::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    min-width: 44px;
+    min-height: 44px;
+    width: 100%;
+    height: 100%;
+    transform: translate(-50%, -50%);
+  }
+
+  /* Rows of Copy buttons are 30 px apart: the sample rows grow so neighbouring hit areas do not overlap */
+  .sample {
+    min-height: 44px;
+  }
+}
+
+/* Phones: 44 px sample rows need the stacked windows a little taller, so Paste here.txt's last field is not cut off */
+@media (pointer: coarse) {
+  @container (max-width: 640px) {
+    .desktop {
+      height: clamp(470px, calc(100svh - 300px), 640px);
+    }
+  }
+}
+
+/* Tall, wide screens (1440x900 up): the desktop is laid out at 888 x 555, as at 1440x900, and scaled to the
+   width its figure gets, which follows the height the sheet leaves (the figure's max-width, above). --s is
+   that width over 888 px as a number (tan(atan2()) divides two lengths). Shorter screens keep the fluid layout. */
+@media (min-width: 1280px) and (min-height: 880px) {
+  .figure[data-fill] {
+    --s: tan(atan2(100cqi, 888px));
+  }
+
+  .figure[data-fill] .screen {
+    height: calc(100cqi / 1.6);
+  }
+
+  .figure[data-fill] .desktop {
+    display: block;
+    width: 888px;
+    height: 555px;
+    min-height: 0;
+    aspect-ratio: auto;
+    transform: scale(var(--s));
+    transform-origin: 0 0;
+  }
 }

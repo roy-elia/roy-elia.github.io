@@ -110,6 +110,12 @@
   @media (max-width: 820px) and (max-height: 420px) {
     top: calc(var(--spaceM) * -1);
   }
+
+  /* Portrait phones: the sphere fills the top half, so the heading sits below it instead
+     of across it, and the empty lower half carries the text */
+  @media (max-width: 696px) and (orientation: portrait) {
+    top: calc(10vh + 48px);
+  }
 }
 
 .name {

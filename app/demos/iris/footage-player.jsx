@@ -340,6 +340,7 @@ export function FootagePlayer({ title, clip, chapters, captions, focus = null, l
                 tabIndex={-1}
                 key={c.title}
                 className={styles.segment}
+                aria-label={`Chapter ${i + 1}: ${c.title}`}
                 style={{ flexGrow: end - c.start }}
                 onClick={() => jump(c.start)}
               >
