@@ -127,8 +127,12 @@
   margin-top: 0;
   font-weight: var(--fontWeightMedium);
   line-height: 1;
-  opacity: 0;
-  transition: opacity var(--durationL) var(--bezierFastoutSlowin) 0.2s;
+  /* A CSS fade, so it starts with the prerendered page's first paint, not after the JS */
+  animation: introNameIn var(--durationL) var(--bezierFastoutSlowin) 0.2s both;
+
+  @media (--mediaReduceMotion) {
+    animation: none;
+  }
 
   @media (--mediaLaptop) {
     font-size: calc((22 / 16) * 1rem);
@@ -151,10 +155,6 @@
     margin-bottom: var(--spaceXL);
   }
 
-  &[data-visible='true'] {
-    opacity: 1;
-  }
-
   /* It sits over the sphere: a step darker than other light-theme labels */
   [data-theme='light'] & {
     color: var(--textBody);
@@ -175,6 +175,12 @@
   position: relative;
 
   &[data-hidden='true'] {
+    opacity: 0;
+  }
+}
+
+@keyframes introNameIn {
+  from {
     opacity: 0;
   }
 }
