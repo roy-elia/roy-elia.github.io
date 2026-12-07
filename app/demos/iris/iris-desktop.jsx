@@ -31,8 +31,9 @@ const sample = (id, name, size) => ({ id, name, size, src: `/media/iris-samples/
 export const SAMPLES = [
   sample('aurora', 'aurora.png', 238036),
   sample('lisbon', 'lisbon-trip.jpg', 14877),
-  sample('part1', 'part1.pdf', 73585),
-  sample('part2', 'part2.pdf', 18830),
+  sample('notes', 'notes.docx', 3520),
+  sample('part1', 'part1.pdf', 1607),
+  sample('part2', 'part2.pdf', 1148),
   sample('sunset', 'sunset.mp4', 142531),
   sample('memo', 'voice-memo.wav', 352878),
 ];
@@ -117,36 +118,6 @@ const browser = typeof navigator === 'undefined' ? null : navigator;
 // The visitor's real clipboard, when the browser allows it
 const writeClipboard = text => browser?.clipboard?.writeText(text).catch(() => {});
 
-// What the Metadata window shows for a sample: editable fields for images, then every
-// field the file carries. Illustrative values for the demo's own sample files.
-function sampleMetadata(name) {
-  const isImage = fileKind(name) === 'image';
-  const photo = /lisbon/i.test(name);
-  const fields = [
-    ['File', 'Size', '—'],
-    ['File', 'Created', '2026-08-14 18:32'],
-    ...(isImage
-      ? [
-          ['Image', 'Color profile', photo ? 'Display P3' : 'sRGB IEC61966-2.1'],
-          ['Image', 'Pixel width', photo ? '4032' : '1600'],
-          ['Image', 'Pixel height', photo ? '3024' : '1000'],
-        ]
-      : []),
-    ...(photo
-      ? [
-          ['EXIF', 'Date taken', '2026:08:14 18:32:10'],
-          ['TIFF', 'Make', 'Apple'],
-          ['TIFF', 'Model', 'iPhone'],
-          ['EXIF', 'ISO', '50'],
-          ['EXIF', 'Exposure', '1/1250 s'],
-          ['GPS', 'Latitude', '38.71° N'],
-          ['GPS', 'Longitude', '9.14° W'],
-        ]
-      : []),
-  ];
-  return { isImage, dateTaken: photo ? '2026:08:14 18:32:10' : '', fields };
-}
-
 // The menu-bar clock is frozen at Apple's 9:41, as in the other demos' status bars (device-status.jsx)
 const CLOCK = 'Mon 9:41 AM';
 
@@ -155,7 +126,7 @@ const CLOCK = 'Mon 9:41 AM';
  * and hold ⇧, ⌘ or ⌃: that wheel opens under the pointer; switch keys to switch wheels, and
  * let go on a petal to run it. Without a key, a resting mouse or a touch drag opens the
  * wheel picked above the screen. A click, a tap or Enter opens it over the window instead.
- * Pictures and Zip are done for real, in the browser; other results are marked as previews.
+ * Pictures, PDFs, documents and Zip are done for real, in the browser; other results are marked as previews.
  */
 export function IrisDesktop({
   wheelKind,
@@ -409,8 +380,11 @@ export function IrisDesktop({
       )
     );
     const finish = made => {
+      const list = made?.some(output => output.name)
+        ? outputNames(PLAIN, made.map(output => output.name), files.map(file => file.name))
+        : names;
       const total = sources.reduce((sum, file) => sum + file.size, 0);
-      const added = names.map((entry, i) => {
+      const added = list.map((entry, i) => {
         const { name, ...given } = typeof entry === 'string' ? { name: entry } : entry;
         const source = given.source ?? sources[Math.min(i, sources.length - 1)];
         const [, ext] = splitName(name);
@@ -424,13 +398,13 @@ export function IrisDesktop({
           SUFFIX_RATIO[suffix] ??
           (same ? 1 : RATIO[ext.toLowerCase()] ?? 1);
         const from =
-          names.length === 1 && sources.length > 1 && !given.source ? total : source.size;
+          list.length === 1 && sources.length > 1 && !given.source ? total : source.size;
         return {
           id: `out-${nextId.current++}`,
           name,
           kind: fileKind(name),
-          size: made ? made[i].size : Math.max(1, Math.round(from * ratio)),
-          ...(made ? { blob: made[i], url: urlFor(made[i]) } : { preview: true }),
+          size: made ? made[i].blob.size : Math.max(1, Math.round(from * ratio)),
+          ...(made ? { blob: made[i].blob, url: urlFor(made[i].blob), words: made[i].words } : { preview: true }),
           output: true,
           fresh: true,
         };
@@ -480,10 +454,13 @@ export function IrisDesktop({
     }
     if (item.window === 'metadata') {
       const file = sources[0];
-      const sample = sampleMetadata(file.name);
-      if (file.kind === 'image')
+      if (['image', 'pdf', 'document'].includes(file.kind))
         bytesOf(file)
-          .then(async blob => (await import('./engines/metadata')).readMetadata(blob))
+          .then(async blob => {
+            if (file.kind === 'image') return (await import('./engines/metadata')).readMetadata(blob);
+            const tags = await (await import('./engines/documents')).readTags({ name: file.name, blob });
+            return { dateTaken: '', fields: [['File', 'Size', formatSize(blob.size)], ...tags.map(([key, value]) => ['Document', key, value])] };
+          })
           .then(read =>
             setMeta(current =>
               current?.fileId !== file.id
@@ -500,9 +477,9 @@ export function IrisDesktop({
           Artist: '',
           Copyright: '',
           Keywords: '',
-          'Date taken': sample.dateTaken,
+          'Date taken': '',
         },
-        original: sample.dateTaken,
+        original: '',
         removeLocation: false,
         removeAll: true,
         showAll: false,
@@ -1176,12 +1153,14 @@ export function IrisDesktop({
       showToast({ text: 'No other picture to copy metadata from', info: true });
       return;
     }
-    const date = sampleMetadata(other.name).dateTaken;
-    setMeta(
-      current =>
-        current && { ...current, values: { ...current.values, 'Date taken': date } }
-    );
-    showToast({ text: `Copied metadata from ${other.name}`, info: true });
+    bytesOf(other)
+      .then(async blob => (await import('./engines/metadata')).readMetadata(blob))
+      .then(({ dateTaken }) => {
+        if (!dateTaken) return showToast({ text: `${other.name} has no date to copy`, info: true });
+        setMeta(current => current && { ...current, values: { ...current.values, 'Date taken': dateTaken } });
+        showToast({ text: `Copied the date from ${other.name}`, info: true });
+      })
+      .catch(() => showToast({ text: `Couldn’t read ${other.name}`, info: true }));
   };
   const metaEdited =
     meta &&
@@ -1198,7 +1177,7 @@ export function IrisDesktop({
     const id = metaFile.id;
     setMeta(null);
     const work =
-      metaFile.kind === 'image'
+      ['image', 'pdf', 'document'].includes(metaFile.kind)
         ? { item: { id: strip ? 'strip' : 'tags' }, options: { values: meta.values, removeLocation: meta.removeLocation } }
         : null;
     write(strip ? 'Strip metadata' : 'Edit metadata', [metaFile], [name], work);
@@ -1636,7 +1615,9 @@ export function IrisDesktop({
           label={panel.label}
           onWrite={(op, entries, edit) => {
             setPanel(null);
-            write(op, panelFiles, entries, edit ? { item: { id: 'edit' }, options: { edit } } : null);
+            // A picture edit, or { item, options } naming the engine's own job
+            const work = edit && (edit.item ? edit : { item: { id: 'edit' }, options: { edit } });
+            write(op, panelFiles, entries, work);
           }}
           onShare={target => {
             setPanel(null);
@@ -1836,19 +1817,16 @@ function MetadataWindow({
   onSave,
   onCopyFrom,
 }) {
-  const sample = sampleMetadata(file.name);
-  const fields = sample.fields.map(([group, tag, value]) => [
-    group,
-    tag,
-    tag === 'Size' ? formatSize(file.size) : value,
-  ]);
+  const picture = file.kind === 'image';
+  const editable = picture || file.kind === 'pdf' || file.kind === 'document';
+  const fields = meta.fields ?? [['File', 'Size', formatSize(file.size)]];
   const set = patch => onChange(current => current && { ...current, ...patch });
 
   return (
     <Panel title="Metadata" subtitle={file.name} onClose={onCancel}>
-      {sample.isImage && (
+      {editable && (
         <div className={styles.metaFields}>
-          {FIELDS.map(field => (
+          {FIELDS.filter(field => picture || field !== 'Date taken').map(field => (
             <label key={field} className={styles.metaRow}>
               <span>{field}</span>
               <input
@@ -1864,7 +1842,7 @@ function MetadataWindow({
           ))}
         </div>
       )}
-      {sample.isImage && (
+      {picture && (
         <label className={styles.check}>
           <input
             type="checkbox"
@@ -1898,7 +1876,7 @@ function MetadataWindow({
           ))}
         </dl>
       )}
-      {sample.isImage && (
+      {picture && (
         <label className={styles.check}>
           <input
             type="checkbox"
@@ -2049,7 +2027,8 @@ function QuickLook({ file, reduced, onClose }) {
   }, [file, readable]);
 
   let body;
-  if (pictureOf(file)) body = <img className={styles.lookReal} src={link} alt={file.name} />;
+  if (file.words) body = <pre className={styles.lookText}>{file.words}</pre>;
+  else if (pictureOf(file)) body = <img className={styles.lookReal} src={link} alt={file.name} />;
   // The visitor's own or generated clips have no captions to offer
   /* eslint-disable jsx-a11y/media-has-caption */
   else if (link && kind === 'video') body = <video className={styles.lookReal} src={link} controls playsInline />;
@@ -2256,7 +2235,6 @@ const TITLES = {
 };
 
 const range = n => Array.from({ length: n }, (_, i) => i);
-const pageCount = name => (/part2/i.test(name) ? 4 : 3);
 const timecode = seconds => {
   const t = Math.round(seconds);
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
@@ -2285,9 +2263,7 @@ function cannedText(type, file) {
     return 'Abstract color gradient.';
   }
   if (file.kind === 'pdf')
-    return `${pageCount(
-      name
-    )} pages: a title page, a short overview and a list of next steps. No tables or images.`;
+    return `Several pages: a title page, a short overview and a list of next steps. No tables or images.`;
   if (name.includes('sunset'))
     return `A ${CLIP_SECONDS}-second clip with no speech. The picture shifts from blue through pink to orange, like a sky at dusk; ambient sound only.`;
   return 'A short clip with no speech and no on-screen text; ambient sound only.';
@@ -2351,9 +2327,21 @@ function ToolPanel({ type, label, sources, names, reduced, onClose, onWrite, onS
   const termRef = useRef(null);
   const listing = names.join('   ');
   const lines = v.lines ?? ['you@Mac Demo % ls', listing];
-  const pages = pageCount(file.name);
+  const [counts, setCounts] = useState(null); // pages in each selected PDF
+  useEffect(() => {
+    if (type !== 'organize' && type !== 'split-pdf') return;
+    withBytes(sources)
+      .then(async real => {
+        const { countPages } = await import('./engines/pdf');
+        return Promise.all(real.map(source => countPages(source.blob)));
+      })
+      .then(setCounts, () => setCounts([]));
+    // The panel is keyed by its files, so they never change under it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [type]);
+  const pages = counts?.[0] ?? 0;
   const order = v.order ?? range(pages);
-  const cuts = v.cuts ?? range(pages - 1);
+  const cuts = v.cuts ?? range(Math.max(0, pages - 1));
 
   // AirDrop: a short wait, then Sent
   useEffect(() => {
@@ -2960,9 +2948,10 @@ function ToolPanel({ type, label, sources, names, reduced, onClose, onWrite, onS
           {footer(
             'Save Copy',
             () =>
-              save('Organize', [
-                { name: `${splitName(file.name)[0]} organized.pdf`, source: file },
-              ]),
+              save('Organize', [{ name: `${splitName(file.name)[0]} organized.pdf`, source: file }], {
+                item: { id: 'organize' },
+                options: { order },
+              }),
             !changed
           )}
         </>
@@ -3018,20 +3007,17 @@ function ToolPanel({ type, label, sources, names, reduced, onClose, onWrite, onS
           )}
           {footer(
             'Split',
-            () =>
+            () => {
+              const per = counts.map(n => groups(n, sources.length === 1 ? cuts : range(n - 1)));
               save(
                 'Split',
-                each((b, e, source) => {
-                  const n = pageCount(source.name);
-                  return groups(n, sources.length === 1 ? cuts : range(n - 1)).map(
-                    ([a, z]) => ({
-                      name: `${b} p${a}${a === z ? '' : `-${z}`}.${e}`,
-                      ratio: (z - a + 1) / n,
-                    })
-                  );
-                })
-              ),
-            sources.length === 1 && !cuts.length
+                sources.flatMap((source, i) =>
+                  per[i].map(([a, z]) => ({ name: `${splitName(source.name)[0]} p${a}${a === z ? '' : `-${z}`}.pdf`, source }))
+                ),
+                { item: { id: 'split-pdf' }, options: { groups: per } }
+              );
+            },
+            !counts?.length || (sources.length === 1 && !cuts.length)
           )}
         </>
       );

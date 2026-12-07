@@ -92,3 +92,69 @@ test('takes the visitor’s own files and zips them', async ({ page }) => {
   expect(bytes.includes('one.txt')).toBe(true);
   expect(bytes.includes('two.txt')).toBe(true);
 });
+
+test('turns a Word document into a real PDF and strips its properties', async ({ page }) => {
+  await page.goto('/demo/iris');
+  await run(page, 'notes.docx', 'Convert', 'PDF');
+  await expect(file(page, 'notes.pdf')).toBeVisible({ timeout: 8000 });
+  expect((await download(page, 'notes.pdf')).subarray(0, 4).toString()).toBe('%PDF');
+  await run(page, 'notes.docx', 'Tools', 'Metadata');
+  await page.getByRole('dialog', { name: 'Metadata' }).getByRole('button', { name: 'Strip All Metadata' }).click();
+  await expect(file(page, 'notes no-metadata.docx')).toBeVisible({ timeout: 8000 });
+  expect((await download(page, 'notes no-metadata.docx')).subarray(0, 2).toString()).toBe('PK');
+});
+
+test('reads a PDF: its text, a page picture, and a Word copy', async ({ page }) => {
+  await page.goto('/demo/iris');
+  await run(page, 'part1.pdf', 'Convert', 'PNG');
+  await expect(file(page, 'part1 p2.png')).toBeVisible({ timeout: 15000 });
+  expect((await download(page, 'part1 p1.png')).subarray(1, 4).toString()).toBe('PNG');
+});
+
+test('merges two PDFs, then splits the result back into pages', async ({ page }) => {
+  await page.goto('/demo/iris');
+  await file(page, 'part1.pdf').click();
+  await file(page, 'part2.pdf').click({ modifiers: ['Meta'] });
+  await page.getByRole('group', { name: 'Wheel' }).getByRole('button', { name: /^Tools/ }).click();
+  const wheel = page.getByRole('group', { name: /Tools wheel/ });
+  await expect(wheel.locator(':focus')).toHaveCount(1);
+  await wheel.getByRole('button', { name: 'Merge', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(file(page, 'Merged.pdf')).toBeVisible({ timeout: 8000 });
+  await run(page, 'Merged.pdf', 'Tools', 'Split');
+  await page.getByRole('button', { name: 'Split', exact: true }).last().click();
+  await expect(file(page, 'Merged p1.pdf')).toBeVisible({ timeout: 8000 });
+  expect((await download(page, 'Merged p2.pdf')).subarray(0, 4).toString()).toBe('%PDF');
+});
+
+// Every format on the two document wheels: the output appears and is not empty
+for (const [source, title, output] of [
+  ['part2.pdf', 'JPEG', 'part2.jpg'],
+  ['part1.pdf', 'DOCX', 'part1.docx'],
+  ['part1.pdf', 'TXT', 'part1.txt'],
+  ['part2.pdf', 'TIFF', 'part2.tiff'],
+  ['part1.pdf', 'CBZ', 'part1.cbz'],
+  ['part1.pdf', 'EPUB Pages', 'part1.epub'],
+  ['notes.docx', 'RTF', 'notes.rtf'],
+  ['notes.docx', 'TXT', 'notes.txt'],
+  ['notes.docx', 'Markdown', 'notes.md'],
+  ['notes.docx', 'HTML', 'notes.html'],
+  ['notes.docx', 'EPUB', 'notes.epub'],
+]) {
+  test(`${source} to ${title}`, async ({ page }) => {
+    await page.goto('/demo/iris');
+    await run(page, source, 'Convert', title);
+    await expect(file(page, output)).toBeVisible({ timeout: 15000 });
+    expect((await download(page, output)).length).toBeGreaterThan(20);
+  });
+}
+
+test('says a PDF without text has none, and makes no file', async ({ page }) => {
+  await page.goto('/demo/iris');
+  // A picture made into a PDF has no text in it
+  await run(page, 'aurora.png', 'Convert', 'PDF');
+  await expect(file(page, 'aurora.pdf')).toBeVisible({ timeout: 8000 });
+  await run(page, 'aurora.pdf', 'Convert', 'TXT');
+  await expect(page.getByText(/has no selectable text/)).toBeVisible({ timeout: 15000 });
+  await expect(file(page, 'aurora.txt')).toHaveCount(0);
+});

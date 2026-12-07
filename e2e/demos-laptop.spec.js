@@ -81,14 +81,14 @@ test.describe('iris', () => {
     await page.mouse.up();
     await page.keyboard.up('Control');
     await expect(actions).toHaveCount(0);
-    await expect(page.locator('[data-file]')).toHaveCount(6);
+    await expect(page.locator('[data-file]')).toHaveCount(7);
   });
 
   test('iris: select everything, drag, hold Control and drop on Zip for Archive.zip', async ({ page }) => {
     await page.goto('/demo/iris');
     await page.getByRole('button', { name: /^part1\.pdf/ }).focus();
     await page.keyboard.press('ControlOrMeta+a');
-    await expect(page.locator('[data-file][data-selected]')).toHaveCount(6);
+    await expect(page.locator('[data-file][data-selected]')).toHaveCount(7);
     await pickUp(page, 'part1.pdf');
     await page.keyboard.down('Control');
     const wheel = page.getByRole('group', { name: /Actions wheel/ });

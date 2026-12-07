@@ -156,6 +156,28 @@ const PDF_CONVERT = [
 // Metadata opens the Metadata window; the rest name the demo's stand-in for the app's
 // editor window, sheet or action in `opens`
 const metadata = tool('Metadata', 'tag', { window: 'metadata' });
+
+// Word and text files: the app's document formats; its page tools are for PDFs
+const DOCUMENT_CONVERT = [
+  convert('PDF', 'pdf'),
+  convert('DOCX', 'docx'),
+  convert('RTF', 'rtf'),
+  convert('TXT', 'txt'),
+  convert('Markdown', 'md'),
+  convert('HTML', 'html'),
+  convert('EPUB', 'epub'),
+  convert('Pages', 'pages'),
+];
+const pdfsOnly = (title, icon) => tool(title, icon, { disabled: 'PDFs only' });
+const DOCUMENT_TOOLS = [
+  pdfsOnly('Organize', 'grid'),
+  pdfsOnly('Split', 'split'),
+  pdfsOnly('Compress', 'compress'),
+  pdfsOnly('Merge', 'stack'),
+  metadata,
+  tool('Summarize', 'sparkle', { opens: 'summarize' }),
+  tool('Rename', 'cursor', { opens: 'rename' }),
+];
 const IMAGE_TOOLS = [
   tool('Compress', 'compress', { suffix: ' compressed', op: 'Compress' }),
   metadata,
@@ -243,6 +265,7 @@ const IMAGE_EXT = new Set([
   'bmp',
 ]);
 const VIDEO_EXT = new Set(['mov', 'mp4', 'm4v', 'webm', 'mkv', 'avi']);
+const DOCUMENT_EXT = new Set(['docx', 'txt', 'md', 'html', 'htm']);
 
 export function splitName(name) {
   const dot = name.lastIndexOf('.');
@@ -255,6 +278,7 @@ export function fileKind(name) {
   if (IMAGE_EXT.has(ext)) return 'image';
   if (VIDEO_EXT.has(ext)) return 'video';
   if (ext === 'pdf') return 'pdf';
+  if (DOCUMENT_EXT.has(ext)) return 'document';
   return 'other';
 }
 
@@ -268,6 +292,7 @@ export function itemsFor(wheel, kind, count = 1) {
       image: { convert: IMAGE_CONVERT, tools: IMAGE_TOOLS },
       video: { convert: VIDEO_CONVERT, tools: VIDEO_TOOLS },
       pdf: { convert: PDF_CONVERT, tools: PDF_TOOLS },
+      document: { convert: DOCUMENT_CONVERT, tools: DOCUMENT_TOOLS },
     };
     items = table[kind][wheel];
   }
