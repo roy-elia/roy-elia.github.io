@@ -32,12 +32,24 @@ const PEEK_DELAY_MS = 700;
 const PEEK_HOLD_MS = 900;
 // The dip's return is a smooth scroll: it is over by this long after it starts
 const PEEK_RETURN_MS = 1200;
-// The laptop's live page starts once the visitor's own scrolling of its still has rested
-// this long, and in any case this long after the demo opens (a still that never loads)
+// The live page starts once the visitor's own scrolling of its still has rested this long.
+// It does not start by itself: the store's page is ~290 requests and 4 MB, so the demo
+// opens on its stills and loads it only when the visitor reaches for it
 const QUIET_MS = 500;
-const LAPTOP_START_CAP_MS = 6000;
+// Phones show one device at a time (see the device switch)
+const PHONE_QUERY = '(max-width: 600px)';
+// How long the scroll cue stays if the visitor does nothing
+const CUE_MS = 9000;
 // Scrolled this far down a page, the visitor is offered the next product
 const END_SHARE = 0.8;
+
+// The screen's placeholder while its first picture is on the way (a cold open can take
+// several seconds): a pale skeleton and a label, so it never reads as a blank device
+const Loading = () => (
+  <div className={styles.loading} role="status" data-loading>
+    <span className={styles.loadingLabel}>Loading store…</span>
+  </div>
+);
 
 // Shown in a frame whose recording failed to load
 const Unavailable = () => <p className={styles.unavailable}>Preview unavailable</p>;
@@ -56,6 +68,7 @@ const REVEAL_CAP_MS = 6000;
 const POSTER_WAIT_MS = 4000;
 // React 18 knows no fetchPriority prop, and passes the lowercase attribute through as is
 const HIGH_PRIORITY = { fetchpriority: 'high' };
+const LOW_PRIORITY = { fetchpriority: 'low' };
 
 // Whether this document has already downloaded a file (so showing it costs no request)
 function alreadyFetched(src) {
@@ -191,6 +204,10 @@ function PageStill({ tiles, fold, width, scale, onElement, onScroll, onInput, on
               sizes={sizes}
               alt=""
               draggable={false}
+              // Only the first band is on screen: the rest wait until the scroll nears them
+              loading={index > 0 ? 'lazy' : undefined}
+              decoding="async"
+              {...(index > 0 ? LOW_PRIORITY : null)}
               onLoad={index === 1 ? onReady : undefined}
             />
           )}
@@ -239,6 +256,8 @@ function LiveFrame({
   // The poster is on screen or failed, or waiting longer for it would only hold the page back
   const [posterSettled, setPosterSettled] = useState(false);
   const [showUnderlay, setShowUnderlay] = useState(false);
+  // The poster has arrived (or failed): until then the screen says it is loading
+  const [posterIn, setPosterIn] = useState(false);
   const iframeRef = useRef(null);
   const readyRef = useRef(onReady);
   readyRef.current = onReady;
@@ -260,6 +279,7 @@ function LiveFrame({
     const img = posterRef.current;
     // Already in (from the cache, or before this effect ran)
     if (img?.complete) {
+      setPosterIn(true);
       settlePoster();
       return;
     }
@@ -373,9 +393,16 @@ function LiveFrame({
         aria-hidden
         draggable={false}
         {...HIGH_PRIORITY}
-        onLoad={settlePoster}
-        onError={() => setPosterSettled(true)}
+        onLoad={() => {
+          setPosterIn(true);
+          settlePoster();
+        }}
+        onError={() => {
+          setPosterIn(true);
+          setPosterSettled(true);
+        }}
       />
+      {!posterIn && !showUnderlay && <Loading />}
       {!loaded && fit != null && side.tiles?.length > 0 && (
         <PageStill
           tiles={side.tiles}
@@ -430,33 +457,49 @@ function LiveFrame({
 function Recording({ clip, videoRef, failed, onError, onPlaying, onTimeUpdate }) {
   // Plays only while on screen, resuming where it paused
   useVideoInView(videoRef, { enabled: !failed });
+  const [ready, setReady] = useState(false);
   if (failed) return <Unavailable />;
   return (
-    <video
-      ref={videoRef}
-      className={styles.video}
-      muted
-      playsInline
-      loop
-      preload="auto"
-      onPlaying={onPlaying}
-      onTimeUpdate={onTimeUpdate}
-      onError={onError}
-      aria-hidden
-    >
-      <source src={clip.mp4} type="video/mp4" />
-      <source src={clip.webm} type="video/webm" onError={onError} />
-    </video>
+    <>
+      <video
+        ref={videoRef}
+        className={styles.video}
+        muted
+        playsInline
+        loop
+        preload="auto"
+        // The page's first screen stands in until the first frame is decoded (a recording
+        // caught mid-decode showed half a screen of white)
+        poster={clip.fold}
+        onLoadedData={() => setReady(true)}
+        onPlaying={onPlaying}
+        onTimeUpdate={onTimeUpdate}
+        onError={onError}
+        aria-hidden
+      >
+        <source src={clip.mp4} type="video/mp4" />
+        <source src={clip.webm} type="video/webm" onError={onError} />
+      </video>
+      {!ready && <Loading />}
+    </>
   );
 }
 
 // Over a live screen until the visitor scrolls: a mouse wheel on the laptop, a swipe on
 // the phone. It lets every pointer through to the page under it.
-function ScrollCue({ kind }) {
+function ScrollCue({ kind, single, onDone }) {
+  // Gone after a while even if nobody scrolls: it must never sit over the page for good
+  useEffect(() => {
+    const timer = setTimeout(onDone, CUE_MS);
+    return () => clearTimeout(timer);
+  }, [onDone]);
+  let text = 'Scroll the page, it’s live';
+  if (kind === 'phone') text = 'Swipe the phone page';
+  else if (!single) text = 'Scroll the laptop page';
   return (
     <div className={styles.cue} data-scroll-cue={kind} aria-hidden>
       <span className={styles.cueIcon} data-kind={kind} />
-      {kind === 'laptop' ? 'Scroll the page, it’s live' : 'Swipe to scroll'}
+      {text}
     </div>
   );
 }
@@ -471,6 +514,25 @@ export function PdpViewer({ active = true }) {
   const uid = useId();
   const stageId = `${uid}-stage`;
   const tabId = handle => `${uid}-tab-${handle}`;
+
+  // Phones show one device at a time: the phone, with a switch to the laptop. The laptop's
+  // 1440 px page drawn ~285 px wide is unreadable, and two devices stacked ran below the fold
+  // Read at once, not in an effect: a first render with both devices fetched the laptop's
+  // images on a phone
+  const [narrow, setNarrow] = useState(
+    () => typeof window !== 'undefined' && !!window.matchMedia?.(PHONE_QUERY).matches
+  );
+  const [device, setDevice] = useState('phone');
+  useClientLayoutEffect(() => {
+    const query = window.matchMedia?.(PHONE_QUERY);
+    if (!query) return;
+    const sync = () => setNarrow(query.matches);
+    sync();
+    query.addEventListener?.('change', sync);
+    return () => query.removeEventListener?.('change', sync);
+  }, []);
+  const single = narrow;
+  const lead = single && device === 'phone' ? 'phone' : 'laptop';
 
   const tabRefs = useRef([]);
   const laptopLive = useRef(null);
@@ -528,7 +590,11 @@ export function PdpViewer({ active = true }) {
     item => {
       if (!warmed.current) warmed.current = new Map();
       if (warmed.current.has(item.handle)) return;
-      const imgs = [item.desktop, item.mobile].map(side => {
+      // Only the screens shown: a phone never draws the laptop's still
+      const sides = single
+        ? [device === 'phone' ? item.mobile : item.desktop]
+        : [item.desktop, item.mobile];
+      const imgs = sides.map(side => {
         const img = new Image();
         img.decoding = 'async';
         img.fetchPriority = 'low';
@@ -536,10 +602,11 @@ export function PdpViewer({ active = true }) {
         return img;
       });
       warmed.current.set(item.handle, imgs);
-      if (mode === 'live')
+      // The store's page is fetched only once the visitor has asked for live pages
+      if (mode === 'live' && laptopGoRef.current)
         fetch(liveSrc(item.handle), { priority: 'low' }).catch(() => {});
     },
-    [mode]
+    [mode, single, device]
   );
 
   // The phone's copy of a page starts once the laptop's first screen is up and the visitor reaches
@@ -580,13 +647,10 @@ export function PdpViewer({ active = true }) {
     quietTimer.current = setTimeout(goLaptop, QUIET_MS);
   }, [goLaptop]);
   useEffect(() => () => clearTimeout(quietTimer.current), []);
-  useEffect(() => {
-    if (!active || mode !== 'live' || laptopGo) return;
-    const timer = setTimeout(goLaptop, LAPTOP_START_CAP_MS);
-    return () => clearTimeout(timer);
-  }, [active, mode, laptopGo, goLaptop]);
   const laptopGoRef = useRef(false);
   laptopGoRef.current = laptopGo;
+  const [cueDone, setCueDone] = useState(false);
+  const hideCue = useCallback(() => setCueDone(true), []);
 
   const markExplored = useCallback(() => {
     if (!laptopGoRef.current) startWhenQuiet();
@@ -622,8 +686,12 @@ export function PdpViewer({ active = true }) {
     const state = peek.current;
     if (!active || mode !== 'live' || !peekReady || state.done || exploredRef.current) return;
     state.done = true;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      goLaptop();
+    // No dip for reduced motion, nor on a touch screen: it loaded the laptop already scrolled
+    // part way down
+    if (
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
+      window.matchMedia?.('(pointer: coarse)').matches
+    ) {
       return;
     }
     // The dip and its return move the laptop's page, and the phone follows through the
@@ -649,14 +717,14 @@ export function PdpViewer({ active = true }) {
     liveSync.current.holdUntil =
       performance.now() + PEEK_DELAY_MS + PEEK_HOLD_MS + PEEK_RETURN_MS;
     state.timers.push(
-      setTimeout(() => go(PEEK_SHARE, ['laptop']), PEEK_DELAY_MS),
-      setTimeout(() => go(0, ['laptop']), PEEK_DELAY_MS + PEEK_HOLD_MS),
-      setTimeout(() => {
-        go(0, ['laptop', 'phone'], 'instant');
-        goLaptop();
-      }, PEEK_DELAY_MS + PEEK_HOLD_MS + PEEK_RETURN_MS)
+      setTimeout(() => go(PEEK_SHARE, [lead]), PEEK_DELAY_MS),
+      setTimeout(() => go(0, [lead]), PEEK_DELAY_MS + PEEK_HOLD_MS),
+      setTimeout(
+        () => go(0, ['laptop', 'phone'], 'instant'),
+        PEEK_DELAY_MS + PEEK_HOLD_MS + PEEK_RETURN_MS
+      )
     );
-  }, [active, mode, peekReady, scrollerOf, goLaptop]);
+  }, [active, mode, peekReady, scrollerOf, lead]);
 
   // Near the end of a page, the next product is offered on the screens
   const [endHandle, setEndHandle] = useState(null);
@@ -813,8 +881,10 @@ export function PdpViewer({ active = true }) {
     },
   ];
 
+  const shown = single ? frames.filter(item => item.kind === device) : frames;
+
   return (
-    <div className={styles.viewer}>
+    <div className={styles.viewer} data-single={single || undefined}>
       <div className={styles.controls}>
         <div className={styles.chips} role="tablist" aria-label="Product pages">
           {casaPages.map((item, i) => (
@@ -846,12 +916,32 @@ export function PdpViewer({ active = true }) {
               aria-pressed={mode === value}
               aria-describedby={mode === value ? hintId : undefined}
               title={hint}
-              onClick={() => setMode(value)}
+              onClick={() => {
+                setMode(value);
+                // Picking the live view (also when it is already the one shown) is
+                // asking for the real page: it starts loading now
+                if (value === 'live') goLaptop();
+              }}
             >
               {label}
             </button>
           ))}
         </div>
+        {single && (
+          <div className={styles.modes} role="group" aria-label="Device" data-device-switch>
+            {['phone', 'laptop'].map(value => (
+              <button
+                key={value}
+                className={styles.mode}
+                type="button"
+                aria-pressed={device === value}
+                onClick={() => setDevice(value)}
+              >
+                {value === 'phone' ? 'Phone' : 'Laptop'}
+              </button>
+            ))}
+          </div>
+        )}
         <p className={styles.hint} id={hintId} aria-live="polite" data-mode-hint>
           {MODES.find(([value]) => value === mode)[2]}
         </p>
@@ -869,7 +959,7 @@ export function PdpViewer({ active = true }) {
         // The live frames are the panel's focusable content; videos have none
         tabIndex={mode === 'watch' ? 0 : undefined}
       >
-        {frames.map(item => (
+        {shown.map(item => (
           <figure key={item.kind} className={styles.device} data-frame={item.kind}>
             <div className={styles.bezel}>
               <DeviceStatus kind={item.kind} />
@@ -894,10 +984,12 @@ export function PdpViewer({ active = true }) {
                       onScrolled(item.kind, el, () => el);
                     }}
                     onInput={markExplored}
-                    onStillReady={item.kind === 'laptop' ? requestPeek : undefined}
+                    onStillReady={item.kind === lead ? requestPeek : undefined}
                     start={
                       active &&
-                      (item.kind === 'laptop' ? laptopGo : phoneStart === page.handle)
+                      (item.kind === 'laptop' || single
+                        ? laptopGo
+                        : phoneStart === page.handle)
                     }
                     // The home page's devices open on the first page: their still is cached
                     underlay={index === 0 ? loops[`casa-${item.kind}`]?.poster : undefined}
@@ -913,7 +1005,9 @@ export function PdpViewer({ active = true }) {
                     onTimeUpdate={item.onTimeUpdate}
                   />
                 )}
-                {mode === 'live' && active && !explored && <ScrollCue kind={item.kind} />}
+                {mode === 'live' && active && !explored && !cueDone && (
+                  <ScrollCue kind={item.kind} single={single} onDone={hideCue} />
+                )}
                 {mode === 'live' && endHandle === page.handle && casaPages.length > 1 && (
                   <button
                     className={styles.upNext}

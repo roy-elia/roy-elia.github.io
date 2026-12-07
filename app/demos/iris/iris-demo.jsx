@@ -1,14 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 // The device frame is Casa's, so this laptop matches the other demos and the 3D laptop
 import frames from '../casa/pdp-viewer.module.css';
 import { CaptionLinks, ResetButton } from '../caption';
 import { Coach, CoachDock, CoachPopover, CoachRing, useCoachLayout, useNarrow } from '../coach';
-import { FootagePlayer } from './footage-player';
-import { irisClip } from './footage';
 import { IrisDesktop } from './iris-desktop';
 import { KEYMAPS, useKeymap } from './keymap';
 import { KINDS } from './wheel-data';
 import styles from './iris-demo.module.css';
+
+// The recording's player is only needed on "Watch the real app": it loads after the first screen, in idle time
+const loadPlayer = () =>
+  Promise.all([import('./footage-player'), import('./footage')]).then(([player, footage]) => ({
+    default: function IrisPlayer(props) {
+      return <player.FootagePlayer clip={footage.irisClip} {...props} />;
+    },
+  }));
+let playerModule;
+const preloadPlayer = () => (playerModule ??= loadPlayer());
+const LazyPlayer = lazy(preloadPlayer);
 
 // Real footage: a screen recording of Iris running on a clean Mac desktop, used live in Finder on sample
 // files. Chapter and caption times are seconds into media-src/footage/iris.mov.
@@ -138,7 +147,13 @@ export function irisCoach(tour, { touch, keymap = KEYMAPS.mac }) {
   const open = tour.wheel;
   const dragging = open?.mode === 'drag' && !touch;
   const verb = touch ? 'Tap' : 'Click';
-  const base = { index, dock: '[data-coach="files"]', avoid: ['[data-coach="wheel"]', '[data-coach="wheel"] p', '[data-coach="wheel"] p', '[data-file]'] };
+  const base = {
+    index,
+    dock: '[data-coach="files"]',
+    avoid: ['[data-coach="wheel"]', '[data-coach="wheel"] p', '[data-file]'],
+    // Files under an open wheel are hidden by it anyway; the wheel and its "again for more" line never are
+    shun: ['[data-coach="wheel"]', '[data-coach="wheel"] p'],
+  };
   const onWheel = { target: '[data-coach="wheel"]', ring: false };
 
   // Bring the visitor to `kind`'s wheel, then glow `petal` on it (no `petal`: any of them will do, so none glows)
@@ -198,10 +213,12 @@ export function irisCoach(tour, { touch, keymap = KEYMAPS.mac }) {
   }
 }
 
+// A touch-only device (a phone, an iPad without a trackpad): no keys to hold and nothing to hover, so the demo
+// speaks of taps and holds and shows no key glyphs. A laptop with a touch screen still has its keys
 function useTouch() {
   const [touch, setTouch] = useState(false);
   useEffect(() => {
-    const query = window.matchMedia('(hover: none)');
+    const query = window.matchMedia('(hover: none) and (pointer: coarse)');
     const update = () => setTouch(query.matches);
     update();
     query.addEventListener('change', update);
@@ -227,6 +244,19 @@ function useReducedMotion() {
  * radial wheel. The geometry, formats and colours come from the app's source; "Watch the
  * real app" plays a recording of the real thing.
  */
+// The browser's full screen, with the webkit-prefixed calls iPad Safari still needs
+function fullscreenApi(el) {
+  if (typeof document === 'undefined' || !el) return { enabled: false };
+  const request = el.requestFullscreen ?? el.webkitRequestFullscreen;
+  const enabled = Boolean((document.fullscreenEnabled ?? document.webkitFullscreenEnabled) && request);
+  return { enabled, request: request && (() => request.call(el)) };
+}
+const fullscreenElement = () => document.fullscreenElement ?? document.webkitFullscreenElement ?? null;
+const exitFullscreen = () => {
+  const exit = document.exitFullscreen ?? document.webkitExitFullscreen;
+  Promise.resolve(exit?.call(document)).catch(() => {});
+};
+
 export default function IrisDemo({ project }) {
   const reduced = useReducedMotion();
   const [view, setView] = useState('try');
@@ -235,6 +265,13 @@ export default function IrisDemo({ project }) {
   // A press of Convert, Tools or Actions: the desktop opens that wheel over the selection
   const [request, setRequest] = useState(null);
   const links = project?.links ?? [];
+  // The player's code once the first screen is up, so "Watch the real app" opens at once
+  useEffect(() => {
+    const idle = window.requestIdleCallback ?? (fn => setTimeout(fn, 1500));
+    const cancel = window.cancelIdleCallback ?? clearTimeout;
+    const id = idle(() => preloadPlayer(), { timeout: 4000 });
+    return () => cancel(id);
+  }, []);
 
   const [tour, setTour] = useState(TOUR_START);
   const onTour = useCallback(event => setTour(current => tourReduce(current, event)), []);
@@ -267,27 +304,79 @@ export default function IrisDemo({ project }) {
   const screenRef = useRef(null);
   const tipRef = useRef(null);
   const coach = view === 'try' && !tipsOff ? irisCoach(tour, { touch, keymap }) : null;
-  const layout = useCoachLayout({ on: Boolean(coach), coach, root, desktop: screenRef, card: tipRef });
-  const [full, setFull] = useState(false);
+  // The tip grows with a screen bigger than a laptop's (a 2560 px monitor), where 13 px text read as tiny
+  const [coachScale, setCoachScale] = useState(1);
+  useEffect(() => {
+    const el = screenRef.current;
+    if (!el) return undefined;
+    const measure = () => setCoachScale(Math.min(1.7, Math.max(1, Math.round((el.offsetWidth / 1100) * 20) / 20)));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [view]);
+  const layout = useCoachLayout({ on: Boolean(coach), coach, root, desktop: screenRef, card: tipRef, idleMs: 200 });
+  // `full`: 'api' when the browser's full screen holds the demo, 'css' when the browser refused it (a sheet or
+  // frame that may not go full screen) and the demo fills the window itself instead
+  const [full, setFull] = useState(null);
+  const fullRef = useRef(full);
+  fullRef.current = full;
   const [canFull, setCanFull] = useState(false);
   useEffect(() => {
-    setCanFull(Boolean(document.fullscreenEnabled && root.current?.requestFullscreen));
-    const onChange = () => setFull(document.fullscreenElement === root.current);
+    // iPad Safari has only the webkit-prefixed call; an iPhone has none for anything but a video, so no button
+    setCanFull(fullscreenApi(root.current).enabled);
+    const onChange = () => setFull(current => (fullscreenElement() === root.current ? 'api' : current === 'css' ? 'css' : null));
     document.addEventListener('fullscreenchange', onChange);
-    return () => document.removeEventListener('fullscreenchange', onChange);
+    document.addEventListener('webkitfullscreenchange', onChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange);
+      document.removeEventListener('webkitfullscreenchange', onChange);
+    };
   }, []);
   const toggleFull = useCallback(() => {
-    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
-    else root.current?.requestFullscreen?.().catch(() => {});
+    if (fullscreenElement()) {
+      exitFullscreen();
+      return;
+    }
+    if (fullRef.current === 'css') {
+      setFull(null);
+      return;
+    }
+    const request = fullscreenApi(root.current).request;
+    Promise.resolve(request?.())
+      // An old webkit call returns nothing and fires its change event later: give it a frame, then check it took
+      .then(() => new Promise(resolve => requestAnimationFrame(resolve)))
+      .then(() => {
+        if (fullscreenElement() !== root.current) throw new Error('refused');
+      })
+      .catch(() => setFull('css'));
   }, []);
+  // Esc leaves full screen, never the demo too: the demo sheet closes on Esc unless it was handled here first
+  useEffect(() => {
+    if (full !== 'css') return undefined;
+    const onKey = event => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      setFull(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [full]);
   // The recording has its own full screen: leave this one when switching to it
   useEffect(() => {
-    if (view === 'real' && document.fullscreenElement === root.current)
-      document.exitFullscreen?.().catch(() => {});
+    if (view !== 'real') return;
+    if (fullscreenElement() === root.current) exitFullscreen();
+    setFull(null);
   }, [view]);
 
   return (
-    <div ref={root} className={`${frames.viewer} ${styles.viewer}`} data-full={full || undefined}>
+    <div
+      ref={root}
+      className={`${frames.viewer} ${styles.viewer}`}
+      data-full={full || undefined}
+      style={coachScale > 1 ? { '--coach-scale': coachScale } : undefined}
+    >
       <div className={frames.controls}>
         {view === 'try' && (
           <div className={frames.modes} role="group" aria-label="Wheel" data-coach="kinds">
@@ -298,10 +387,22 @@ export default function IrisDemo({ project }) {
                 className={frames.mode}
                 data-coach-kind={item.id}
                 aria-pressed={kind === item.id}
-                title={`Open the ${item.title} wheel on the selected file, or hold ${keymap[item.id].label} while dragging one`}
+                title={
+                  touch
+                    ? `Open the ${item.title} wheel on the selected file`
+                    : `Open the ${item.title} wheel on the selected file, or hold ${keymap[item.id].label} while dragging one`
+                }
                 onClick={event => pickWheel(item.id, event)}
               >
-                {item.title} <span className={styles.key} aria-hidden>{keymap[item.id].label}</span>
+                {item.title}
+                {!touch && (
+                  <>
+                    {' '}
+                    <span className={styles.key} aria-hidden>
+                      {keymap[item.id].label}
+                    </span>
+                  </>
+                )}
               </button>
             ))}
           </div>
@@ -340,15 +441,16 @@ export default function IrisDemo({ project }) {
 
       {view === 'real' ? (
         <div className={styles.real}>
-          <FootagePlayer
-            title="Iris"
-            label="A screen recording of the real app on a Mac."
-            clip={irisClip}
-            chapters={chapters}
-            captions={captions}
-            focus={focus}
-            links={links}
-          />
+          <Suspense fallback={null}>
+            <LazyPlayer
+              title="Iris"
+              label="A screen recording of the real app on a Mac."
+              chapters={chapters}
+              captions={captions}
+              focus={focus}
+              links={links}
+            />
+          </Suspense>
         </div>
       ) : (
         <>
@@ -368,12 +470,15 @@ export default function IrisDemo({ project }) {
                     moreHint={Boolean(coach) && WHEEL_STEPS.has(tourStep(tour).key)}
                     tipsOn={Boolean(coach)}
                     touch={touch}
+                    nudge={!tour.opened}
                   />
                   {/* With the tips hidden, the one-line reminder comes back: the keys are the part a
                       visitor forgets mid-drag */}
                   {!coach && (
                     <p className={styles.hint}>
-                      Drag a file and hold {keymap.convert.label}, {keymap.tools.label} or {keymap.actions.label}, or select it and pick a wheel above
+                      {touch
+                        ? 'Hold a file until its wheel opens, or tap it and pick a wheel above'
+                        : `Drag a file and hold ${keymap.convert.label}, ${keymap.tools.label} or ${keymap.actions.label}, or select it and pick a wheel above`}
                     </p>
                   )}
                 </div>
@@ -388,7 +493,13 @@ export default function IrisDemo({ project }) {
               <Coach coach={coach} total={TOUR.length} docked reduced={reduced} testId="iris-coach" />
             </CoachDock>
           ) : (
-            !coach && <p className={styles.hintBelow}>Drag a file, or tap it and pick a wheel above. Double-tap to preview</p>
+            !coach && (
+              <p className={styles.hintBelow}>
+                {touch
+                  ? 'Hold a file until its wheel opens, or tap it and pick a wheel above. Double-tap to preview'
+                  : `Drag a file and hold ${keymap.convert.label}, ${keymap.tools.label} or ${keymap.actions.label}, or click it and pick a wheel above`}
+              </p>
+            )
           )}
           <div className={frames.caption}>
             <h3 className={frames.name}>{project?.title ?? 'Iris'}</h3>

@@ -14,6 +14,7 @@ import { Loader } from '~/components/loader';
 import { useInViewport, useWindowSize } from '~/hooks';
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { loadImageFromSrcSet } from '~/utils/image';
+import { whenEngaged } from '~/components/model/engagement';
 import { media } from '~/utils/style';
 import { useHydrated } from '~/hooks/useHydrated';
 import { fitToNav } from './nav-clearance';
@@ -104,7 +105,9 @@ export function ProjectSummary({
         // Same URLs the Model loads later: they come from the HTTP and image caches
         fetch(url, { priority: 'low' }).catch(() => {});
         loadImageFromSrcSet({ src: texture.placeholder }).catch(() => {});
-        loadImageFromSrcSet(texture).catch(() => {});
+        // The sharp still waits for the visitor to engage: a reader of the intro should not
+        // pull ~1 MB of demo stills they may never scroll to
+        whenEngaged().then(() => loadImageFromSrcSet(texture).catch(() => {}));
       }
     };
     if (window.scrollY > 0) {
@@ -331,7 +334,7 @@ export function ProjectSummary({
             className={styles.categoryDecoder}
             text={category}
             start={visible}
-            delay={500}
+            delay={200}
           />
         </span>
       </span>

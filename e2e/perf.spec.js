@@ -5,7 +5,10 @@ import { createFrameMonitor } from '../app/components/dive/frame-monitor.js';
 // idle + 3 s, as request.sizes() body + headers. Source and method:
 // .superpowers/sdd/2026-11-29-device-dive-demos/baseline-js.md
 const BASELINE_JS_BYTES = 283_035;
-const JS_BUDGET_BYTES = BASELINE_JS_BYTES + 15 * 1024;
+// +17 KB: the 15 KB device-dive allowance, plus 2 KB (Dec 2026 device QA) for the demo
+// shell's Esc handling in same-origin frames, mode-aware captions and the stage-size
+// variables every demo sizes its frames by
+const JS_BUDGET_BYTES = BASELINE_JS_BYTES + 17 * 1024;
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -363,4 +366,72 @@ test('the first project warms up while the visitor reads the intro', async ({ pa
   });
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   expect(await page.evaluate(() => typeof window.__sceneWarmAt)).toBe('number');
+});
+
+// Home transfer before the visitor does anything (no scroll, key or touch), at 1440x900:
+// the page, its code, the intro and the first sections' warmed 3D scenes. Measured on the
+// production build at 1.90 MB (2026-12-06, after the screen recordings and posters were
+// held back until the visitor engages; they had brought it to ~10 MB). The warmed scenes'
+// sharp stills still account for ~1.1 MB of it (routes/home/project-summary.jsx prefetches
+// them); this budget leaves ~15% headroom and should be lowered once that goes.
+const HOME_IDLE_BUDGET_BYTES = 1_000_000;
+
+// Every request the page makes: started URLs, and finished ones with their transferred size
+async function recordRequests(page) {
+  const requests = [];
+  page.on('requestfinished', async request => {
+    const sizes = await request.sizes().catch(() => null);
+    requests.push({
+      url: request.url(),
+      bytes: sizes ? sizes.responseBodySize + sizes.responseHeadersSize : 0,
+    });
+  });
+  const started = [];
+  page.on('request', request => started.push(request.url()));
+  return { requests, started };
+}
+
+test('home fetches no screen recordings until the visitor scrolls', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  const { requests, started } = await recordRequests(page);
+  // settle() below reads the dive handle the probe exposes
+  await page.addInitScript(() => {
+    window.__diveProbe = true;
+  });
+  await page.goto('/', { waitUntil: 'networkidle' });
+  // Past the first project's warm-up (~3-5 s after load), still without any engagement
+  await page.waitForTimeout(8000);
+  const media = started.filter(url => /\.(mp4|webm)(\?|$)|\/media\/[^/]+\.jpg/.test(url));
+  expect(media, 'screen recordings or their posters before any engagement').toEqual([]);
+  const total = requests.reduce((sum, request) => sum + request.bytes, 0);
+  const summary = `${total} B in ${requests.length} requests (budget ${HOME_IDLE_BUDGET_BYTES})`;
+  testInfo.annotations.push({ type: 'home before interaction', description: summary });
+  console.log('home before interaction', summary);
+  expect(total).toBeLessThanOrEqual(HOME_IDLE_BUDGET_BYTES);
+
+  // Scrolled to: the first project's recordings do load (the gate opens)
+  await settle(page, 'casa');
+  await expect
+    .poll(() => started.some(url => /\/media\/casa-laptop[^/]*\.mp4/.test(url)), {
+      timeout: 20_000,
+    })
+    .toBe(true);
+});
+
+test('a demo page loads none of the home page CSS', async ({ page }) => {
+  const started = [];
+  page.on('request', request => started.push(new URL(request.url()).pathname));
+  // The server without the SPA rewrite: it serves demo/casa/index.html as GitHub Pages
+  // does (`serve -s` answers every path with the home page's index.html)
+  const base = process.env.BASE_URL || `http://localhost:${process.env.PORT2 || 4174}`;
+  await page.goto(`${base}/demo/casa/`, { waitUntil: 'load' });
+  const { home, root } = await page.evaluate(() => ({
+    home: window.__remixManifest.routes['routes/home'].css,
+    root: window.__remixManifest.routes.root.css,
+  }));
+  // Shared stylesheets (the root's, and ones the demo route lists too) may load
+  const demo = await page.evaluate(() => window.__remixManifest.routes['routes/demo.$id'].css);
+  const homeOnly = home.filter(href => !root.includes(href) && !demo.includes(href));
+  expect(homeOnly.length, 'the home route has CSS of its own').toBeGreaterThan(0);
+  expect(started.filter(path => homeOnly.includes(path))).toEqual([]);
 });

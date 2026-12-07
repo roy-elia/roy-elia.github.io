@@ -20,5 +20,10 @@
   .date {
     padding-right: var(--spaceXS);
     display: inline-flex;
+
+    /* Phones: 16px, as the body text */
+    @media (max-width: 696px) {
+      font-size: 1rem;
+    }
   }
 }

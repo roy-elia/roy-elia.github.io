@@ -180,7 +180,8 @@ const ImageElements = ({
             className={styles.element}
             data-loaded={loaded}
             data-cover={cover}
-            preload={nearViewport ? 'auto' : 'metadata'}
+            // 'metadata' still fetched a range of every clip on the page at load
+            preload={nearViewport ? 'auto' : 'none'}
             onLoadStart={onLoad}
             src={videoSrc}
             aria-label={alt}
@@ -202,6 +203,8 @@ const ImageElements = ({
           data-cover={cover}
           onLoad={onLoad}
           decoding="async"
+          // Below the fold until near: the browser can defer it further on its own
+          loading="lazy"
           src={showFullRes ? src : undefined}
           srcSet={showFullRes ? srcSet : undefined}
           width={width}

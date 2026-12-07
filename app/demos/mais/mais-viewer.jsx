@@ -15,7 +15,12 @@ const DESKTOP_WIDTH = 1024;
 export const LIVE_STILL = '/media/mais-live.jpg';
 // The same in the site's phone layout, 390 x 844 at 3x, cropped at the bottom to the screen:
 // narrow screens frame the site at PHONE_WIDTH (scripts/capture-chronolex-phone.mjs)
-export const LIVE_STILL_PHONE = '/media/mais-live-phone.jpg';
+// Served at 780 px wide (2x of the 390 px layout), not the 1170 px capture: the original stays beside it
+export const LIVE_STILL_PHONE = '/media/mais-live-phone-780.jpg';
+const STILL_SIZE = {
+  desktop: { width: 2048, height: 1280 },
+  phone: { width: 780, height: 1688 },
+};
 export const DEMO_URL = `${LIVE_URL}/#demo`;
 
 // The takeover imports this module before its zoom starts (preloadDemo), so the still is
@@ -35,7 +40,9 @@ if (typeof window !== 'undefined') {
     still.decode?.().catch(() => {});
   }
 }
-const PHONE_WIDTH = 390;
+// The site's phone layout is laid out at the box's own width (scale 1, native text) between these
+const PHONE_MIN = 320;
+const PHONE_MAX = 430;
 const NARROW_SCREEN = 560;
 
 export const SAMPLE_COMMENT =
@@ -81,15 +88,20 @@ const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLay
 
 // The real site, running at its own width and scaled to fill the screen. The iframe exists
 // only in the browser, once the screen is measured; a placeholder sits under it until load.
-function LiveSite({ status, onStatus, src, full, jump }) {
+function LiveSite({ status, onStatus, onFrameLoad, src, full, jump }) {
   const boxRef = useRef(null);
   const frameRef = useRef(null);
 
   // To the site's demo box. Replacing the frame's location moves it to #demo without a
   // new history entry: setting its src added one, which the demo's Close (history.back)
   // then spent on the frame, leaving the demo open with Close and Esc both dead.
+  // The sample is on the clipboard by now (jump.copied), but pasting into a cross-origin frame
+  // is the visitor's own action: the site has no prefill parameter or message, so say so (a
+  // "Paste here" cue over the frame). Focus stays on the page: a key pressed inside the
+  // cross-origin frame never reaches it, so Esc and the focus trap keep working.
+  const [cue, setCue] = useState(null);
   useEffect(() => {
-    if (!jump) return;
+    if (!jump.count) return;
     const frame = frameRef.current;
     if (!frame) return;
     try {
@@ -97,6 +109,9 @@ function LiveSite({ status, onStatus, src, full, jump }) {
     } catch {
       frame.src = DEMO_URL;
     }
+    setCue(jump.copied ? 'paste' : 'type');
+    const timer = setTimeout(() => setCue(null), 9000);
+    return () => clearTimeout(timer);
   }, [jump]);
   const [fit, setFit] = useState(null);
   const report = useRef(onStatus);
@@ -110,7 +125,7 @@ function LiveSite({ status, onStatus, src, full, jump }) {
       // never narrower than its desktop layout
       const width =
         box.clientWidth < NARROW_SCREEN
-          ? PHONE_WIDTH
+          ? Math.min(PHONE_MAX, Math.max(PHONE_MIN, box.clientWidth))
           : full
           ? Math.max(DESKTOP_WIDTH, box.clientWidth)
           : DESKTOP_WIDTH;
@@ -125,6 +140,7 @@ function LiveSite({ status, onStatus, src, full, jump }) {
   }, [full]);
 
   const hasFrame = fit != null;
+  const phone = fit != null && fit.width < NARROW_SCREEN;
 
   // Esc inside the site: replay it here, where full screen and the demo's close listen
   // (the device's full-screen handler on window, the takeover's focus trap on document)
@@ -169,9 +185,11 @@ function LiveSite({ status, onStatus, src, full, jump }) {
       <div className={styles.poster} aria-hidden>
         {fit && (
           <img
-            key={fit.width === PHONE_WIDTH ? 'phone' : 'desktop'}
+            key={phone ? 'phone' : 'desktop'}
             className={styles.still}
-            src={fit.width === PHONE_WIDTH ? LIVE_STILL_PHONE : LIVE_STILL}
+            src={phone ? LIVE_STILL_PHONE : LIVE_STILL}
+            width={STILL_SIZE[phone ? 'phone' : 'desktop'].width}
+            height={STILL_SIZE[phone ? 'phone' : 'desktop'].height}
             alt=""
             decoding="async"
           />
@@ -192,9 +210,19 @@ function LiveSite({ status, onStatus, src, full, jump }) {
           style={
             zoomSupported() ? { zoom: fit.scale } : { transform: `scale(${fit.scale})` }
           }
-          onLoad={() => report.current('load')}
+          onLoad={() => {
+            report.current('load');
+            onFrameLoad?.();
+          }}
           onError={() => report.current('error')}
         />
+      )}
+      {cue && (
+        <span className={styles.cue} role="status" data-cue={cue}>
+          {cue === 'paste'
+            ? 'Paste here: click the demo box, then press ⌘V (Ctrl+V)'
+            : 'Type the sample in the demo box'}
+        </span>
       )}
     </div>
   );
@@ -216,7 +244,7 @@ function CopySample({ onGo, compact = false }) {
       // No clipboard access (insecure context or denied)
     }
     setCopied(ok);
-    onGo();
+    onGo(ok);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setCopied(null), 2000);
   };
@@ -247,11 +275,12 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
   const [status, setStatus] = useState('loading');
   const [src, setSrc] = useState(LIVE_URL);
   // Counts the visitor's "go to the demo box" asks; each one moves the frame there
-  const [jump, setJump] = useState(0);
-  const goToDemo = () => setJump(count => count + 1);
+  const [jump, setJump] = useState({ count: 0, copied: false });
+  const goToDemo = copied => setJump(last => ({ count: last.count + 1, copied }));
   const onStatus = event => setStatus(state => liveStatus(state, event));
   const fullButtonRef = useRef(null);
   const exitButtonRef = useRef(null);
+  const fullNow = useRef(false);
   const {
     full,
     enter: enterFull,
@@ -261,6 +290,15 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
     onEnter: () => exitButtonRef.current?.focus({ preventScroll: true }),
     onExit: () => fullButtonRef.current?.focus({ preventScroll: true }),
   });
+
+  fullNow.current = full;
+  // The live site's frame takes the keyboard when it loads, and a key pressed in a
+  // cross-origin frame never reaches this page: while full, hand focus back to Exit so Esc
+  // (and Enter) work here. Once the visitor clicks into the site, only the site's own Esc
+  // message (chronolex:escape, above) gets through; that is as far as a frame allows.
+  const onFrameLoad = () => {
+    if (fullNow.current) exitButtonRef.current?.focus({ preventScroll: true });
+  };
 
   const choose = value => {
     // Back to Live starts a fresh load
@@ -330,7 +368,14 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
           <div className={styles.bezel}>
             <DeviceStatus kind="laptop" />
             <div className={styles.screen} data-frame-screen>
-              <LiveSite status={status} onStatus={onStatus} src={src} full={full} jump={jump} />
+              <LiveSite
+                status={status}
+                onStatus={onStatus}
+                onFrameLoad={onFrameLoad}
+                src={src}
+                full={full}
+                jump={jump}
+              />
             </div>
           </div>
           <div className={styles.base} aria-hidden />
@@ -367,6 +412,11 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
               Use the quick try
             </button>{' '}
             or open it in a new tab.
+          </p>
+        )}
+        {mode === 'quick' && (
+          <p className={styles.modeNote}>
+            Quick try: a look-alike of the site’s demo box, calling the same model.
           </p>
         )}
         {mode === 'live' && <CopySample onGo={goToDemo} />}

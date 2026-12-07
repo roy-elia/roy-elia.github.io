@@ -102,6 +102,8 @@
       position: absolute;
       inset-inline-start: var(--spaceS);
       inset-inline-end: var(--spaceS);
+      /* Beside the label, in the padding, never through it */
+      inset-block-start: 4px;
       block-size: 4px;
       background: var(--accent);
       transform: scaleY(0) translateZ(0);

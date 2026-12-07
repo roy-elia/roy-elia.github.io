@@ -1,6 +1,6 @@
 .contact {
   width: 100vw;
-  min-height: 60vh;
+  min-height: min(60vh, 700px);
   margin-top: 60px;
   margin-bottom: 40px;
   padding-top: 60px;
@@ -26,6 +26,11 @@
   align-items: flex-start;
   max-width: var(--maxWidthL);
   width: 100%;
+
+  /* Large monitors: the column grows with the screen instead of leaving wide gutters */
+  @media (min-width: 2080px) {
+    max-width: 1480px;
+  }
 }
 
 .divider {
@@ -47,11 +52,28 @@
 .buttons {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--spaceM);
   opacity: 0;
   transition: opacity var(--durationXL) ease var(--durationL);
 
   &[data-visible='true'] {
     opacity: 1;
+  }
+}
+
+/* Touch: at least 44px to tap, without drawing anything bigger. The pseudo-element is part
+   of the link, so its area takes the tap. */
+@media (--mediaTouch) {
+  .buttons > * {
+    position: relative;
+  }
+
+  .buttons > *::before {
+    content: '';
+    position: absolute;
+    inset: 50% -4px auto;
+    height: max(100%, 44px);
+    translate: 0 -50%;
   }
 }

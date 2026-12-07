@@ -561,6 +561,44 @@
     max-width: none;
     width: 100%;
   }
+
+  /* Two rows: the chapter track across the whole width, then play and the time on the left and the tools on
+     the right, kept in from the edges so their focus rings show whole */
+  .player[class] .transport {
+    flex-wrap: wrap;
+    gap: var(--spaceS) var(--spaceS);
+    padding: 0 6px;
+  }
+
+  .player[class] .track {
+    flex: 1 0 100%;
+    order: -1;
+  }
+
+  .time {
+    margin-right: auto;
+  }
+
+  /* 44 px to the finger, the buttons still drawn at 32 */
+  .playButton,
+  .toolButton {
+    position: relative;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -6px;
+    }
+  }
+
+  /* One chapter card at a time, inside the frame; swipe for the next */
+  .player[class] .chapters li {
+    flex: 0 0 100%;
+  }
+
+  .player[class] .subtitle[class] {
+    font-size: var(--fontSizeBodyL);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

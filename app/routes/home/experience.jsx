@@ -40,7 +40,7 @@ export const Experience = ({ id, visible, sectionRef }) => {
               </div>
             </div>
             <Heading className={styles.title} data-visible={visible} level={3} id={titleId}>
-              <DecoderText text="Where I've worked" start={visible} delay={500} />
+              <DecoderText text="Where I've worked" start={visible} delay={200} />
             </Heading>
             <ul className={styles.list}>
               {experience.map((job, index) => (

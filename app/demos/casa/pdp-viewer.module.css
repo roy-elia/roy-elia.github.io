@@ -46,6 +46,7 @@
   line-height: 1.2;
   white-space: nowrap;
   flex-shrink: 0;
+  position: relative;
   color: var(--textBody);
   background: color-mix(in lab, var(--text) 4%, transparent);
   cursor: pointer;
@@ -60,6 +61,20 @@
   &:focus-visible {
     outline: 2px solid var(--primary);
     outline-offset: 2px;
+  }
+}
+
+/* A 44 px hit area on touch screens, the pill itself unchanged */
+@media (pointer: coarse) {
+  .chips {
+    row-gap: 12px;
+  }
+
+  .chip::before,
+  .mode::before {
+    content: '';
+    position: absolute;
+    inset: -8px -2px;
   }
 }
 
@@ -81,10 +96,23 @@
   border-color: transparent;
   background: transparent;
 
+  /* The chosen view: raised, bold and dotted, so it reads as selected even when tapped again */
   &[aria-pressed='true'] {
+    font-weight: 600;
     color: var(--textTitle);
     background: var(--background);
     box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+
+    &::after {
+      content: '';
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      margin-left: 8px;
+      vertical-align: middle;
+      border-radius: 50%;
+      background: var(--primary);
+    }
   }
 }
 
@@ -175,7 +203,9 @@
    a 16" laptop and a 6.9" Pro Max phone. --h is the shared screen height, so both screens
    line up. Every length is a share of --h, measured from the real devices. */
 .stage {
-  --h: min(58vh, calc((100cqi - 140px) / 2.15), 620px);
+  /* 0.67 of the stage is the old 0.58 of the window on a 1280 x 800 laptop (the stage is
+     the window less the header and the caption), so laptop sizes stay as they were */
+  --h: min(calc(var(--stage-h, 86vh) * 0.67), calc((100cqi - 140px) / 2.15), 1100px);
   /* Black cover glass, the strip the notch and island sit in, and the aluminium */
   --glass: #050506;
   --strip: #1c1c1f;
@@ -471,12 +501,40 @@
   }
 }
 
+/* A screen whose first picture has not arrived: a pale shimmer and a label */
+.loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(100deg, #f4f2ee 30%, #ebe8e2 50%, #f4f2ee 70%) 0 0 / 200% 100%;
+  animation: loading-sweep 1.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.loadingLabel {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: var(--fontSizeBodyXS);
+  color: #4a463f;
+  background: rgb(255 255 255 / 0.7);
+}
+
+@keyframes loading-sweep {
+  to {
+    background-position: -200% 0;
+  }
+}
+
 /* The scroll cue: a pill low on each live screen, with a mouse whose wheel rolls (laptop)
    or a fingertip that swipes up (phone). Pointers pass through to the page. */
 .cue {
   position: absolute;
   left: 50%;
-  bottom: 9%;
+  /* Near the top of the page, over its header image: low on the screen it covered the
+     thumbnail strip and the delivery tracker */
+  top: 12%;
   z-index: 2;
   display: inline-flex;
   align-items: center;
@@ -648,6 +706,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .loading,
   .cue,
   .cueIcon,
   .cueIcon::after,
@@ -794,6 +853,40 @@
     gap: var(--spaceM);
   }
 
+  .controls {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .stage {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  [data-frame='laptop'] {
+    --h: calc((100cqi - 2 * var(--spaceM)) / 1.85);
+  }
+
+  [data-frame='phone'] {
+    --h: min(calc(var(--stage-h, 100vh) * 0.68), 560px);
+
+    padding-bottom: 0;
+  }
+}
+
+/* Phones: one device at a time, sized so the chips, the stage and the caption's Next button
+   all fit a 360 x 640 screen. The previous / next arrows have no room beside the device: the
+   caption's Next button stands in. The chips scroll sideways under a fade. */
+@media (max-width: 600px) {
+  .viewer {
+    gap: var(--spaceS);
+    padding: var(--spaceS) var(--spaceS) var(--spaceL);
+  }
+
+  .controls {
+    gap: var(--spaceXS);
+  }
+
   .chips {
     flex-wrap: nowrap;
     justify-content: flex-start;
@@ -809,30 +902,20 @@
     }
   }
 
-  .controls {
-    width: 100%;
-    flex-direction: column;
-  }
-
-  /* In the column, a 100% basis is the full height and wrapped the line off to the right */
-  /* No room beside the stacked devices: the caption's Next button stands in */
   .arrow {
     display: none;
   }
 
-  .stage {
-    flex-direction: column;
-    align-items: center;
-  }
-
   [data-frame='laptop'] {
-    --h: calc((100cqi - 2 * var(--spaceM)) / 1.85);
+    --h: calc((100cqi - 2 * var(--spaceS)) / 1.7);
   }
 
   [data-frame='phone'] {
-    --h: min(68vh, 560px);
+    --h: clamp(300px, calc(var(--stage-h, 100dvh) - 330px), 560px);
+  }
 
-    padding-bottom: 0;
+  .caption {
+    gap: var(--spaceXS) var(--spaceS);
   }
 }
 
@@ -844,11 +927,11 @@
     align-items: center;
 
     [data-frame='laptop'] {
-      --h: min(calc((100cqi - 2 * var(--spaceL)) / 1.85), 46vh);
+      --h: min(calc((100cqi - 2 * var(--spaceL)) / 1.85), calc(var(--stage-h, 100vh) * 0.46));
     }
 
     [data-frame='phone'] {
-      --h: min(62vh, 640px);
+      --h: min(calc(var(--stage-h, 100vh) * 0.62), 640px);
     }
   }
 }
@@ -866,7 +949,7 @@
     max(
       200px,
       min(
-        calc(100dvh - var(--fill-reserve, 270px)),
+        calc(var(--stage-h, 100dvh) - var(--fill-reserve, 270px)),
         calc((100cqi - var(--fill-side, 0px) - 2 * var(--spaceM)) / 1.6),
         1100px
       )

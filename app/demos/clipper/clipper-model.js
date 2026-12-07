@@ -6,9 +6,10 @@
 // `own` is a Mac running the real Clipper, which takes ⇧⌘V and ⇧⌘C before the page sees them: ⌃⇧ reaches the demo.
 const MAC_KEYS = { panel: '⇧⌘V', stack: '⇧⌘C', copy: '⌘C', paste: '⌘V', add: '⌘K', pin: '⌃', enter: '↩', plain: '⌥↩' };
 const PC_KEYS = { panel: 'Ctrl+Shift+V', stack: 'Ctrl+Shift+C', copy: 'Ctrl+C', paste: 'Ctrl+V', add: 'Ctrl+K', pin: 'Ctrl+', enter: 'Enter', plain: 'Alt+Enter' };
-export function clipperKeys(os, { own = false } = {}) {
-  if (os === 'pc') return { ...PC_KEYS, os, own: false };
-  return { ...MAC_KEYS, ...(own ? { panel: '⌃⇧V', stack: '⌃⇧C' } : null), os: 'mac', own };
+// `touch` is a phone or tablet with no keyboard in play: the tips then say tap, and name the menu bar icon.
+export function clipperKeys(os, { own = false, touch = false } = {}) {
+  if (os === 'pc') return { ...PC_KEYS, os, own: false, touch };
+  return { ...MAC_KEYS, ...(own ? { panel: '⌃⇧V', stack: '⌃⇧C' } : null), os: 'mac', own, touch };
 }
 export const MCP_URL = 'http://127.0.0.1:47821/mcp';
 
@@ -386,27 +387,37 @@ export function promptFor(text) {
   return { key: 'other', ask, tool: null, args: null };
 }
 
+// What is on the shelf from the sample lines ("the text and the colour"), for answers that mention it
+function copiedNames(state) {
+  const names = SAMPLES.filter(s => state.items.some(i => i.sampleKey === s.key)).map(s => s.label);
+  if (!names.length) return '';
+  return names.length === 1 ? `the ${names[0]}` : `the ${names.slice(0, -1).join(', ')} and the ${names.at(-1)}`;
+}
+
 // Claude's reply in plain words, written from the tool's result (what a real model would say with it)
 export function answerFor(entry, before, now = Date.now()) {
   const { prompt, result } = entry;
   if (entry.isError) return 'That tool call failed.';
   if (prompt.key === 'latest') {
     const hit = result.items[0];
-    if (!hit) return 'Your history is empty: copy a line on the left first.';
+    if (!hit) return 'Your history is empty: copy a line in Copy from here.txt first.';
     const hidden = before.items[0]?.secret ? ' Your newest clip is a secret, so Clipper left it out.' : '';
     return `Your latest clip is ${hit.kind === 'image' ? 'an image' : `a ${hit.kind}`}: “${hit.title}”, copied ${ago(hit.created_at, now)}.${hidden}`;
   }
   if (prompt.key === 'find') {
     const hit = result.items.find(i => i.kind === 'link');
-    return hit
-      ? `Here it is: ${hit.title} (copied ${ago(hit.created_at, now)}).`
-      : 'I can’t find an Apple link in your clips. Copy the link on the left, then ask again.';
+    if (hit) return `Here it is: ${hit.title} (copied ${ago(hit.created_at, now)}).`;
+    // Say what is true of this visit: nothing copied yet, other lines copied, or the link copied and then cleared
+    if (before.copied.includes('link')) return 'The Apple link is gone from your history (Clear History removed it). Copy it again in Copy from here.txt, then ask again.';
+    const names = copiedNames(before);
+    if (names) return `So far you’ve copied ${names}, but not the link. Copy the Apple link in Copy from here.txt, then ask again.`;
+    return 'You haven’t copied anything yet. Copy the Apple link in Copy from here.txt, then ask again.';
   }
   if (prompt.key === 'secret') {
     const copied = before.items.some(i => i.secret);
     return copied
       ? 'I can’t see it. Clipper keeps your API key as a secret: masked on the shelf, and never sent through MCP.'
-      : 'Nothing came back. Copy the API key on the left and ask again: Clipper will still keep it from me.';
+      : 'Nothing came back. Copy the API key in Copy from here.txt and ask again: Clipper will still keep it from me.';
   }
   if (prompt.key === 'boards') {
     const boards = result.pinboards;
@@ -546,7 +557,7 @@ export function reducer(state, action) {
           prompt,
           result: null,
           isError: false,
-          answer: 'In this demo I can look through your clips, find a link, list your pinboards or save a clip. Try one of the suggestions.',
+          answer: 'This Claude is scripted: it can look through your clips, find a link, list your pinboards or save a clip. Pick one of the suggestions above the box.',
         };
         return { ...state, asked: (state.asked ?? 0) + 1, mcp: [...state.mcp, entry].slice(-3) };
       }

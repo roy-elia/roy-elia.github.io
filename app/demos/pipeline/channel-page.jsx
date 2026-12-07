@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   CHANNEL,
   LATEST,
@@ -30,16 +37,34 @@ const watchUrl = ({ id, kind }) =>
     ? `https://www.youtube.com/watch?v=${id}`
     : `https://www.youtube.com/shorts/${id}`;
 
-// A Short's vertical thumbnail (oar2, up to 1080 × 1920). A few Shorts have none: those
-// fall back to the 4:3 one, cropped to the Short inside its black bars. Videos use 16:9.
-function Thumb({ id, wide = false, eager = false }) {
+// Thumbnails come from i.ytimg.com in the smallest variant that stays sharp at twice the size
+// it is drawn: a Short's 9:16 picture sits centred in a 4:3 frame there (480 × 360 hq, 640 ×
+// 480 sd), so it is cropped to the Short; a video's 16:9 picture is mq (320 × 180) or hq.
+// size: 'card' for grid and shelf cards, 'large' for the few big ones (the pin, a cover).
+// width and height are the image's own, so the page reserves its box before it loads.
+const THUMB_FILE = {
+  short: { card: 'hqdefault', large: 'sddefault' },
+  video: { card: 'mqdefault', large: 'hqdefault' },
+};
+const THUMB_SIZE = {
+  short: { card: [480, 360], large: [640, 480] },
+  video: { card: [320, 180], large: [480, 360] },
+};
+
+function Thumb({ id, wide = false, size = 'card', eager = false }) {
   const [fallback, setFallback] = useState(false);
-  const file = wide ? 'hqdefault' : fallback ? 'hqdefault' : 'oar2';
+  const kind = wide ? 'video' : 'short';
+  // sddefault is missing for some uploads; hqdefault always exists
+  const file = fallback ? 'hqdefault' : THUMB_FILE[kind][size];
+  const [width, height] = fallback ? [480, 360] : THUMB_SIZE[kind][size];
   return (
     <img
       className={styles.thumb}
-      data-letterbox={(!wide && fallback) || undefined}
+      data-letterbox={!wide || undefined}
+      data-size={size}
       src={`https://i.ytimg.com/vi/${id}/${file}.jpg`}
+      width={width}
+      height={height}
       alt=""
       loading={eager ? undefined : 'lazy'}
       decoding="async"
@@ -49,15 +74,11 @@ function Thumb({ id, wide = false, eager = false }) {
 }
 
 // One Short in a grid or shelf. rank: its place by views, when the list is ranked.
+// A Short whose owner turned off embedding is a link out to YouTube (a new tab), and says
+// so on its thumbnail before the tap.
 function ShortCard({ short, rank, current, isNew, onPlay }) {
-  return (
-    <button
-      type="button"
-      className={styles.card}
-      data-current={current || undefined}
-      data-new={isNew || undefined}
-      onClick={onPlay}
-    >
+  const inner = (
+    <>
       <span className={styles.cardThumb}>
         <Thumb id={short.id} />
         {rank && (
@@ -70,14 +91,31 @@ function ShortCard({ short, rank, current, isNew, onPlay }) {
             New
           </span>
         )}
-        {short.embeddable === false && (
-          <span className={styles.ytOnly} title="Plays on YouTube only">
-            ↗
-          </span>
-        )}
+        {short.embeddable === false && <span className={styles.ytOnly}>YouTube ↗</span>}
       </span>
       <span className={styles.cardTitle}>{short.title}</span>
-      <span className={styles.cardViews}>{short.views} views</span>
+      <span className={styles.cardViews}>
+        {short.views} views
+        {short.embeddable === false && (
+          <span className={styles.srOnly}>. Opens on YouTube in a new tab</span>
+        )}
+      </span>
+    </>
+  );
+  const props = {
+    className: styles.card,
+    'data-current': current || undefined,
+    'data-new': isNew || undefined,
+    'data-roving': '',
+    tabIndex: -1,
+  };
+  return short.embeddable === false ? (
+    <a {...props} href={watchUrl(short)} target="_blank" rel="noreferrer">
+      {inner}
+    </a>
+  ) : (
+    <button type="button" {...props} onClick={onPlay}>
+      {inner}
     </button>
   );
 }
@@ -90,6 +128,8 @@ function VideoCard({ video, onPlay }) {
     <button
       type="button"
       className={`${styles.card} ${styles.videoCard}`}
+      data-roving=""
+      tabIndex={-1}
       onClick={onPlay}
     >
       <span className={`${styles.cardThumb} ${styles.wideThumb}`}>
@@ -99,6 +139,67 @@ function VideoCard({ video, onPlay }) {
       <span className={styles.cardTitle}>{video.title}</span>
       <span className={styles.cardViews}>{video.views} views</span>
     </button>
+  );
+}
+
+// A list of cards that is one tab stop: Tab enters it once and leaves it, and the arrow keys
+// (Home and End too) move between its cards, as in a grid. Cards carry data-roving and
+// tabindex -1; the one last focused (the first, to begin with) holds tabindex 0. Done on the
+// DOM, so a grid of hundreds of cards re-renders nothing as focus moves.
+function RovingList({ as: Tag = 'ul', outerRef, children, ...props }) {
+  const ref = useRef(null);
+  const items = () => [...(ref.current?.querySelectorAll('[data-roving]') ?? [])];
+  const mark = target => {
+    items().forEach(item => item.setAttribute('tabindex', item === target ? '0' : '-1'));
+  };
+  // Cards come and go (the grid grows, a tab changes): keep exactly one tab stop
+  useLayoutEffect(() => {
+    const all = items();
+    if (all.length && !all.some(item => item.getAttribute('tabindex') === '0'))
+      mark(all[0]);
+  });
+  const onKeyDown = event => {
+    const all = items();
+    const index = all.indexOf(document.activeElement);
+    if (index < 0 || event.altKey || event.ctrlKey || event.metaKey) return;
+    let next = null;
+    if (event.key === 'ArrowRight') next = all[index + 1];
+    else if (event.key === 'ArrowLeft') next = all[index - 1];
+    else if (event.key === 'Home') next = all[0];
+    else if (event.key === 'End') next = all[all.length - 1];
+    else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      // The nearest card in the row below or above, by its position on screen
+      const here = all[index].getBoundingClientRect();
+      const down = event.key === 'ArrowDown';
+      let best = Infinity;
+      all.forEach(item => {
+        const box = item.getBoundingClientRect();
+        const dy = down ? box.top - here.bottom + 1 : here.top - box.bottom + 1;
+        if (dy < 0) return;
+        const cost = dy * 4 + Math.abs(box.left - here.left);
+        if (cost < best) {
+          best = cost;
+          next = item;
+        }
+      });
+    } else return;
+    if (!next) return;
+    event.preventDefault();
+    mark(next);
+    next.focus();
+  };
+  return (
+    <Tag
+      ref={node => {
+        ref.current = node;
+        if (outerRef) outerRef.current = node;
+      }}
+      {...props}
+      onKeyDown={onKeyDown}
+      onFocus={event => event.target.hasAttribute?.('data-roving') && mark(event.target)}
+    >
+      {children}
+    </Tag>
   );
 }
 
@@ -133,14 +234,15 @@ function Shelf({ title, description, action, children }) {
         {action}
       </div>
       <div className={styles.shelfBody}>
-        <ul ref={rowRef} className={styles.shelfRow} onScroll={measure}>
+        <RovingList outerRef={rowRef} className={styles.shelfRow} onScroll={measure}>
           {children}
-        </ul>
+        </RovingList>
         {!edges.start && (
           <button
             type="button"
             className={styles.arrow}
             data-side="start"
+            tabIndex={-1}
             aria-label={`Scroll ${title} back`}
             onClick={() => page(-1)}
           />
@@ -150,6 +252,7 @@ function Shelf({ title, description, action, children }) {
             type="button"
             className={styles.arrow}
             data-side="end"
+            tabIndex={-1}
             aria-label={`Scroll ${title} forward`}
             onClick={() => page(1)}
           />
@@ -164,7 +267,7 @@ function Shelf({ title, description, action, children }) {
 function YouTubeOnly({ item }) {
   return (
     <div className={styles.youtubeOnly}>
-      <Thumb id={item.id} wide={item.kind === 'video'} eager />
+      <Thumb id={item.id} wide={item.kind === 'video'} size="large" eager />
       <div className={styles.youtubeOnlyText}>
         <p>This one plays on YouTube only</p>
         <a
@@ -228,7 +331,6 @@ function Player({ queue, index, label, frame, onStep, onClose }) {
               src={embed(item.id)}
               title={item.title}
               allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-              allowFullScreen
             />
           )}
         </div>
@@ -422,7 +524,9 @@ export function ChannelPage({ active = true, published = null }) {
       const host = screen();
       if (!card || !host) return;
       const top =
-        card.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop;
+        card.getBoundingClientRect().top -
+        host.getBoundingClientRect().top +
+        host.scrollTop;
       scrollScreen(Math.max(0, top - host.clientHeight * 0.45));
     });
     const timer = setTimeout(() => setNotice(false), 7000);
@@ -451,9 +555,31 @@ export function ChannelPage({ active = true, published = null }) {
 
   const topShorts = useMemo(() => POPULAR.slice(0, 18), []);
 
+  // Tabs are one tab stop: arrows move between them and select, as a tablist does
+  const onTabKey = event => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    const edge = { Home: 0, End: TABS.length - 1 }[event.key];
+    if (step === undefined && edge === undefined) return;
+    event.preventDefault();
+    const index = TABS.indexOf(tab);
+    const next = edge ?? (index + step + TABS.length) % TABS.length;
+    goTo(TABS[next]);
+    requestAnimationFrame(() => {
+      const tabs = rootRef.current?.querySelectorAll('[role="tab"]');
+      tabs?.[next]?.focus({ preventScroll: true });
+    });
+  };
+
   return (
     <div ref={rootRef} className={styles.page}>
-      <img className={styles.banner} src={CHANNEL.banner} alt="" decoding="async" />
+      <img
+        className={styles.banner}
+        src={CHANNEL.banner}
+        width="2120"
+        height="351"
+        alt=""
+        decoding="async"
+      />
 
       <header className={styles.channel}>
         <img
@@ -489,6 +615,8 @@ export function ChannelPage({ active = true, published = null }) {
               role="tab"
               className={styles.tab}
               aria-selected={tab === name}
+              tabIndex={tab === name ? 0 : -1}
+              onKeyDown={onTabKey}
               onClick={() => goTo(name)}
             >
               {name}
@@ -517,7 +645,6 @@ export function ChannelPage({ active = true, published = null }) {
                     src={embed(featured.id)}
                     title={featured.title}
                     allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-                    allowFullScreen
                   />
                 ) : (
                   <button
@@ -526,7 +653,7 @@ export function ChannelPage({ active = true, published = null }) {
                     onClick={() => setFeaturedPlaying(true)}
                     aria-label={`Play "${featured.title}"`}
                   >
-                    <Thumb key={featured.id} id={featured.id} eager />
+                    <Thumb key={featured.id} id={featured.id} size="large" eager />
                     <span className={styles.bigPlay} aria-hidden />
                   </button>
                 )}
@@ -599,7 +726,7 @@ export function ChannelPage({ active = true, published = null }) {
                   onClick={() => play([newShort], 0, 'Just published')}
                   aria-label={`Play "${newShort.title}"`}
                 >
-                  <Thumb id={newShort.id} eager />
+                  <Thumb id={newShort.id} size="large" eager />
                   <span className={styles.bigPlay} aria-hidden />
                 </button>
                 <div className={styles.featuredText}>
@@ -675,13 +802,13 @@ export function ChannelPage({ active = true, published = null }) {
         )}
 
         {tab === 'Videos' && (
-          <ul className={styles.videoGrid}>
+          <RovingList className={styles.videoGrid}>
             {VIDEOS.map((video, index) => (
               <li key={video.id}>
                 <VideoCard video={video} onPlay={() => play(VIDEOS, index, 'Videos')} />
               </li>
             ))}
-          </ul>
+          </RovingList>
         )}
 
         {tab === 'Shorts' && (
@@ -712,7 +839,7 @@ export function ChannelPage({ active = true, published = null }) {
                   : 'oldest first'}
               </p>
             </div>
-            <ul className={styles.grid}>
+            <RovingList className={styles.grid}>
               {shorts.slice(0, shown).map((short, index) => (
                 <li key={short.id}>
                   <ShortCard
@@ -730,7 +857,7 @@ export function ChannelPage({ active = true, published = null }) {
                   />
                 </li>
               ))}
-            </ul>
+            </RovingList>
             {shown < shorts.length && (
               <div ref={moreRef} className={styles.more} aria-hidden />
             )}
@@ -738,12 +865,14 @@ export function ChannelPage({ active = true, published = null }) {
         )}
 
         {tab === 'Playlists' && !playlist && (
-          <ul className={styles.playlistGrid}>
+          <RovingList className={styles.playlistGrid}>
             {PLAYLISTS.map(list => (
               <li key={list.id}>
                 <button
                   type="button"
                   className={styles.playlistCard}
+                  data-roving=""
+                  tabIndex={-1}
                   onClick={() => setPlaylistId(list.id)}
                 >
                   <span className={styles.stack}>
@@ -757,7 +886,7 @@ export function ChannelPage({ active = true, published = null }) {
                 </button>
               </li>
             ))}
-          </ul>
+          </RovingList>
         )}
 
         {tab === 'Playlists' && playlist && (
@@ -771,7 +900,7 @@ export function ChannelPage({ active = true, published = null }) {
                 ← All playlists
               </button>
               <span className={styles.playlistCover}>
-                <Thumb id={playlist.cover} eager />
+                <Thumb id={playlist.cover} size="large" eager />
               </span>
               <h4 className={styles.shelfTitle}>{playlist.title}</h4>
               <p className={styles.shelfDescription}>
@@ -786,12 +915,14 @@ export function ChannelPage({ active = true, published = null }) {
                 ▶ Play all
               </button>
             </aside>
-            <ol className={styles.rows}>
+            <RovingList as="ol" className={styles.rows}>
               {playlist.items.map((short, index) => (
                 <li key={short.id}>
                   <button
                     type="button"
                     className={styles.row}
+                    data-roving=""
+                    tabIndex={-1}
                     onClick={() => play(playlist.items, index, playlist.title)}
                   >
                     <span className={styles.rowRank}>{index + 1}</span>
@@ -805,7 +936,7 @@ export function ChannelPage({ active = true, published = null }) {
                   </button>
                 </li>
               ))}
-            </ol>
+            </RovingList>
           </div>
         )}
 
