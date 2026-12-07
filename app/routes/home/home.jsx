@@ -10,7 +10,7 @@ import { Experience } from './experience';
 import { Intro } from './intro';
 import { ProjectSummary } from './project-summary';
 import { createRef, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from '@remix-run/react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import config from '~/config.json';
 import { loops } from '~/media';
 import styles from './home.module.css';

@@ -1,5 +1,5 @@
 import { useReducedMotion } from 'framer-motion';
-import { useLocation, useNavigate } from '@remix-run/react';
+import { useLocation, useNavigate } from 'react-router';
 import { useCallback, useRef } from 'react';
 
 // Sections above the target grow while a smooth scroll is under way (images, scenes and

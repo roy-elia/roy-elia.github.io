@@ -5,10 +5,12 @@ import { createFrameMonitor } from '../app/components/dive/frame-monitor.js';
 // idle + 3 s, as request.sizes() body + headers. Source and method:
 // .superpowers/sdd/2026-11-29-device-dive-demos/baseline-js.md
 const BASELINE_JS_BYTES = 283_035;
-// +17 KB: the 15 KB device-dive allowance, plus 2 KB (Dec 2026 device QA) for the demo
+// +23 KB: the 15 KB device-dive allowance, plus 2 KB (Dec 2026 device QA) for the demo
 // shell's Esc handling in same-origin frames, mode-aware captions and the stage-size
-// variables every demo sizes its frames by
-const JS_BUDGET_BYTES = BASELINE_JS_BYTES + 17 * 1024;
+// variables every demo sizes its frames by, plus 6 KB (Dec 2026, Roy's call) for React
+// Router 7's runtime, ~7 KB gzip larger than Remix 2's, which buys prerendered HTML
+// (phone first paint on Slow 4G ~1.6 s → ~0.6 s)
+const JS_BUDGET_BYTES = BASELINE_JS_BYTES + 23 * 1024;
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -426,11 +428,11 @@ test('a demo page loads none of the home page CSS', async ({ page }) => {
   const base = process.env.BASE_URL || `http://localhost:${process.env.PORT2 || 4174}`;
   await page.goto(`${base}/demo/casa/`, { waitUntil: 'load' });
   const { home, root } = await page.evaluate(() => ({
-    home: window.__remixManifest.routes['routes/home'].css,
-    root: window.__remixManifest.routes.root.css,
+    home: window.__reactRouterManifest.routes['routes/home'].css,
+    root: window.__reactRouterManifest.routes.root.css,
   }));
   // Shared stylesheets (the root's, and ones the demo route lists too) may load
-  const demo = await page.evaluate(() => window.__remixManifest.routes['routes/demo.$id'].css);
+  const demo = await page.evaluate(() => window.__reactRouterManifest.routes['routes/demo.$id'].css);
   const homeOnly = home.filter(href => !root.includes(href) && !demo.includes(href));
   expect(homeOnly.length, 'the home route has CSS of its own').toBeGreaterThan(0);
   expect(started.filter(path => homeOnly.includes(path))).toEqual([]);
