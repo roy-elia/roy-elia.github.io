@@ -90,8 +90,9 @@ function applyTheme(theme) {
 
 export function Layout({ children }) {
   const { pathname } = useLocation();
+  // GitHub Pages serves every page but the home page at its slashed address
   const canonicalUrl = `${config.url}${
-    pathname.endsWith('/') ? pathname.slice(0, -1) : pathname
+    pathname === '/' ? '' : pathname.replace(/\/?$/, '/')
   }`;
 
   return (

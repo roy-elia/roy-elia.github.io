@@ -3,9 +3,24 @@ import { Link, useParams, useRouteError } from 'react-router';
 import { Loader } from '~/components/loader';
 import { projects } from '~/content';
 import { demos } from '~/demos';
+import { casaPages } from '~/media';
 import { Error } from '~/layouts/error';
 import { baseMeta } from '~/utils/meta';
 import styles from '~/demos/demo-page.module.css';
+
+// The Casa devices are drawn only after hydration, so their first picture is asked for
+// here: the phone's on phones, the laptop's elsewhere (the viewer's PHONE_QUERY)
+const casaPreloads = [
+  [casaPages[0].mobile.fold, '(max-width: 600px)'],
+  [casaPages[0].desktop.fold, 'not all and (max-width: 600px)'],
+].map(([href, media]) => ({
+  tagName: 'link',
+  rel: 'preload',
+  as: 'image',
+  href,
+  media,
+  fetchpriority: 'high',
+}));
 
 export const meta = ({ params }) => {
   const project = projects.find(item => item.id === params.id);
@@ -13,7 +28,9 @@ export const meta = ({ params }) => {
     ...baseMeta({
       title: project ? `${project.title} demo` : '404',
       description: project?.description,
+      path: project ? `/demo/${project.id}/` : '',
     }),
+    ...(params.id === 'casa' ? casaPreloads : []),
     // Standalone demos are for sharing, not search: the home page is the entry
     { name: 'robots', content: 'noindex' },
   ];
