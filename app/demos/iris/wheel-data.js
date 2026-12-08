@@ -276,6 +276,33 @@ const ACTIONS = [
   tool('QR Code', 'qr', { disabled: 'Text and links only' }),
 ];
 
+// Spreadsheets and CSV tables also convert to data; a table is one sheet of text
+const TABLE_CONVERT = [...DOCUMENT_CONVERT, convert('JSON', 'json'), convert('vCard', 'vcf')];
+const SHEET_CONVERT = [
+  convert('PDF', 'pdf'),
+  convert('CSV', 'csv'),
+  convert('JSON', 'json'),
+  convert('HTML', 'html'),
+  convert('Markdown', 'md'),
+  convert('TXT', 'txt'),
+  convert('DOCX', 'docx'),
+  convert('RTF', 'rtf'),
+];
+// What each data format can become (DataFormat.outputs in the app)
+const DATA_OUTPUTS = {
+  json: [convert('CSV', 'csv'), convert('XML', 'xml'), convert('Plist', 'plist')],
+  xml: [convert('JSON', 'json')],
+  plist: [convert('JSON', 'json')],
+  vcf: [convert('CSV', 'csv')],
+};
+const SUBTITLE_CONVERT = ['SRT', 'VTT', 'ASS', 'SSA', 'SAMI', 'LRC'].map(title =>
+  convert(title, title === 'SAMI' ? 'smi' : title.toLowerCase())
+);
+const MAKE_QR = tool('QR Code', 'qr', { id: 'make-qr', suffix: ' qr', ext: 'png', op: 'Make QR code' });
+// The engine names what comes out of the archive
+const EXTRACT = tool('Extract', 'zip', { ext: 'files', op: 'Extract' });
+const QR_SOURCE = /\.(txt|md|url|webloc|inetloc)$/i;
+
 const IMAGE_EXT = new Set([
   'heic',
   'heif',
@@ -292,6 +319,14 @@ const IMAGE_EXT = new Set([
 const VIDEO_EXT = new Set(['mov', 'mp4', 'm4v', 'webm', 'mkv', 'avi']);
 const AUDIO_EXT = new Set(['wav', 'mp3', 'm4a', 'aac', 'aif', 'aiff', 'flac', 'ogg', 'opus']);
 const DOCUMENT_EXT = new Set(['docx', 'txt', 'md', 'html', 'htm']);
+const MORE_KINDS = {
+  table: ['csv', 'tsv'],
+  sheet: ['xlsx', 'xls', 'ods', 'numbers'],
+  data: ['json', 'xml', 'plist', 'vcf'],
+  subtitle: ['srt', 'vtt', 'ass', 'ssa', 'smi', 'lrc'],
+  archive: ['zip', 'tar', 'gz', 'tgz', '7z', 'rar'],
+  link: ['url', 'webloc', 'inetloc'],
+};
 
 export function splitName(name) {
   const dot = name.lastIndexOf('.');
@@ -306,14 +341,22 @@ export function fileKind(name) {
   if (AUDIO_EXT.has(ext)) return 'audio';
   if (ext === 'pdf') return 'pdf';
   if (DOCUMENT_EXT.has(ext)) return 'document';
-  return 'other';
+  return Object.keys(MORE_KINDS).find(kind => MORE_KINDS[kind].includes(ext)) ?? 'other';
 }
 
 // Every segment for a wheel kind and a file kind, for `count` files. Files the app has no
 // conversions for get the Actions wheel's segments on every wheel.
-export function itemsFor(wheel, kind, count = 1) {
+export function itemsFor(wheel, kind, count = 1, names = []) {
   let items;
-  if (wheel === 'actions' || kind === 'other') items = ACTIONS;
+  // Text and links become a QR code from the Actions wheel
+  const makesQr = names.length > 0 && names.every(name => QR_SOURCE.test(name));
+  const actions = makesQr ? ACTIONS.map(item => (item.title === 'QR Code' ? MAKE_QR : item)) : ACTIONS;
+  const data = kind === 'data' && wheel === 'convert' ? dataOutputs(names) : [];
+  if (wheel !== 'actions' && kind === 'archive') items = [EXTRACT];
+  else if (wheel !== 'actions' && kind === 'link') items = [MAKE_QR];
+  else if (data.length) items = data;
+  else if (kind === 'subtitle' && wheel === 'convert') items = SUBTITLE_CONVERT;
+  else if (wheel === 'actions' || ['other', 'data', 'subtitle', 'archive', 'link'].includes(kind)) items = actions;
   else {
     const table = {
       image: { convert: IMAGE_CONVERT, tools: IMAGE_TOOLS },
@@ -321,6 +364,8 @@ export function itemsFor(wheel, kind, count = 1) {
       pdf: { convert: PDF_CONVERT, tools: PDF_TOOLS },
       document: { convert: DOCUMENT_CONVERT, tools: DOCUMENT_TOOLS },
       audio: { convert: AUDIO_CONVERT, tools: AUDIO_TOOLS },
+      table: { convert: TABLE_CONVERT, tools: DOCUMENT_TOOLS },
+      sheet: { convert: SHEET_CONVERT, tools: DOCUMENT_TOOLS },
     };
     items = table[kind][wheel];
   }
@@ -331,6 +376,12 @@ export function itemsFor(wheel, kind, count = 1) {
       return { ...item, disabled: `One file at a time` };
     return item;
   });
+}
+
+// The outputs every selected data file has
+function dataOutputs(names) {
+  const each = names.map(name => DATA_OUTPUTS[splitName(name)[1].toLowerCase()] ?? []);
+  return (each[0] ?? []).filter(item => each.every(list => list.some(other => other.ext === item.ext)));
 }
 
 // The kind shared by every file in a selection, or 'other' for a mix

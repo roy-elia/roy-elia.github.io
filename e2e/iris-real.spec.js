@@ -37,7 +37,8 @@ async function download(page, name) {
 test('converts to real WebP, TIFF and PDF', async ({ page }) => {
   await page.goto('/demo/iris');
   await run(page, 'aurora.png', 'Convert', 'WebP');
-  await expect(file(page, 'aurora.webp')).toBeVisible({ timeout: 8000 });
+  // Safari writes WebP through the converter, which downloads first
+  await expect(file(page, 'aurora.webp')).toBeVisible({ timeout: 45_000 });
   expect((await download(page, 'aurora.webp')).subarray(8, 12).toString()).toBe('WEBP');
   await run(page, 'aurora.png', 'Convert', 'TIFF');
   await expect(file(page, 'aurora.tiff')).toBeVisible({ timeout: 8000 });
@@ -77,7 +78,8 @@ test('redacts where the visitor drags, and says what only the Mac app does', asy
 });
 
 test('takes the visitor’s own files and zips them', async ({ page }) => {
-  await page.goto('/demo/iris');
+  // Files picked before the page is interactive are lost
+  await page.goto('/demo/iris', { waitUntil: 'networkidle' });
   await page.locator('input[type="file"]').setInputFiles([
     { name: 'one.txt', mimeType: 'text/plain', buffer: Buffer.from('first') },
     { name: 'two.txt', mimeType: 'text/plain', buffer: Buffer.from('second') },

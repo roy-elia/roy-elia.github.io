@@ -287,8 +287,12 @@ export default function IrisDemo({ project }) {
   }, []);
 
   const [tour, setTour] = useState(TOUR_START);
-  const onTour = useCallback(event => setTour(current => tourReduce(current, event)), []);
   const [tipsOff, setTipsOff] = useState(false);
+  const onTour = useCallback(event => {
+    // The tips point at files that a phone's example files replace
+    if (event.type === 'examples') setTipsOff(true);
+    else setTour(current => tourReduce(current, event));
+  }, []);
   const touch = useTouch();
   const keymap = useKeymap();
   const narrow = useNarrow();

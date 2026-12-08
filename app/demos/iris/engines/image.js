@@ -28,6 +28,9 @@ async function load(source, { maxSide } = {}) {
   return [canvas, ctx];
 }
 
+// Where a slow job says what it is doing
+let note;
+
 // A canvas silently writes PNG for a type it can't encode, so the type is checked
 async function toBlob(canvas, ext, quality = 0.92) {
   const type = MIME[ext];
@@ -41,9 +44,12 @@ async function toBlob(canvas, ext, quality = 0.92) {
     target = flat;
   }
   const blob = await new Promise(resolve => target.toBlob(resolve, type, quality));
-  if (!blob || blob.type !== type)
-    throw new EngineError(`This browser can’t write ${ext.toUpperCase()}. The Mac app can`);
-  return blob;
+  if (blob?.type === type) return blob;
+  if (ext === 'webp') {
+    const { webpFrom } = await import('./media');
+    return webpFrom(await toBlob(canvas, 'png'), quality, note);
+  }
+  throw new EngineError(`This browser can’t write ${ext.toUpperCase()}. The Mac app can`);
 }
 
 const pixels = (canvas, ctx) => ctx.getImageData(0, 0, canvas.width, canvas.height);
@@ -207,6 +213,7 @@ export async function readQr(source) {
 }
 
 export async function runImage(item, sources, options) {
+  note = options.onNote;
   if (options.edit) return Promise.all(sources.map(source => edit(source, options.edit)));
   if (item.kind === 'convert') return Promise.all(sources.map(source => convertOne(source, item.ext)));
   if (item.id === 'collage') return [await collage(sources)];
