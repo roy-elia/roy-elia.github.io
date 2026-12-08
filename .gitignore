@@ -6,6 +6,7 @@ node_modules
 
 
 public/draco
+public/ffmpeg
 .superpowers/
 /test-results
 /playwright-report

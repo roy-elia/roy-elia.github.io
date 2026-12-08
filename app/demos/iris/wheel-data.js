@@ -157,6 +157,31 @@ const PDF_CONVERT = [
 // editor window, sheet or action in `opens`
 const metadata = tool('Metadata', 'tag', { window: 'metadata' });
 
+// Sound: the app's audio formats and editors
+const AUDIO_CONVERT = [
+  convert('MP3', 'mp3'),
+  convert('WAV', 'wav'),
+  convert('M4A', 'm4a'),
+  convert('AAC', 'aac'),
+  convert('FLAC', 'flac'),
+  convert('AIFF', 'aiff'),
+  convert('OGG', 'ogg'),
+  convert('Opus', 'opus'),
+  convert('AMR', 'amr'),
+  convert('AMR-WB', 'awb'),
+  convert('APE', 'ape'),
+];
+const AUDIO_TOOLS = [
+  tool('Trim', 'scissors', { single: true, opens: 'trim' }),
+  tool('Bleep', 'eyeSlash', { single: true, opens: 'bleep' }),
+  tool('Volume', 'sliders', { single: true, opens: 'volume' }),
+  tool('Channels', 'split', { single: true, opens: 'channels' }),
+  tool('Visualizer', 'speed', { suffix: ' visualizer', ext: 'mp4', op: 'Visualizer' }),
+  metadata,
+  tool('Transcribe', 'captions', { ext: 'txt', op: 'Transcribe' }),
+  tool('Summarize', 'sparkle', { opens: 'summarize' }),
+];
+
 // Word and text files: the app's document formats; its page tools are for PDFs
 const DOCUMENT_CONVERT = [
   convert('PDF', 'pdf'),
@@ -214,7 +239,7 @@ const VIDEO_TOOLS = [
     merges: 'Joined.mp4',
   }),
   tool('Speed', 'speed', { single: true, opens: 'speed' }),
-  tool('Frames', 'photo', { opens: 'frames' }),
+  tool('Frames', 'photo', { single: true, opens: 'frames' }),
   tool('Crop', 'crop', { opens: 'crop' }),
   tool('Redact', 'eyeSlash', { single: true, opens: 'redact' }),
   tool('Subtitles', 'captions', { opens: 'subtitles' }),
@@ -265,6 +290,7 @@ const IMAGE_EXT = new Set([
   'bmp',
 ]);
 const VIDEO_EXT = new Set(['mov', 'mp4', 'm4v', 'webm', 'mkv', 'avi']);
+const AUDIO_EXT = new Set(['wav', 'mp3', 'm4a', 'aac', 'aif', 'aiff', 'flac', 'ogg', 'opus']);
 const DOCUMENT_EXT = new Set(['docx', 'txt', 'md', 'html', 'htm']);
 
 export function splitName(name) {
@@ -277,6 +303,7 @@ export function fileKind(name) {
   const ext = splitName(name)[1].toLowerCase();
   if (IMAGE_EXT.has(ext)) return 'image';
   if (VIDEO_EXT.has(ext)) return 'video';
+  if (AUDIO_EXT.has(ext)) return 'audio';
   if (ext === 'pdf') return 'pdf';
   if (DOCUMENT_EXT.has(ext)) return 'document';
   return 'other';
@@ -293,6 +320,7 @@ export function itemsFor(wheel, kind, count = 1) {
       video: { convert: VIDEO_CONVERT, tools: VIDEO_TOOLS },
       pdf: { convert: PDF_CONVERT, tools: PDF_TOOLS },
       document: { convert: DOCUMENT_CONVERT, tools: DOCUMENT_TOOLS },
+      audio: { convert: AUDIO_CONVERT, tools: AUDIO_TOOLS },
     };
     items = table[kind][wheel];
   }

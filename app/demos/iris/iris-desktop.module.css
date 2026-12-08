@@ -2173,3 +2173,26 @@ iframe.lookReal {
   margin: 0;
   white-space: nowrap;
 }
+
+.capsule:has(.capsuleNote) {
+  flex-wrap: wrap;
+  row-gap: calc(4 * var(--u));
+}
+
+.capsuleNote {
+  display: flex;
+  flex-basis: 100%;
+  gap: calc(8 * var(--u));
+  align-items: center;
+  justify-content: space-between;
+  font-size: calc(10 * var(--u));
+
+  & > button {
+    padding: 0;
+    border: 0;
+    color: var(--brand);
+    background: none;
+    font: inherit;
+    cursor: pointer;
+  }
+}

@@ -16,6 +16,8 @@ async function run(page, name, wheelName, title) {
   if (!(await petal.count())) {
     const box = await wheel.boundingBox();
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    // The new page focuses its first petal too
+    await expect(page.getByRole('group', { name: /page 2 of/ }).locator(':focus')).toHaveCount(1);
   }
   // The wheel focuses its first petal as it opens; move on only after that
   await expect(wheel.locator(':focus')).toHaveCount(1);

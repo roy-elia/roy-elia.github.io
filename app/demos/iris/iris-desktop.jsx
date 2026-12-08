@@ -34,7 +34,7 @@ export const SAMPLES = [
   sample('notes', 'notes.docx', 3520),
   sample('part1', 'part1.pdf', 1607),
   sample('part2', 'part2.pdf', 1148),
-  sample('sunset', 'sunset.mp4', 142531),
+  sample('sunset', 'sunset.mp4', 131869),
   sample('memo', 'voice-memo.wav', 352878),
 ];
 const MAX_OWN = 6;
@@ -126,7 +126,7 @@ const CLOCK = 'Mon 9:41 AM';
  * and hold ⇧, ⌘ or ⌃: that wheel opens under the pointer; switch keys to switch wheels, and
  * let go on a petal to run it. Without a key, a resting mouse or a touch drag opens the
  * wheel picked above the screen. A click, a tap or Enter opens it over the window instead.
- * Pictures, PDFs, documents and Zip are done for real, in the browser; other results are marked as previews.
+ * Files are really converted and edited, in the browser; what needs macOS says so.
  */
 export function IrisDesktop({
   wheelKind,
@@ -350,6 +350,12 @@ export function IrisDesktop({
   // Writes `names` beside their sources after a short job, then offers Show and Undo. An
   // entry may be { name, source, ratio } to say which file it came from and how big it is.
   const urls = useRef(new Set());
+  const jobs = useRef(0); // the newest job's number; Cancel moves it on so a stopped job says nothing
+  const cancelJob = () => {
+    jobs.current += 1;
+    setJob(null);
+    import('./engines/media').then(({ cancelMedia }) => cancelMedia());
+  };
   useEffect(() => {
     const made = urls.current;
     return () => made.forEach(url => URL.revokeObjectURL(url));
@@ -363,8 +369,11 @@ export function IrisDesktop({
   // `work` is { item, options } for something an engine can really do; without it the
   // outputs are previews: names and sizes only, and the toast says so
   const write = (op, sources, names, work) => {
+    const turn = (jobs.current += 1);
+    // Slow work (video and sound) says what it is doing, and can be stopped
+    const onNote = note => turn === jobs.current && setJob(current => current && { ...current, note });
     const blobs = work
-      ? withBytes(work.from ?? sources).then(real => runReal(work.item, real, work.options))
+      ? withBytes(work.from ?? sources).then(real => runReal(work.item, real, { ...work.options, onNote }))
       : Promise.resolve(null);
     // Handled below, once the capsule has had its moment
     blobs.catch(() => {});
@@ -428,7 +437,8 @@ export function IrisDesktop({
     };
     later(
       () =>
-        blobs.then(finish, error => {
+        blobs.then(made => turn === jobs.current && finish(made), error => {
+          if (turn !== jobs.current) return;
           setJob(null);
           showToast({ text: error instanceof EngineError ? error.message : `${op} didn’t work on this file`, info: true });
         }),
@@ -454,9 +464,13 @@ export function IrisDesktop({
     }
     if (item.window === 'metadata') {
       const file = sources[0];
-      if (['image', 'pdf', 'document'].includes(file.kind))
+      if (file.kind !== 'other')
         bytesOf(file)
           .then(async blob => {
+            if (file.kind === 'video' || file.kind === 'audio') {
+              const tags = await (await import('./engines/media')).probe({ name: file.name, blob });
+              return { dateTaken: '', fields: [['File', 'Size', formatSize(blob.size)], ...tags.map(([key, value]) => ['Media', key, value])] };
+            }
             if (file.kind === 'image') return (await import('./engines/metadata')).readMetadata(blob);
             const tags = await (await import('./engines/documents')).readTags({ name: file.name, blob });
             return { dateTaken: '', fields: [['File', 'Size', formatSize(blob.size)], ...tags.map(([key, value]) => ['Document', key, value])] };
@@ -1177,7 +1191,7 @@ export function IrisDesktop({
     const id = metaFile.id;
     setMeta(null);
     const work =
-      ['image', 'pdf', 'document'].includes(metaFile.kind)
+      metaFile.kind !== 'other'
         ? { item: { id: strip ? 'strip' : 'tags' }, options: { values: meta.values, removeLocation: meta.removeLocation } }
         : null;
     write(strip ? 'Strip metadata' : 'Edit metadata', [metaFile], [name], work);
@@ -1676,6 +1690,14 @@ export function IrisDesktop({
               style={{ '--job': `${JOB_MS}ms` }}
             />
           </span>
+          {job.note && (
+            <span className={styles.capsuleNote}>
+              {job.note}
+              <button type="button" onPointerDown={event => event.stopPropagation()} onClick={cancelJob}>
+                Cancel
+              </button>
+            </span>
+          )}
         </div>
       )}
 
@@ -1818,7 +1840,7 @@ function MetadataWindow({
   onCopyFrom,
 }) {
   const picture = file.kind === 'image';
-  const editable = picture || file.kind === 'pdf' || file.kind === 'document';
+  const editable = file.kind !== 'other';
   const fields = meta.fields ?? [['File', 'Size', formatSize(file.size)]];
   const set = patch => onChange(current => current && { ...current, ...patch });
 
@@ -2185,7 +2207,6 @@ const ASPECTS = [
 ];
 const SPEEDS = [0.5, 1.5, 2, 4];
 const FRAME_COUNTS = [3, 4, 6];
-const CLIP_SECONDS = 24;
 const DEVICES = [
   [
     'iPhone',
@@ -2208,12 +2229,10 @@ const PLACES = [
   ['Documents', 'doc'],
   ['Downloads', 'download'],
 ];
-const SUBTITLES = [
-  ['0:00', '0:06', '[Soft wind]'],
-  ['0:06', '0:15', '[Waves on the shore]'],
-  ['0:15', '0:24', '[Music fades out]'],
-];
 const TITLES = {
+  bleep: 'Bleep',
+  volume: 'Volume',
+  channels: 'Channels',
   annotate: 'Annotate',
   redact: 'Redact',
   crop: 'Crop',
@@ -2253,22 +2272,6 @@ function cropRect(aspect) {
 }
 
 // Short, neutral stand-ins for what the app's on-device models write about the samples
-function cannedText(type, file) {
-  const name = file.name.toLowerCase();
-  if (type === 'alt-text') {
-    if (name.includes('aurora'))
-      return 'Abstract gradient: bright pink, fading to a deep blue glow in the lower-left corner.';
-    if (name.includes('lisbon'))
-      return 'Abstract diagonal gradient that moves from teal through orange to green.';
-    return 'Abstract color gradient.';
-  }
-  if (file.kind === 'pdf')
-    return `Several pages: a title page, a short overview and a list of next steps. No tables or images.`;
-  if (name.includes('sunset'))
-    return `A ${CLIP_SECONDS}-second clip with no speech. The picture shifts from blue through pink to orange, like a sky at dusk; ambient sound only.`;
-  return 'A short clip with no speech and no on-screen text; ambient sound only.';
-}
-
 // A QR-looking grid for a string: three finder squares and cells hashed from the text
 function qrPath(text) {
   const N = 21;
@@ -2305,6 +2308,9 @@ const INITIAL = {
   redact: { boxes: [] },
   crop: { aspect: 'Free' },
   adjust: { brightness: 100, contrast: 100 },
+  bleep: { from: 30, to: 50 },
+  volume: { gain: 100 },
+  channels: { channels: 'Mono' },
   trim: { start: 0, end: 100 },
   'split-video': { at: 50 },
   speed: { speed: 2 },
@@ -2473,7 +2479,36 @@ function ToolPanel({ type, label, sources, names, reduced, onClose, onWrite, onS
     </label>
   );
 
-  const url = file.kind === 'image' && sources.every(source => source.blob || source.src) ? pictureOf(file) : null;
+  const timed = file.kind === 'video' || file.kind === 'audio';
+  const [length, setLength] = useState(0); // seconds, read from the file itself
+  const [still, setStill] = useState(null); // a video's middle frame, to draw on
+  useEffect(() => {
+    const link = file.url ?? file.src;
+    if (!timed || !link) return;
+    const media = document.createElement(file.kind);
+    media.muted = true;
+    media.preload = 'auto';
+    media.onloadedmetadata = () => {
+      if (Number.isFinite(media.duration)) setLength(media.duration);
+      if (file.kind === 'video') media.currentTime = media.duration / 2 || 0;
+    };
+    media.onseeked = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = media.videoWidth;
+      canvas.height = media.videoHeight;
+      canvas.getContext('2d').drawImage(media, 0, 0);
+      setStill(canvas.toDataURL('image/jpeg', 0.85));
+    };
+    media.src = link;
+    return () => {
+      media.onloadedmetadata = media.onseeked = null;
+      media.removeAttribute('src');
+    };
+  }, [file, timed]);
+  const url =
+    file.kind === 'video' ? still : file.kind === 'image' && sources.every(source => source.blob || source.src) ? pictureOf(file) : null;
+  // The same editors save a video through the converter
+  const film = file.kind === 'video';
   const [found, setFound] = useState(undefined);
   useEffect(() => {
     if (type !== 'qr' || !url) return;
@@ -2506,7 +2541,14 @@ function ToolPanel({ type, label, sources, names, reduced, onClose, onWrite, onS
       <>
         <DrawSurface url={url} mode="box" boxes={v.boxes} label="Drag over a part to cover it" onBox={box => set(c => ({ boxes: [...c.boxes, box] }))} />
         {drawBar('Drag over anything to black it out', v.boxes.length, () => set({ boxes: v.boxes.slice(0, -1) }))}
-        {footer('Save Copy', () => edited('Redact', 'redacted', { redact: v.boxes }), !v.boxes.length)}
+        {footer(
+          'Save Copy',
+          () =>
+            film
+              ? save('Redact', each((b, e) => [{ name: `${b} redacted.${e}` }]), { item: { id: 'v-redact' }, options: { boxes: v.boxes } })
+              : edited('Redact', 'redacted', { redact: v.boxes }),
+          !v.boxes.length
+        )}
       </>
     );
   else if (real && type === 'annotate')
@@ -2527,7 +2569,14 @@ function ToolPanel({ type, label, sources, names, reduced, onClose, onWrite, onS
       <>
         <DrawSurface url={url} mode="crop" boxes={v.box ? [v.box] : []} label="Drag over the part to keep" onBox={box => set({ box })} />
         {drawBar('Drag over the part to keep', v.box ? 1 : 0, () => set({ box: null }))}
-        {footer('Save Copy', () => edited('Crop', 'cropped', { crop: v.box }), !v.box)}
+        {footer(
+          'Save Copy',
+          () =>
+            film
+              ? save('Crop', each((b, e) => [{ name: `${b} cropped.${e}` }]), { item: { id: 'v-crop' }, options: { box: v.box } })
+              : edited('Crop', 'cropped', { crop: v.box }),
+          !v.box
+        )}
       </>
     );
   else if (real && type === 'adjust') {
@@ -2555,6 +2604,47 @@ function ToolPanel({ type, label, sources, names, reduced, onClose, onWrite, onS
       ) : (
         textResult(found)
       );
+  else if (type === 'bleep') {
+    const at = share => (share / 100) * length;
+    body = (
+      <>
+        {slider('From', v.from, from => set({ from: Math.min(from, v.to - 2) }), timecode(at(v.from)))}
+        {slider('To', v.to, to => set({ to: Math.max(to, v.from + 2) }), timecode(at(v.to)))}
+        <p className={styles.hint}>A tone covers the sound between these two points</p>
+        {footer(
+          'Save Copy',
+          () =>
+            save('Bleep', each((b, e) => [{ name: `${b} bleeped.${e}` }]), {
+              item: { id: 'bleep' },
+              options: { from: at(v.from), to: at(v.to), duration: length },
+            }),
+          !length
+        )}
+      </>
+    );
+  } else if (type === 'volume')
+    body = (
+      <>
+        {slider('Volume', v.gain, gain => set({ gain }), `${v.gain}%`, 10, 300)}
+        {footer(
+          'Save Copy',
+          () => save('Volume', each((b, e) => [{ name: `${b} volume.${e}` }]), { item: { id: 'volume' }, options: { gain: v.gain / 100 } }),
+          v.gain === 100
+        )}
+      </>
+    );
+  else if (type === 'channels')
+    body = (
+      <>
+        {chips(['Mono', 'Stereo'], v.channels, channels => set({ channels }))}
+        {footer('Save Copy', () =>
+          save('Channels', each((b, e) => [{ name: `${b} ${v.channels.toLowerCase()}.${e}` }]), {
+            item: { id: 'channels' },
+            options: { channels: v.channels === 'Mono' ? 1 : 2 },
+          })
+        )}
+      </>
+    );
   else if (type === 'mac-only')
     body = (
       <>
@@ -2760,16 +2850,6 @@ function ToolPanel({ type, label, sources, names, reduced, onClose, onWrite, onS
       );
       break;
     }
-    case 'alt-text':
-    case 'summarize':
-      body = textResult(
-        sources.length > 1
-          ? sources
-              .map(source => `${source.name}: ${cannedText(type, source)}`)
-              .join('\n\n')
-          : cannedText(type, file)
-      );
-      break;
     case 'trim': {
       const changed = v.start > 0 || v.end < 100;
       body = (
@@ -2784,25 +2864,22 @@ function ToolPanel({ type, label, sources, names, reduced, onClose, onWrite, onS
             'Start',
             v.start,
             start => set({ start: Math.min(start, v.end - 5) }),
-            timecode((v.start / 100) * CLIP_SECONDS)
+            timecode((v.start / 100) * length)
           )}
           {slider(
             'End',
             v.end,
             end => set({ end: Math.max(end, v.start + 5) }),
-            timecode((v.end / 100) * CLIP_SECONDS)
+            timecode((v.end / 100) * length)
           )}
           {footer(
             'Save Copy',
             () =>
-              save('Trim', [
-                {
-                  name: `${splitName(file.name)[0]} trimmed.${splitName(file.name)[1]}`,
-                  source: file,
-                  ratio: (v.end - v.start) / 100,
-                },
-              ]),
-            !changed
+              save('Trim', [{ name: `${splitName(file.name)[0]} trimmed.${splitName(file.name)[1]}`, source: file }], {
+                item: { id: 'trim' },
+                options: { start: (v.start / 100) * length, end: (v.end / 100) * length },
+              }),
+            !changed || !length
           )}
         </>
       );
@@ -2817,15 +2894,22 @@ function ToolPanel({ type, label, sources, names, reduced, onClose, onWrite, onS
             'Split at',
             v.at,
             next => set({ at: next }),
-            timecode((v.at / 100) * CLIP_SECONDS),
+            timecode((v.at / 100) * length),
             5,
             95
           )}
-          {footer('Split', () =>
-            save('Split', [
-              { name: `${b} part 1.${e}`, source: file, ratio: v.at / 100 },
-              { name: `${b} part 2.${e}`, source: file, ratio: 1 - v.at / 100 },
-            ])
+          {footer(
+            'Split',
+            () =>
+              save(
+                'Split',
+                [
+                  { name: `${b} part 1.${e}`, source: file },
+                  { name: `${b} part 2.${e}`, source: file },
+                ],
+                { item: { id: 'split-video' }, options: { at: (v.at / 100) * length } }
+              ),
+            !length
           )}
         </>
       );
@@ -2843,12 +2927,10 @@ function ToolPanel({ type, label, sources, names, reduced, onClose, onWrite, onS
             speed => `${speed}×`
           )}
           <p className={styles.hint}>
-            {timecode(CLIP_SECONDS)} → {timecode(CLIP_SECONDS / v.speed)}
+            {timecode(length)} → {timecode(length / v.speed)}
           </p>
           {footer('Save Copy', () =>
-            save('Speed', [
-              { name: `${b} ${v.speed}x.${e}`, source: file, ratio: 1 / v.speed },
-            ])
+            save('Speed', [{ name: `${b} ${v.speed}x.${e}`, source: file }], { item: { id: 'speed' }, options: { speed: v.speed } })
           )}
         </>
       );
@@ -2866,7 +2948,7 @@ function ToolPanel({ type, label, sources, names, reduced, onClose, onWrite, onS
                   className={styles.frameThumb}
                   style={{ filter: `hue-rotate(${i * 8}deg)` }}
                 />
-                <figcaption>{timecode(((i + 0.5) / v.count) * CLIP_SECONDS)}</figcaption>
+                <figcaption>{timecode(((i + 0.5) / v.count) * length)}</figcaption>
               </figure>
             ))}
           </div>
@@ -2876,16 +2958,15 @@ function ToolPanel({ type, label, sources, names, reduced, onClose, onWrite, onS
             count => set({ count }),
             n => `${n} frames`
           )}
-          {footer('Save Frames', () =>
-            save(
-              'Frames',
-              each(b =>
-                range(v.count).map(i => ({
-                  name: `${b} frame ${i + 1}.png`,
-                  ratio: 0.08,
-                }))
-              )
-            )
+          {footer(
+            'Save Frames',
+            () =>
+              save(
+                'Frames',
+                range(v.count).map(i => ({ name: `${splitName(file.name)[0]} frame ${i + 1}.png`, source: file })),
+                { item: { id: 'frames' }, options: { count: v.count, duration: length } }
+              ),
+            !length
           )}
         </>
       );
@@ -2893,21 +2974,9 @@ function ToolPanel({ type, label, sources, names, reduced, onClose, onWrite, onS
     case 'subtitles':
       body = (
         <>
-          <ol className={styles.cues}>
-            {SUBTITLES.map(([from, to, text]) => (
-              <li key={from}>
-                <span>
-                  {from} → {to}
-                </span>
-                {text}
-              </li>
-            ))}
-          </ol>
+          <p className={styles.hint}>Saves the subtitle track inside the video, if it has one.</p>
           {footer('Save Subtitles', () =>
-            save(
-              'Subtitles',
-              each(b => [{ name: `${b}.srt`, ratio: 0.0003 }])
-            )
+            save('Subtitles', each(b => [{ name: `${b}.srt` }]), { item: { id: 'subtitles' }, options: {} })
           )}
         </>
       );
