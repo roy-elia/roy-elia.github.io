@@ -2196,3 +2196,14 @@ iframe.lookReal {
     cursor: pointer;
   }
 }
+
+button.addFiles {
+  margin-top: calc(6 * var(--u));
+  background: none;
+  color: inherit;
+  font-family: inherit;
+}
+
+.desktop[data-compact] button.addFiles {
+  margin: 0;
+}

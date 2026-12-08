@@ -17,6 +17,12 @@ async function blocksOf(source) {
   const ext = extOf(source.name);
   if (ext === 'pdf') return (await import('./pdf')).readPdf(source);
   if (ext === 'docx') return text.readDocx(new Uint8Array(await source.blob.arrayBuffer()));
+  if (['csv', 'tsv', 'xlsx', 'xls', 'ods', 'numbers'].includes(ext)) {
+    const { sheetsOf } = await import('./tables');
+    const { tableBlocks } = await import('./data');
+    const sheets = await sheetsOf(source);
+    return sheets.flatMap(sheet => tableBlocks(sheet.rows, sheets.length > 1 ? sheet.name : null));
+  }
   const read = { txt: text.readText, md: text.readMarkdown, html: text.readHtml, htm: text.readHtml }[ext];
   if (!read) throw new EngineError(`The browser demo can’t read ${ext.toUpperCase()}`);
   return read(await source.blob.text());

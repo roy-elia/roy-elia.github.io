@@ -85,7 +85,8 @@ test.describe('iris', () => {
   });
 
   test('iris: select everything, drag, hold Control and drop on Zip for Archive.zip', async ({ page }) => {
-    await page.goto('/demo/iris');
+    // A key pressed before the page is interactive is lost
+    await page.goto('/demo/iris', { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: /^part1\.pdf/ }).focus();
     await page.keyboard.press('ControlOrMeta+a');
     await expect(page.locator('[data-file][data-selected]')).toHaveCount(7);

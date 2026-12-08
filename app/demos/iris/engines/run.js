@@ -9,7 +9,10 @@ const MEDIA = /\.(mp4|m4v|mov|webm|mkv|avi|wav|mp3|m4a|aac|aiff?|flac|ogg|opus)$
 const IMAGE_CONVERT = new Set(['png', 'pdf', 'jpg', 'avif', 'tiff', 'bmp', 'webp', 'gif', 'ico', 'tga']);
 const IMAGE_TOOLS = new Set(['compress', 'resize', 'grayscale', 'frame', 'collage']);
 const PDF_TOOLS = new Set(['compress', 'merge']);
-const DOCUMENT = /\.(pdf|docx|txt|md|html?)$/i;
+const DOCUMENT = /\.(pdf|docx|txt|md|html?|csv|tsv|xlsx|xls|ods|numbers)$/i;
+const SUBTITLE = /\.(srt|vtt|ass|ssa|smi|lrc)$/i;
+const DATA = /\.(json|xml|plist|vcf|csv|tsv|xlsx|xls|ods|numbers)$/i;
+const DATA_OUT = new Set(['json', 'csv', 'xml', 'plist', 'vcf']);
 
 // Needs macOS itself, Apple's on-device models, or a codec browsers don't have
 const MAC_ONLY = new Set(['airdrop', 'terminal', 'alt-text', 'summarize', 'transcribe', 'rename', 'add-bg', 'to-heic', 'to-icns', 'to-jp2', 'to-exr', 'to-pages', 'to-amr', 'to-amr-wb', 'to-ape',
@@ -18,7 +21,9 @@ const MAC_ONLY = new Set(['airdrop', 'terminal', 'alt-text', 'summarize', 'trans
 export const macOnly = (item, kind) => MAC_ONLY.has(item.id) || (kind === 'image' && item.id === 'to-text');
 
 export function canRun(item, kind) {
-  if (item.id === 'zip') return true;
+  if (item.id === 'zip' || item.id === 'make-qr' || item.id === 'extract') return true;
+  if (kind === 'data' || kind === 'subtitle') return item.kind === 'convert';
+  if (kind === 'table' || kind === 'sheet') return item.kind === 'convert' && !MAC_ONLY.has(item.id);
   if (kind === 'video') return item.kind === 'convert' || item.id === 'compress' || item.id === 'join';
   if (kind === 'audio') return item.kind === 'convert' ? !MAC_ONLY.has(item.id) : item.id === 'visualizer';
   if (kind === 'pdf') return item.kind === 'convert' || PDF_TOOLS.has(item.id);
@@ -36,6 +41,18 @@ export async function runReal(item, sources, options = {}) {
   if (item.id === 'zip') {
     const { zipFiles } = await import('./zip');
     return [{ blob: await zipFiles(sources) }];
+  }
+  if (item.id === 'make-qr') {
+    const { makeQr } = await import('./qr');
+    return Promise.all(sources.map(async source => ({ blob: await makeQr(source) })));
+  }
+  if (item.id === 'extract') {
+    const { extractArchives } = await import('./tables');
+    return extractArchives(sources);
+  }
+  if (item.kind === 'convert' && sources.every(source => SUBTITLE.test(source.name) || (DATA_OUT.has(item.ext) && DATA.test(source.name)))) {
+    const { convertData } = await import('./tables');
+    return convertData(item.ext, sources);
   }
   if (item.id !== 'edit' && sources.every(source => MEDIA.test(source.name))) {
     const { runMedia } = await import('./media');

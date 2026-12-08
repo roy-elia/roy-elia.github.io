@@ -258,7 +258,8 @@ export function IrisDesktop({
     ? itemsFor(
         wheelKind,
         selectionKind(wheelFiles.map(file => file.name)),
-        wheelFiles.length
+        wheelFiles.length,
+        wheelFiles.map(file => file.name)
       )
     : [];
   const wheelPages = pages(allItems);
@@ -899,6 +900,8 @@ export function IrisDesktop({
       return;
     }
     if (job || modal) return;
+    // Safari doesn't focus a button on click, and ⌘A and the other keys need the focus here
+    event.currentTarget.focus({ preventScroll: true });
     // A Control-click on a Mac also clicks: the context menu already opened Actions
     if (performance.now() - contextAt.current < 500) return;
     // ⌘ or ⇧ click adds to the selection or takes away from it, as in Finder
@@ -1220,8 +1223,22 @@ export function IrisDesktop({
   const ghostFiles = ghost ? ghost.ids.map(fileById).filter(Boolean) : [];
   const hubFile = wheel?.mode === 'click' ? wheelFiles[0] : null;
 
+  // Example spreadsheet, data, subtitle, link and archive files, made on the spot
+  const addExamples = async () => {
+    const { exampleFiles } = await import('./engines/data');
+    addFiles(exampleFiles());
+    // A phone's screen holds two rows and a swipe can't scroll them, so the examples take over
+    // (Reset brings the first files back)
+    if (compact) {
+      setFiles(current => current.filter(file => file.dropped));
+      tour.current?.({ type: 'examples' });
+    }
+    setSelected([]);
+  };
+
   // In the sidebar, or the toolbar where a phone's screen has no sidebar
   const addControl = (
+    <>
     <label className={styles.addFiles} onPointerDown={event => event.stopPropagation()}>
       Add your files
       <input
@@ -1233,6 +1250,10 @@ export function IrisDesktop({
         }}
       />
     </label>
+      <button type="button" className={styles.addFiles} onPointerDown={event => event.stopPropagation()} onClick={addExamples}>
+        More samples
+      </button>
+    </>
   );
 
   return (
@@ -2272,37 +2293,6 @@ function cropRect(aspect) {
 }
 
 // Short, neutral stand-ins for what the app's on-device models write about the samples
-// A QR-looking grid for a string: three finder squares and cells hashed from the text
-function qrPath(text) {
-  const N = 21;
-  let h = 2166136261;
-  for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  const corners = [
-    [0, 0],
-    [N - 7, 0],
-    [0, N - 7],
-  ];
-  let d = '';
-  for (let y = 0; y < N; y++) {
-    for (let x = 0; x < N; x++) {
-      let on = null;
-      for (const [fx, fy] of corners) {
-        const dx = x - fx;
-        const dy = y - fy;
-        if (dx < -1 || dy < -1 || dx > 7 || dy > 7) continue;
-        const ring = Math.max(Math.abs(dx - 3), Math.abs(dy - 3));
-        on = ring !== 2 && ring <= 3;
-      }
-      if (on === null) {
-        h = Math.imul(h ^ (x * 31 + y * 7), 2654435761);
-        on = ((h >>> 13) & 3) < 2;
-      }
-      if (on) d += `M${x} ${y}h1v1h-1z`;
-    }
-  }
-  return d;
-}
-
 const INITIAL = {
   annotate: { color: PEN[0], marks: [] },
   redact: { boxes: [] },
@@ -2829,27 +2819,9 @@ function ToolPanel({ type, label, sources, names, reduced, onClose, onWrite, onS
       );
       break;
     }
-    case 'qr': {
-      const path = `/Users/you/Demo/${file.name}`;
-      body = (
-        <>
-          <p className={styles.hint}>
-            No QR code found in {file.name}. Here is one for its path instead.
-          </p>
-          <svg className={styles.qr} viewBox="-2 -2 25 25" role="img" aria-label={path}>
-            <rect x="-2" y="-2" width="25" height="25" fill="#fff" />
-            <path d={qrPath(path)} fill="#1d1d1f" />
-          </svg>
-          <p className={styles.qrCaption}>{path}</p>
-          {footer('Save QR Code', () =>
-            save('QR Code', [
-              { name: `${splitName(file.name)[0]} qr.png`, source: file, ratio: 0.02 },
-            ])
-          )}
-        </>
-      );
+    case 'qr':
+      body = <p className={styles.hint}>This browser can’t open {file.name} to look for a QR code. The Mac app can.</p>;
       break;
-    }
     case 'trim': {
       const changed = v.start > 0 || v.end < 100;
       body = (

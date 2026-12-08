@@ -5,7 +5,7 @@ import * as args from './media-args';
 
 const TYPES = {
   mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', avi: 'video/x-msvideo',
-  gif: 'image/gif', png: 'image/png', srt: 'text/plain',
+  gif: 'image/gif', png: 'image/png', webp: 'image/webp', srt: 'text/plain',
   mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', aiff: 'audio/aiff', ogg: 'audio/ogg', opus: 'audio/ogg',
 };
 const extOf = name => name.slice(name.lastIndexOf('.') + 1).toLowerCase();
@@ -19,7 +19,7 @@ let report = () => {};
 
 async function converter() {
   loading ??= (async () => {
-    report('Downloading the video converter (31 MB), first time only…');
+    report('Downloading the converter (31 MB), first time only…');
     const { FFmpeg } = await import('@ffmpeg/ffmpeg');
     engine = new FFmpeg();
     engine.on('log', ({ message }) => log.push(message));
@@ -107,6 +107,16 @@ const join = async sources => {
 let queue = Promise.resolve();
 export function runMedia(item, sources, options, onNote) {
   const job = queue.then(() => work(item, sources, options, onNote));
+  queue = job.catch(() => {});
+  return job;
+}
+
+// For a browser whose canvas can't write WebP (Safari)
+export function webpFrom(png, quality, onNote) {
+  const job = queue.then(() => {
+    report = onNote ?? (() => {});
+    return one({ name: 'picture.png', blob: png }, ['-c:v', 'libwebp', '-quality', String(Math.round(quality * 100))], 'webp');
+  });
   queue = job.catch(() => {});
   return job;
 }
