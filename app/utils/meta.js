@@ -8,6 +8,7 @@ export function baseMeta({
   description,
   prefix = name,
   ogImage = defaultOgImage,
+  path = '',
 }) {
   const titleText = [prefix, title].filter(Boolean).join(' | ');
 
@@ -22,7 +23,7 @@ export function baseMeta({
     { property: 'og:title', content: titleText },
     { property: 'og:site_name', content: name },
     { property: 'og:type', content: 'website' },
-    { property: 'og:url', content: url },
+    { property: 'og:url', content: `${url}${path}` },
     { property: 'og:description', content: description },
     { property: 'twitter:card', content: 'summary_large_image' },
     { property: 'twitter:description', content: description },
