@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { casaPages, loops } from '~/media';
+import { CASA_PRODUCT_PAGES } from '~/media-pages';
 import styles from './pdp-viewer.module.css';
 import { frameWidthWrong, frameZoomSupported } from '../frame-zoom';
 import { DeviceStatus, SafariBar } from '../device-status';
@@ -24,7 +25,7 @@ const MODES = [
     'Scroll it yourself',
     'Live: the real store page, running. Scroll it, tap the gallery, open the cart.',
   ],
-  ['watch', 'Watch a tour', 'Recorded: each page scrolls itself, top to bottom.'],
+  ['watch', 'Watch a tour', 'Recorded: a guided tour of each page, its photos, options, features and questions.'],
 ];
 
 // The scroll cue's nudge: how far the page dips (a share of the screen's height), and when
@@ -931,6 +932,17 @@ export function PdpViewer({ active = true }) {
             </button>
           ))}
         </div>
+        {CASA_PRODUCT_PAGES > casaPages.length && (
+          // Beside the tabs, not one of them: the rest of the store's product pages
+          <a
+            className={styles.more}
+            href="https://casadilumo.com/collections/all"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            +{CASA_PRODUCT_PAGES - casaPages.length} more product pages on the store
+          </a>
+        )}
         <div className={styles.modes} role="group" aria-label="View">
           {MODES.map(([value, label, hint]) => (
             <button

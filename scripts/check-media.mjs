@@ -20,6 +20,8 @@ const isLaptopLoop = path => /^\/media\/(casa-laptop|mais|iris|clipper|pipeline-
 // Whole-page passes: Casa's pages, Chronolex's (scripts/capture-chronolex.mjs) and the
 // Pipeline channel's (scripts/capture-pipeline-laptop.mjs)
 const isCasa = path => /^\/media\/(casa-(laptop|phone)|casa-home\/.*|mais|pipeline-laptop)(-small)?\./.test(path);
+// Watch mode's tours (scripts/capture-casa-tours.mjs): up to 44 s each, under the Casa limit
+const isTour = path => /^\/media\/casa\/[a-z0-9-]+-(desktop|mobile)\.(webm|mp4)$/.test(path);
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 
 // app/media.js imports JSON, which plain Node ESM cannot do without attributes, so load it through Vite.
@@ -82,7 +84,7 @@ for (const path of new Set(files)) {
   }
   if (!/\.(webm|mp4)$/.test(path)) continue;
   const bytes = statSync(file).size;
-  const limit = isCasa(path) ? CASA_LIMIT : LIMIT;
+  const limit = isCasa(path) || isTour(path) ? CASA_LIMIT : LIMIT;
   if (bytes >= limit) fail(`${path} is ${bytes} bytes (limit ${limit})`);
   const seconds = Number(
     execFileSync(ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], {
@@ -92,7 +94,7 @@ for (const path of new Set(files)) {
   // The Telegram review clip is trimmed to its motion (a long still hold at the loop seam
   // read as a stopped screen), so it may run a little under the usual 8 s
   const isTelegram = /pipeline-telegram-real\./.test(path);
-  const [low, high] = isCasa(path) ? [15, 40] : isTelegram ? [6, 12] : [8, 12];
+  const [low, high] = isTour(path) ? [15, 45] : isCasa(path) ? [15, 40] : isTelegram ? [6, 12] : [8, 12];
   if (!(seconds >= low && seconds <= high)) fail(`${path} is ${seconds.toFixed(1)} s (need ${low}-${high})`);
 
   // Phone clips (portrait): the page must fill the frame. A recording at the wrong scale leaves
@@ -172,6 +174,16 @@ for (const page of media.casaPages) {
     }
     if (blank.length) fail(`${page.handle} ${kind} has blank bands: ${blank.join(', ')}`);
   }
+}
+
+// Watch mode plays a page's laptop and phone tours in step: they must last the same
+for (const page of media.casaPages) {
+  const [laptop, phone] = [page.desktop.mp4, page.mobile.mp4].map(path => `${publicDir}${path}`);
+  if (!existsSync(laptop) || !existsSync(phone)) continue;
+  const [a, b] = [laptop, phone].map(file =>
+    Number(execFileSync(ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], { encoding: 'utf8' }))
+  );
+  if (Math.abs(a - b) > 0.1) fail(`${page.handle}: laptop tour ${a.toFixed(2)} s, phone tour ${b.toFixed(2)} s (must match)`);
 }
 
 if (failures) process.exit(1);
