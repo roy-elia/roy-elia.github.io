@@ -26,4 +26,13 @@ describe('PdpViewer ids', () => {
     expect(tab).toContain(`id="${labelledBy}"`);
     expect(tab).toContain(`aria-controls="${panelId}"`);
   });
+
+  it('links the store pages beyond the five, outside the tabs', () => {
+    const html = renderToString(<PdpViewer />);
+    const tablist = html.match(/<div[^>]*role="tablist"[^>]*>[\s\S]*?<\/div>/)[0];
+    expect(tablist).not.toContain('<a');
+    const link = html.match(/<a[^>]*href="https:\/\/casadilumo\.com\/collections\/all"[^>]*>([\s\S]*?)<\/a>/);
+    expect(link[1].replace(/<!-- -->/g, '')).toBe('+126 more product pages on the store');
+    expect(link[0]).toContain('rel="noopener noreferrer"');
+  });
 });

@@ -3,8 +3,9 @@
 // CRF only steps up (by 2, max 3 retries) if a clip is over 2.5 MB. Keyframes every 2 s so a
 // loop starts and seeks fast; MP4s carry +faststart. Posters are the first frame, taken from
 // the source (not the compressed clip) at full size, JPEG q85 without chroma subsampling.
-// The Casa clips are the exception: a ~27 s pass down a whole page, made from the captures,
-// under 4 MB (ONLY_CASA=1 stops after them, LOOPS_ONLY=1 makes only the home page's playlist).
+// The Casa clips are the exception, under 4 MB each: Watch mode's tours (scripts/capture-casa-tours.mjs)
+// and the home page's ~27 s passes down a whole page, made from the captures (ONLY_CASA=1 stops
+// after them, LOOPS_ONLY=1 makes only the home page's playlist, TOURS_ONLY=1 only the tours).
 // Roy's real Mac clips (media-src/<id>-real.mov) win over the scripted loops when present.
 // media-src/pipeline-telegram-real.mov (the Telegram review flow) is encoded on its own.
 // It also (re)writes the 720 px copies of the Casa desktop captures, and last the 960 px phone
@@ -185,10 +186,11 @@ const footageLoopStart = { iris: 5, clipper: 43 };
 const realOnly = { 'pipeline-telegram': PHONE };
 const done = [];
 
-// 1. Casa clips: one continuous pass down the whole product page, top to bottom, panned
-// across the 2x banded capture (scripts/casa-tiles.mjs), not a screen recording: every
-// frame is sharp, the motion is exactly even, and the store is not visited again.
-// Each clip holds the top, eases down the page at a calm pace, holds the end, and loops.
+// 1. Casa clips. Watch mode plays each page's tour (casaTour, below). The home page's devices
+// play one continuous pass down the whole product page, top to bottom, panned across the 2x
+// banded capture (scripts/casa-tiles.mjs), not a screen recording: every frame is sharp, the
+// motion is exactly even, and the store is not visited again. Each pass holds the top, eases
+// down the page at a calm pace, holds the end, and loops.
 const CASA_FPS = 30;
 const CASA_HOLD = 1.5; // seconds at the top and at the bottom
 const CASA_MOVE = 24; // seconds from the top to the bottom, the same for laptop and phone
@@ -234,6 +236,56 @@ async function casaPan(handle, kind, [w, h], base, poster = false) {
   console.log(`${base.replace(outDir, '')}: ${lines.join(', ')}, ${duration(`${base}.mp4`).toFixed(1)} s, ${pageHeight} px page`);
 }
 
+// Watch mode's clip of a page: its tour (scripts/capture-casa-tours.mjs, a near-lossless
+// master at the final size), under CASA_LIMIT. Laptop and phone tours of a page last the same.
+const TOUR_KINDS = { desktop: LAPTOP_LOOP, mobile: PHONE };
+function casaTour(handle, kind, base) {
+  const master = `${srcDir}casa/${handle}-${kind}-tour.mp4`;
+  if (!existsSync(master)) {
+    console.warn(`missing ${master.replace(srcDir, 'media-src/')}: run scripts/capture-casa-tours.mjs`);
+    return;
+  }
+  const [w, h] = TOUR_KINDS[kind];
+  const input = ['-y', '-v', 'error', '-i', master, '-vf', `scale=${w}:${h}:flags=lanczos,format=yuv420p`, '-r', String(CASA_FPS)];
+  const lines = [];
+  for (const [codec, ext] of [['vp9', 'webm'], ['h264', 'mp4']]) {
+    const out = `${base}.${ext}`;
+    // Quality first (as the passes); a page of detailed photos can still be over the limit at
+    // the last step, and is then encoded in two passes to just under it instead
+    const tries = codec === 'vp9' ? [32, 34, 36, 38] : [24, 26, 28, 30];
+    let done = null;
+    for (const crf of tries) {
+      execFileSync(ffmpeg, [...input, ...encoderArgs(codec, crf, CASA_FPS, 4), out], { stdio: 'inherit' });
+      const bytes = statSync(out).size;
+      if (bytes <= CASA_LIMIT) {
+        done = { bytes, how: `CRF ${crf}` };
+        break;
+      }
+      console.warn(`  ${out} is ${bytes} bytes at CRF ${crf}; retrying`);
+    }
+    for (const share of done ? [] : [0.93, 0.85]) {
+      const kbps = Math.floor((CASA_LIMIT * share * 8) / duration(master) / 1000);
+      const rate = ['-b:v', `${kbps}k`, ...(codec === 'vp9' ? ['-minrate', '0', '-maxrate', `${kbps * 2}k`] : [])];
+      // The codec settings without their quality target (-crf, and VP9's -b:v 0)
+      const args = [];
+      const withQuality = encoderArgs(codec, 0, CASA_FPS, 4);
+      for (let i = 0; i < withQuality.length; i++) {
+        if (withQuality[i] === '-crf' || withQuality[i] === '-b:v') i++;
+        else args.push(withQuality[i]);
+      }
+      const log = `${srcDir}casa/${handle}-${kind}-${codec}-2pass`;
+      execFileSync(ffmpeg, [...input, ...args, ...rate, '-pass', '1', '-passlogfile', log, '-f', 'null', '/dev/null'], { stdio: 'inherit' });
+      execFileSync(ffmpeg, [...input, ...args, ...rate, '-pass', '2', '-passlogfile', log, out], { stdio: 'inherit' });
+      const bytes = statSync(out).size;
+      if (bytes <= CASA_LIMIT) done = { bytes, how: `2-pass ${kbps} kbps` };
+      if (done) break;
+    }
+    if (!done) throw new Error(`${out} is still over ${CASA_LIMIT} bytes`);
+    lines.push(`${ext} ${(done.bytes / 1024).toFixed(0)} KB (${done.how})`);
+  }
+  console.log(`${base.replace(outDir, '')}: ${lines.join(', ')}, ${duration(`${base}.mp4`).toFixed(1)} s`);
+}
+
 // The phone copies, step 4: run after every step that may have rewritten a loop
 function encodeSmallLoops(filter = () => true) {
   for (const base of smallLoopBases.filter(filter)) {
@@ -257,15 +309,14 @@ const casaTiles = readTiles();
 const onlyHandles = process.env.HANDLES ? process.env.HANDLES.split(',') : null;
 for (const [handle] of only ? [] : casaHandles) {
   if (onlyHandles && !onlyHandles.includes(handle)) continue;
-  for (const [kind, size] of [['desktop', LAPTOP], ['mobile', PHONE]]) {
-    if (!casaTiles[handle]?.[kind]?.length) {
-      console.warn(`missing tiles for ${handle} ${kind}: run scripts/capture-casa.mjs`);
-      continue;
-    }
-    // Watch mode: each page's own pass
-    if (!process.env.LOOPS_ONLY) await casaPan(handle, kind, size, `${outDir}casa/${handle}-${kind}`);
+  // Watch mode: each page's own tour
+  for (const kind of ['desktop', 'mobile']) {
+    if (!process.env.LOOPS_ONLY) casaTour(handle, kind, `${outDir}casa/${handle}-${kind}`);
   }
 }
+
+// TOURS_ONLY=1 stops after Watch mode's clips
+if (process.env.TOURS_ONLY) process.exit(0);
 
 // 2. The home page's laptop and phone: each product page the whole way down, one after
 // another (app/media.js plays them as a playlist, back to the first after the last).
