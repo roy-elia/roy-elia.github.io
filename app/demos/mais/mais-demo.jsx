@@ -100,9 +100,6 @@ export function QuickTry() {
         </div>
         <div className={styles.site}>
           <h2 className={styles.title}>
-            <span className={styles.badge} aria-hidden>
-              ✦
-            </span>
             Interactive Demo
           </h2>
           <div className={styles.card}>

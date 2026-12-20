@@ -91,7 +91,7 @@ function ShortCard({ short, rank, current, isNew, onPlay }) {
             New
           </span>
         )}
-        {short.embeddable === false && <span className={styles.ytOnly}>YouTube ↗</span>}
+        {short.embeddable === false && <span className={styles.ytOnly}>YouTube</span>}
       </span>
       <span className={styles.cardTitle}>{short.title}</span>
       <span className={styles.cardViews}>
@@ -276,7 +276,7 @@ function YouTubeOnly({ item }) {
           target="_blank"
           rel="noreferrer"
         >
-          Watch on YouTube ↗
+          Watch on YouTube
         </a>
       </div>
     </div>
@@ -318,7 +318,7 @@ function Player({ queue, index, label, frame, onStep, onClose }) {
       aria-label={`Playing ${item.title}`}
     >
       <button ref={closeRef} type="button" className={styles.close} onClick={onClose}>
-        <span aria-hidden>←</span> Back to channel
+        Back to channel
       </button>
       <div className={styles.stage} data-wide={wide || undefined}>
         <div className={styles.viewer}>
@@ -351,7 +351,7 @@ function Player({ queue, index, label, frame, onStep, onClose }) {
             target="_blank"
             rel="noreferrer"
           >
-            Watch on YouTube ↗
+            Watch on YouTube
           </a>
         </div>
       </div>
@@ -408,7 +408,7 @@ function PollPost({ post }) {
                 target="_blank"
                 rel="noreferrer"
               >
-                Vote on YouTube ↗
+                Vote on YouTube
               </a>
             </p>
           </>
@@ -601,7 +601,7 @@ export function ChannelPage({ active = true, published = null }) {
             target="_blank"
             rel="noreferrer"
           >
-            Open on YouTube ↗
+            Open on YouTube
           </a>
         </div>
       </header>
@@ -708,7 +708,7 @@ export function ChannelPage({ active = true, published = null }) {
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Watch on YouTube ↗
+                  Watch on YouTube
                 </a>
               </div>
             </section>
@@ -897,7 +897,7 @@ export function ChannelPage({ active = true, published = null }) {
                 className={styles.backLink}
                 onClick={() => setPlaylistId(null)}
               >
-                ← All playlists
+                All playlists
               </button>
               <span className={styles.playlistCover}>
                 <Thumb id={playlist.cover} size="large" eager />

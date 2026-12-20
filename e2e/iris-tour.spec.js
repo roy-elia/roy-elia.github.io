@@ -108,7 +108,7 @@ test('the Iris tour visits all three wheels and does one thing on each', async (
   await dropOn(page, 'Zip');
   await page.keyboard.up('Control');
   // The end points at the real app
-  await expect(coach).toContainText('That’s Iris');
+  await expect(coach).toContainText('That’s the Iris tour');
   await expect(ring).toHaveAttribute('data-target', '[data-coach="watch"]');
 
   // Hide tips brings the old one-line hint back

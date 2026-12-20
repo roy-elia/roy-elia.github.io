@@ -42,7 +42,6 @@ import {
   removeLights,
   createRenderer,
 } from '~/utils/three';
-import { ModelAnimationType } from './device-models';
 import {
   canRender,
   countRender,
@@ -81,11 +80,6 @@ const nearViewportOptions = { rootMargin: '50%' };
 const compileCamera = new PerspectiveCamera();
 // Module constant: inline options would recreate the observer on every render
 const inViewportOptions = { threshold: 0.2 };
-// The reveal (a phone springing up, a lid swinging open): about critically damped, so it
-// settles in ~0.75 s with no visible overshoot. The old overdamped springs (k 60-80,
-// c 20) crept in for 1.2-1.7 s after a 1 s wait, and a demo opened before they settled
-// fell back to a plain fade instead of the dive. Devices start 150 ms apart.
-const revealStagger = 150;
 // A screen recording plays only once its device reaches the middle of the window
 // (the project has been scrolled to), not while it is still entering at an edge
 const playZoneOptions = { rootMargin: '-30% 0px -30% 0px' };
@@ -1225,7 +1219,6 @@ export const Model = forwardRef(function Model(
           renderer={renderer}
           modelGroup={modelGroup}
           show={show}
-          showDelay={showDelay}
           renderFrame={renderFrame}
           requestScreenRender={requestScreenRender}
           container={container}
@@ -1257,13 +1250,11 @@ const Device = ({
   index,
   screenNodes,
   introDone,
-  showDelay,
   setLoaded,
   onLoad,
   show,
 }) => {
   const [loadDevice, setLoadDevice] = useState();
-  const reduceMotion = useReducedMotion();
   const placeholderScreen = useRef();
   const screenNode = useRef();
   const statusTint = useRef();
@@ -1368,7 +1359,6 @@ const Device = ({
     const load = async () => {
       const { texture, position, url } = model;
       let loadFullResTexture;
-      let playAnimation;
 
       // The sharp still is fetched and decoded now, while the scene is mounted a viewport
       // ahead, not once the device is on screen: decoded on reveal, it left the screen
@@ -1485,74 +1475,11 @@ const Device = ({
 
       if (model.scale) gltf.scene.scale.setScalar(model.scale);
 
-      if (reduceMotion) {
-        gltf.scene.position.set(...targetPosition.toArray());
-      }
+      // Each device loads at rest, where it stays: no spring up or lid swing as its
+      // section scrolls in
+      gltf.scene.position.set(...targetPosition.toArray());
 
-      // Simple slide up animation
-      if (model.animation === ModelAnimationType.SpringUp) {
-        playAnimation = () => {
-          const startPosition = new Vector3(
-            targetPosition.x,
-            targetPosition.y - 1,
-            targetPosition.z
-          );
-
-          gltf.scene.position.set(...startPosition.toArray());
-
-          animate(startPosition.y, targetPosition.y, {
-            type: 'spring',
-            delay: (revealStagger * index + showDelay) / 1000,
-            stiffness: 120,
-            damping: 22,
-            mass: 1,
-            restSpeed: 0.0001,
-            restDelta: 0.0001,
-            onUpdate: value => {
-              gltf.scene.position.y = value;
-              // The spring's long tail is invisible: settled enough to dive into
-              if (Math.abs(value - targetPosition.y) < 0.002) introDone.current[index] = true;
-              renderFrame();
-            },
-            onComplete: () => {
-              introDone.current[index] = true;
-            },
-          });
-        };
-      }
-
-      // Swing the laptop lid open
-      if (model.animation === ModelAnimationType.LaptopOpen) {
-        playAnimation = () => {
-          const frameNode = gltf.scene.children.find(
-            node => node.name === MeshType.Frame
-          );
-          const startRotation = new Vector3(MathUtils.degToRad(90), 0, 0);
-          const endRotation = new Vector3(0, 0, 0);
-
-          gltf.scene.position.set(...targetPosition.toArray());
-          frameNode.rotation.set(...startRotation.toArray());
-
-          return animate(startRotation.x, endRotation.x, {
-            type: 'spring',
-            delay: (revealStagger * index + showDelay + revealStagger) / 1000,
-            stiffness: 150,
-            damping: 24,
-            restSpeed: 0.0001,
-            restDelta: 0.0001,
-            onUpdate: value => {
-              frameNode.rotation.x = value;
-              if (Math.abs(value - endRotation.x) < 0.003) introDone.current[index] = true;
-              renderFrame();
-            },
-            onComplete: () => {
-              introDone.current[index] = true;
-            },
-          });
-        };
-      }
-
-      return { loadFullResTexture, playAnimation };
+      return { loadFullResTexture };
     };
 
     setLoadDevice({ start: load });
@@ -1578,36 +1505,25 @@ const Device = ({
 
   useEffect(() => {
     if (!loadDevice || !show) return;
-    let animation;
 
     const onModelLoad = async () => {
       shown.resolve();
       loading.current ??= loadDevice.start();
-      const { loadFullResTexture, playAnimation } = await loading.current;
+      const { loadFullResTexture } = await loading.current;
 
       setLoaded(true);
       onLoad?.();
 
-      if (!reduceMotion && playAnimation) {
-        animation = playAnimation();
-      } else {
-        introDone.current[index] = true;
-      }
+      introDone.current[index] = true;
+      renderFrame();
 
       await loadFullResTexture();
-
-      if (reduceMotion) {
-        renderFrame();
-      }
+      renderFrame();
     };
 
     startTransition(() => {
       onModelLoad();
     });
-
-    return () => {
-      animation?.stop();
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadDevice, show]);
 

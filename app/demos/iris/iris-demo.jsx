@@ -8,7 +8,7 @@ import { KEYMAPS, useKeymap } from './keymap';
 import { KINDS } from './wheel-data';
 import styles from './iris-demo.module.css';
 
-// The recording's player is only needed on "Watch the real app": it loads after the first screen, in idle time
+// The recording's player is only needed on "Watch it on a Mac": it loads after the first screen, in idle time
 const loadPlayer = () =>
   Promise.all([import('./footage-player'), import('./footage')]).then(([player, footage]) => ({
     default: function IrisPlayer(props) {
@@ -222,7 +222,7 @@ export function irisCoach(tour, { touch, keymap = KEYMAPS.mac }) {
       return { ...base, target: '[data-coach="files"]', ring: false, title: 'Select a few files', body: touch ? 'Tap one, then another.' : `Drag a box, or press ${keymap.selectAll}.` };
     default:
       // The end leads somewhere: the real app doing the same things
-      return { ...base, target: '[data-coach="watch"]', title: 'That’s Iris', body: 'Now watch the real app.' };
+      return { ...base, target: '[data-coach="watch"]', title: 'That’s the Iris tour', body: 'Now watch it running on a Mac.' };
   }
 }
 
@@ -254,8 +254,8 @@ function useReducedMotion() {
 
 /**
  * Iris, rebuilt in HTML and SVG inside the laptop: drag a file and pick a format on the
- * radial wheel. The geometry, formats and colours come from the app's source; "Watch the
- * real app" plays a recording of the real thing.
+ * radial wheel. The geometry, formats and colours come from the app's source; "Watch it on a
+ * Mac" plays a recording of the app itself.
  */
 // The browser's full screen, with the webkit-prefixed calls iPad Safari still needs
 function fullscreenApi(el) {
@@ -278,7 +278,7 @@ export default function IrisDemo({ project }) {
   // A press of Convert, Tools or Actions: the desktop opens that wheel over the selection
   const [request, setRequest] = useState(null);
   const links = project?.links ?? [];
-  // The player's code once the first screen is up, so "Watch the real app" opens at once
+  // The player's code once the first screen is up, so "Watch it on a Mac" opens at once
   useEffect(() => {
     const idle = window.requestIdleCallback ?? (fn => setTimeout(fn, 1500));
     const cancel = window.cancelIdleCallback ?? clearTimeout;
@@ -435,7 +435,7 @@ export default function IrisDemo({ project }) {
             aria-pressed={view === 'real'}
             onClick={() => setView('real')}
           >
-            Watch the real app
+            Watch it on a Mac
           </button>
         </div>
         {view === 'try' && canFull && (
@@ -461,7 +461,7 @@ export default function IrisDemo({ project }) {
           <Suspense fallback={null}>
             <LazyPlayer
               title="Iris"
-              label="A screen recording of the real app on a Mac."
+              label="A screen recording of the app on a Mac."
               chapters={chapters}
               captions={captions}
               focus={focus}

@@ -183,7 +183,7 @@ test.describe('iris', () => {
 
   test('iris keeps the real footage one click away, with chapters', async ({ page }) => {
     await page.goto('/demo/iris');
-    await page.getByRole('button', { name: 'Watch the real app' }).click();
+    await page.getByRole('button', { name: 'Watch it on a Mac' }).click();
     const video = page.locator('video');
     await expect(video).toHaveAttribute('poster', /\/media\/iris-footage\.jpg/);
     const list = page.getByRole('list', { name: 'Chapters' });

@@ -21,7 +21,7 @@ const pages = [
   ['Calini Coffee Table', 'https://casadilumo.com/products/calini-coffee-table'],
 ];
 
-const LINK = 'Open on casadilumo.com ↗';
+const LINK = 'Open on casadilumo.com';
 
 // The live pages pull the theme from the store's CDN: keep the tests off the network
 test.beforeEach(async ({ page }) => {
@@ -206,7 +206,7 @@ test('two views, each saying what it is', async ({ page }) => {
   await expect(views).toHaveText(['Scroll it yourself', 'Watch a tour']);
   const hint = page.locator('[data-mode-hint]');
   await expect(views.first()).toHaveAttribute('aria-pressed', 'true');
-  await expect(hint).toContainText('real store page');
+  await expect(hint).toContainText('store page itself');
   await views.last().click();
   await expect(views.last()).toHaveAttribute('aria-pressed', 'true');
   await expect(hint).toContainText('scrolls itself');

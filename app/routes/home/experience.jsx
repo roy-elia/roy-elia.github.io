@@ -1,7 +1,6 @@
 import { cssProps } from '~/utils/style';
 import { Button } from '~/components/button';
 import { DecoderText } from '~/components/decoder-text';
-import { Divider } from '~/components/divider';
 import { Heading } from '~/components/heading';
 import { Section } from '~/components/section';
 import { Text } from '~/components/text';
@@ -28,19 +27,8 @@ export const Experience = ({ id, visible, sectionRef }) => {
       <Transition in={visible || focused} timeout={0}>
         {({ visible, nodeRef }) => (
           <div className={styles.content} ref={nodeRef}>
-            <div className={styles.tag} aria-hidden>
-              <Divider
-                notchWidth="64px"
-                notchHeight="8px"
-                collapsed={!visible}
-                collapseDelay={1000}
-              />
-              <div className={styles.tagText} data-visible={visible}>
-                Experience
-              </div>
-            </div>
             <Heading className={styles.title} data-visible={visible} level={3} id={titleId}>
-              <DecoderText text="Where I've worked" start={visible} delay={200} />
+              <DecoderText text="Experience" start={visible} delay={200} />
             </Heading>
             <ul className={styles.list}>
               {experience.map((job, index) => (
@@ -74,7 +62,7 @@ export const Experience = ({ id, visible, sectionRef }) => {
               ))}
             </ul>
             <div className={styles.resume} data-visible={visible}>
-              <Button secondary href={resumeUrl} target="_blank" icon="arrow-right">
+              <Button secondary href={resumeUrl} target="_blank">
                 View full résumé
               </Button>
             </div>

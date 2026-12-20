@@ -563,13 +563,13 @@ test('no home scene draws while a demo is open, the intro sphere included', asyn
   await expect.poll(async () => (await draws()).sphere).toBeGreaterThan(after.sphere);
 });
 
-test('the Iris recreation has one "watch the real app" toggle, its own', async ({ page }) => {
+test('the Iris recreation has one "watch it on a Mac" toggle, its own', async ({ page }) => {
   await page.goto('/');
   await device(page, 'iris').scrollIntoViewIfNeeded();
   await device(page, 'iris').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('button', { name: /^aurora\.png/ })).toBeVisible({ timeout: 10000 });
-  await expect(dialog.getByRole('button', { name: 'Watch the real app' })).toHaveCount(1);
+  await expect(dialog.getByRole('button', { name: 'Watch it on a Mac' })).toHaveCount(1);
 });
 
 async function openPipeline(page) {
@@ -619,7 +619,7 @@ test('the pipeline demo: the bot’s review on the phone, the channel on the lap
   await laptop.getByRole('button', { name: 'Popular' }).click();
   const ytOnly = laptop.locator('li a[href*="youtube.com/shorts/_8yxdsOK3uY"]');
   await expect(ytOnly).toHaveAttribute('target', '_blank');
-  await expect(ytOnly).toContainText('YouTube ↗');
+  await expect(ytOnly).toContainText('YouTube');
   await expect(player).toHaveCount(0);
   await expect(dialog).toHaveAttribute('data-phase', 'open');
   // Every tab has its own content

@@ -72,7 +72,7 @@ describe('Iris tour', () => {
     expect(tourStep(tour).index).toBe(-1);
     // The end points at the real app
     expect(desk(tour).target).toBe('[data-coach="watch"]');
-    expect(desk(tour).title).toBe('That’s Iris');
+    expect(desk(tour).title).toBe('That’s the Iris tour');
   });
 
   it('the Tools step glows Compress once the Tools wheel is up', () => {

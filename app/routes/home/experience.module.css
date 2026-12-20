@@ -47,44 +47,8 @@
   }
 }
 
-.tag {
-  margin-bottom: 40px;
-  width: 100%;
-  display: grid;
-  grid-template-columns: var(--space4XL) 1fr;
-  gap: 12px;
-  align-items: center;
-}
-
-.tagText {
-  font-size: var(--fontSizeBodyS);
-  font-weight: var(--fontWeightMedium);
-  color: var(--primary);
-  opacity: 0;
-  transition-property: opacity;
-  transition-timing-function: var(--bezierFastoutSlowin);
-  transition-duration: var(--durationM);
-  transition-delay: 0.3s;
-
-  &[data-visible='true'] {
-    opacity: 1;
-  }
-}
-
 .title {
   margin-bottom: var(--space2XL);
-  opacity: 0;
-  transition: opacity var(--durationXL) var(--bezierFastoutSlowin) var(--durationM);
-
-  @media (--mediaUseMotion) {
-    transform: translate3d(0, var(--spaceL), 0);
-    transition-property: transform, opacity;
-  }
-
-  &[data-visible='true'] {
-    transform: none;
-    opacity: 1;
-  }
 }
 
 .list {
@@ -101,19 +65,6 @@
   padding: var(--spaceXL) 0;
   border-top: 1px solid currentColor;
   border-top-color: color-mix(in oklch, var(--textLight) 30%, transparent);
-  opacity: 0;
-  /* Rows rise in one after another, on the same curve as the project sections */
-  transition: opacity var(--durationXL) var(--bezierFastoutSlowin) var(--delay, var(--durationL));
-
-  @media (--mediaUseMotion) {
-    transform: translate3d(0, var(--spaceM), 0);
-    transition-property: transform, opacity;
-  }
-
-  &[data-visible='true'] {
-    transform: none;
-    opacity: 1;
-  }
 
   @media (--mediaTablet) {
     grid-template-columns: 100%;
@@ -147,12 +98,6 @@
 
 .resume {
   margin-top: var(--spaceXL);
-  opacity: 0;
-  transition: opacity var(--durationXL) var(--bezierFastoutSlowin) var(--durationL);
-
-  &[data-visible='true'] {
-    opacity: 1;
-  }
 }
 
 /* Touch: at least 44px to tap, without drawing anything bigger. The pseudo-element is part
@@ -172,7 +117,6 @@
 }
 
 @media (--mediaMobile) {
-  .tagText,
   .dates {
     font-size: 1rem;
   }

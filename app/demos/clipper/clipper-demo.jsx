@@ -20,7 +20,7 @@ export const chapters = [
 ];
 
 export const captions = [
-  { start: 0, end: 6.5, text: 'A real Mac, real TextEdit: copy the first line with ⌘C.' },
+  { start: 0, end: 6.5, text: 'Recorded on a Mac in TextEdit: copy the first line with ⌘C.' },
   { start: 6.5, end: 11.5, text: 'Press ⇧⌘V, type "ship", press Return: it pastes after Title.' },
   { start: 11.5, end: 22.0, text: 'Copy a link, a colour, some code and an API token.' },
   { start: 22.0, end: 25.5, text: 'The token is caught as a secret: masked, and hidden from the shelf.' },
@@ -55,7 +55,7 @@ function ModeSwitch({ real, onChange }) {
         Try it
       </button>
       <button type="button" className={frames.mode} aria-pressed={real} onClick={() => onChange(true)}>
-        Watch the real app
+        Watch it on a Mac
       </button>
     </div>
   );
@@ -76,7 +76,7 @@ export default function ClipperDemo({ project, active = true }) {
       {real ? (
         <FootagePlayer
           title="Clipper"
-          label="A screen recording of the real app on a Mac."
+          label="A screen recording of the app on a Mac."
           clip={clipperClip}
           chapters={chapters}
           captions={captions}

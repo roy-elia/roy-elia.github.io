@@ -162,7 +162,7 @@ export default function PipelineDemo({ active = true }) {
           {autoplay ? 'Pause' : 'Play'}
         </button>
         <a className={frames.cta} href={CHANNEL.url} target="_blank" rel="noreferrer">
-          Open {CHANNEL.handle} ↗
+          Open {CHANNEL.handle}
         </a>
       </div>
     </div>

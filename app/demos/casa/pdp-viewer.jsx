@@ -22,7 +22,7 @@ const MODES = [
   [
     'live',
     'Scroll it yourself',
-    'Live: the real store page, running. Scroll it, tap the gallery, open the cart.',
+    'Live: the store page itself, running. Scroll it, tap the gallery, open the cart.',
   ],
   ['watch', 'Watch a tour', 'Recorded: each page scrolls itself, top to bottom.'],
 ];
@@ -1044,7 +1044,7 @@ export function PdpViewer({ active = true }) {
                     onPointerEnter={() => warmUp(next)}
                   >
                     <span className={styles.upNextLabel}>Next product</span>
-                    {next.name} →
+                    {next.name}
                   </button>
                 )}
               </div>
@@ -1095,7 +1095,7 @@ export function PdpViewer({ active = true }) {
           target="_blank"
           rel="noopener noreferrer"
         >
-          Open on casadilumo.com ↗
+          Open on casadilumo.com
         </a>
         {casaPages.length > 1 && (
           <button
@@ -1105,7 +1105,7 @@ export function PdpViewer({ active = true }) {
             onClick={() => select(index + 1)}
             onPointerEnter={() => warmUp(next)}
           >
-            Next: {next.name} →
+            Next: {next.name}
           </button>
         )}
         {page.note != null && (

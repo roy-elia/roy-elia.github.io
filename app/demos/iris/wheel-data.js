@@ -179,7 +179,7 @@ const AUDIO_TOOLS = [
   tool('Visualizer', 'speed', { suffix: ' visualizer', ext: 'mp4', op: 'Visualizer' }),
   metadata,
   tool('Transcribe', 'captions', { ext: 'txt', op: 'Transcribe' }),
-  tool('Summarize', 'sparkle', { opens: 'summarize' }),
+  tool('Summarize', 'summary', { opens: 'summarize' }),
 ];
 
 // Word and text files: the app's document formats; its page tools are for PDFs
@@ -200,7 +200,7 @@ const DOCUMENT_TOOLS = [
   pdfsOnly('Compress', 'compress'),
   pdfsOnly('Merge', 'stack'),
   metadata,
-  tool('Summarize', 'sparkle', { opens: 'summarize' }),
+  tool('Summarize', 'summary', { opens: 'summarize' }),
   tool('Rename', 'cursor', { opens: 'rename' }),
 ];
 const IMAGE_TOOLS = [
@@ -245,7 +245,7 @@ const VIDEO_TOOLS = [
   tool('Subtitles', 'captions', { opens: 'subtitles' }),
   metadata,
   tool('Transcribe', 'captions', { ext: 'txt', op: 'Transcribe' }),
-  tool('Summarize', 'sparkle', { opens: 'summarize' }),
+  tool('Summarize', 'summary', { opens: 'summarize' }),
 ];
 
 const PDF_TOOLS = [
@@ -260,7 +260,7 @@ const PDF_TOOLS = [
     merges: 'Merged.pdf',
   }),
   metadata,
-  tool('Summarize', 'sparkle', { opens: 'summarize' }),
+  tool('Summarize', 'summary', { opens: 'summarize' }),
   tool('Rename', 'cursor', { opens: 'rename' }),
 ];
 

@@ -78,7 +78,7 @@ export default function Demo() {
       }}
     >
       <Link to="/" className={styles.home} data-demo-home>
-        <span aria-hidden>← </span>Roy Elia
+        Roy Elia
       </Link>
       <Suspense fallback={<Loader center />}>
         <Component project={project} />

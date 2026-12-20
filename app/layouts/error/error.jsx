@@ -100,22 +100,18 @@ export function Error({ error }) {
                 {flatlined ? (
                   <Button
                     secondary
-                    iconHoverShift
                     className={styles.button}
                     data-visible={visible}
                     href="https://www.youtube.com/watch?v=EuQzHGcsjlA"
-                    icon="chevron-right"
                   >
                     Emotional support
                   </Button>
                 ) : (
                   <Button
                     secondary
-                    iconHoverShift
                     className={styles.button}
                     data-visible={visible}
                     href="/"
-                    icon="chevron-right"
                   >
                     Back to homepage
                   </Button>

@@ -2,7 +2,7 @@
 
 const paths = {
   search: <><circle cx="7" cy="7" r="4.6" /><path d="m10.4 10.4 3.6 3.6" /></>,
-  sparkles: <path d="M8 2.2 9.3 6.7 13.8 8 9.3 9.3 8 13.8 6.7 9.3 2.2 8 6.7 6.7Z M12.8 1.6l.5 1.5 1.5.5-1.5.5-.5 1.5-.5-1.5-1.5-.5 1.5-.5Z" />,
+  bulb: <><path d="M5.7 10.3a4.1 4.1 0 1 1 4.6 0c-.5.4-.8.9-.8 1.5v.4h-3v-.4c0-.6-.3-1.1-.8-1.5Z" /><path d="M6.6 14.2h2.8" /></>,
   filter: <path d="M2.5 4.5h11M4.5 8h7M6.5 11.5h3" />,
   history: <><path d="M3.2 8a4.8 4.8 0 1 0 1.4-3.4" /><path d="M2.6 2.8v2.4H5" /><path d="M8 5.4V8l1.8 1.3" /></>,
   folder: <path d="M2.2 4.6c0-.7.5-1.2 1.2-1.2h2.8l1.3 1.4h5.1c.7 0 1.2.5 1.2 1.2v5.8c0 .7-.5 1.2-1.2 1.2H3.4c-.7 0-1.2-.5-1.2-1.2Z M2.2 6.2h11.6" />,
@@ -24,7 +24,7 @@ const paths = {
 };
 
 export function Icon({ name, className, filled = false }) {
-  const fillShapes = name === 'more' || name === 'sparkles' || (filled && name !== 'filter');
+  const fillShapes = name === 'more' || (filled && name !== 'filter');
   return (
     <svg
       className={className}
@@ -34,7 +34,7 @@ export function Icon({ name, className, filled = false }) {
       aria-hidden="true"
       focusable="false"
       fill={fillShapes ? 'currentColor' : 'none'}
-      stroke={name === 'more' || name === 'sparkles' ? 'none' : 'currentColor'}
+      stroke={name === 'more' ? 'none' : 'currentColor'}
       strokeWidth="1.3"
       strokeLinecap="round"
       strokeLinejoin="round"

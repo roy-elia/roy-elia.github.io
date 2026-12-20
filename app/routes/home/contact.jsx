@@ -51,7 +51,7 @@ export const Contact = ({ id, visible, sectionRef }) => {
               <Button secondary href={`https://github.com/${config.github}`} icon="github">
                 GitHub
               </Button>
-              <Button secondary href={resumeUrl} target="_blank" icon="arrow-right">
+              <Button secondary href={resumeUrl} target="_blank">
                 Résumé
               </Button>
             </div>

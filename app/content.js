@@ -22,7 +22,7 @@ export const projects = [
     stack: ['Shopify', 'Liquid', 'Python', 'MCP', 'Claude'],
     links: [{ label: 'Live store', href: 'https://casadilumo.com' }],
     simulated: false,
-    note: 'The real product pages from the live store, running inside the frames. Scroll, tap and explore.',
+    note: 'The product pages from the live store, running inside the frames. Scroll, tap and explore.',
   },
   {
     id: 'pipeline',
@@ -37,7 +37,7 @@ export const projects = [
       { label: 'YouTube channel', href: 'https://www.youtube.com/@AlcarazAttack' },
     ],
     simulated: false,
-    note: 'The bot’s real approval request waits for you. Tap Approve or Reject; the laptop is the live channel.',
+    note: 'The bot’s approval request from the live pipeline waits for you. Tap Approve or Reject; the laptop is the live channel.',
   },
   {
     id: 'iris',
@@ -70,7 +70,7 @@ export const projects = [
       { label: 'Code', href: 'https://github.com/roy-elia/chronolex' },
     ],
     simulated: false,
-    note: 'The real site, running inside the laptop screen. Copy the sample below, then paste it in the site’s demo box.',
+    note: 'The live site, running inside the laptop screen. Copy the sample below, then paste it in the site’s demo box.',
   },
   {
     id: 'clipper',
