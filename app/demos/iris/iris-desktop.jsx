@@ -523,7 +523,7 @@ export function IrisDesktop({
       // A phone has no paste key to name
       text: touch
         ? `Copied ${label(sources)}`
-        : `Copied ${label(sources)} — ${mod} pastes ${sources.length > 1 ? 'them' : 'it'} here`,
+        : `Copied ${label(sources)}. ${mod} pastes ${sources.length > 1 ? 'them' : 'it'} here`,
     });
     refocus(sources[0].id);
   };

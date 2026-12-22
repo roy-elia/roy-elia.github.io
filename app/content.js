@@ -6,7 +6,7 @@ export const resumeUrl = '/roy-elia-resume.pdf';
 export const about = {
   paragraphs: [
     "I'm Roy, a computer science student at McGill in Montréal, specializing in artificial intelligence with a minor in entrepreneurship. I co-founded Casa Di Lumo, a home lighting and décor brand, rebuilt its Shopify store end to end as a custom Liquid theme, and built the Claude support agent that now handles 80% of the replies we used to write by hand.",
-    "Right now I'm an AI Product Manager intern at Intact, building AI agent skills that take a feature from idea to launch and teaching the team to work with them. Outside of work I build agent pipelines, like the one behind my tennis Shorts channel, and Mac apps for myself. I'm a constant learner and follow AI research and new model releases closely.",
+    "Right now I'm an AI Product Manager intern at Intact, building AI agent skills that take a feature from idea to launch and teaching the team to work with them. Outside of work I build agent pipelines, like the one behind my tennis Shorts channel, and Mac apps for myself. I follow AI research and new model releases closely.",
   ],
 };
 
@@ -29,7 +29,7 @@ export const projects = [
     category: 'Agents',
     title: 'AlcarazAttack AI pipeline',
     description:
-      'A 5-agent LangGraph pipeline that makes tennis Shorts, with SHA-256-bound human approval in Telegram and fail-closed publishing.',
+      'A 5-agent LangGraph pipeline that makes tennis Shorts. Nothing is published until I approve that exact video in Telegram.',
     device: 'laptop-phone',
     stack: ['Python', 'LangGraph', 'Qwen2.5-VL', 'Telegram'],
     links: [
@@ -44,7 +44,7 @@ export const projects = [
     category: 'macOS',
     title: 'Iris',
     description:
-      'A macOS menu-bar app where you drag a file onto a radial wheel to convert it, with pinned, bundled tools.',
+      'A macOS menu-bar app that converts files: drag one onto a radial wheel and drop it on the format you want.',
     device: 'laptop',
     stack: ['Swift', 'macOS', 'ffmpeg', 'ExifTool'],
     links: [
@@ -62,7 +62,7 @@ export const projects = [
     category: 'ML',
     title: 'Chronolex',
     description:
-      'A RoBERTa model that guesses when a piece of text was written: 85%+ accuracy at telling older comments from newer ones, deployed live.',
+      'A RoBERTa model that guesses when a piece of text was written. It tells older comments from newer ones with 85%+ accuracy.',
     device: 'laptop',
     stack: ['RoBERTa', 'FastAPI', 'Next.js'],
     links: [

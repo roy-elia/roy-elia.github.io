@@ -11,6 +11,7 @@
     height: var(--buttonSize);
     padding: var(--buttonPadding);
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
     transition-property: opacity, color, background;
     transition-duration: var(--durationS);
     transition-timing-function: var(--bezierFastoutSlowin);
@@ -45,12 +46,14 @@
     @media (--mediaUseMotion) {
       transition-property: transform, opacity, color, background;
 
-      &:hover {
-        transform: scale(1.05);
-      }
-
       &:active {
-        transform: scale(1);
+        transform: scale(0.97);
+      }
+    }
+
+    @media (hover: hover) {
+      &:hover::after {
+        background: color-mix(in lab, var(--primary) 82%, var(--background));
       }
     }
 
@@ -70,19 +73,23 @@
         height: calc((32 / 16) * 1rem);
         position: absolute;
         inset: 0;
-        background-color: color-mix(in lab, var(--primary) 20%, transparent);
+        background: color-mix(in lab, var(--primary) 12%, transparent);
         transform: scale3d(0, 1, 1);
         transform-origin: right;
         clip-path: none;
       }
 
-      &:hover {
-        transform: none;
-        background: transparent;
+      /* A plain word beside a solid button needs a sign that it is a link */
+      & .text {
+        text-decoration: underline;
+        text-decoration-thickness: 1px;
+        text-decoration-color: color-mix(in lab, currentColor 40%, transparent);
+        text-underline-offset: 0.35em;
       }
 
       @media (hover: hover) {
         &:hover::after {
+          background: color-mix(in lab, var(--primary) 12%, transparent);
           transform: scale3d(1, 1, 1);
           transform-origin: left;
         }
@@ -94,7 +101,7 @@
 
       @media (--mediaUseMotion) {
         &::after {
-          transition: transform var(--durationM) var(--bezierFastoutSlowin);
+          transition: transform var(--durationM) var(--bezierOut);
         }
       }
     }
@@ -111,10 +118,6 @@
       align-items: center;
       justify-content: center;
       padding: 0;
-
-      &:hover {
-        transform: none;
-      }
 
       &::after {
         background: color-mix(in lab, var(--text) 0%, transparent);

@@ -37,7 +37,7 @@ export const About = ({ id, visible, sectionRef }) => {
                 level={3}
                 id={titleId}
               >
-                <DecoderText text="About me" start={visible} delay={200} />
+                <DecoderText text="About me" start={visible} />
               </Heading>
               <Fragment>
                 {about.paragraphs.map(paragraph => (

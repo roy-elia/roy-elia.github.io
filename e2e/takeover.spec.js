@@ -92,6 +92,41 @@ test('a settled laptop on a desktop dives', async ({ page }) => {
   );
 });
 
+// The canvas is redrawn in its slot as a close begins. A resize that followed cleared it
+// and the redraw was refused, so the device vanished and popped back when the demo was gone
+test('the device stays drawn under a closing demo', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__takeoverProbe = { holdClose: true, noDrop: true };
+  });
+  await page.goto('/');
+  const button = await settle(page, 'iris');
+  await button.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveAttribute('data-probe-held', 'close');
+  // The clearing resize came a frame or two after the close began
+  await page.waitForTimeout(500);
+  await dialog.evaluate(el => (el.style.visibility = 'hidden'));
+  const shot = await button.screenshot({ animations: 'allow' });
+  // The laptop's near-black body, as a share of the picture
+  const dark = await page.evaluate(async base64 => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+    const canvas = new OffscreenCanvas(image.width, image.height);
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, image.width, image.height);
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] < 50 && data[i + 1] < 50 && data[i + 2] < 50) count += 1;
+    }
+    return count / (data.length / 4);
+  }, shot.toString('base64'));
+  expect(dark).toBeGreaterThan(0.02);
+});
+
 for (const how of ['Escape', 'close button', 'Back']) {
   test(`${how} closes and returns focus`, async ({ page }) => {
     await page.goto('/');

@@ -1,55 +1,56 @@
 import { VisuallyHidden } from '~/components/visually-hidden';
 import { animate, useReducedMotion } from 'framer-motion';
-import { memo, useEffect, useLayoutEffect, useRef } from 'react';
-import { delay } from '~/utils/delay';
+import { memo, useEffect, useRef } from 'react';
 import { classes } from '~/utils/style';
 import styles from './decoder-text.module.css';
 
-// Numbers and symbols that trickle into place before resolving to the real text
-const glyphs = '0123456789#$%&@*+=/<>{}[]!?_~^'.split('');
+// Numbers and symbols that trickle into place before resolving to the real text. A glyph
+// is drawn over its letter's own space, so each letter only gets glyphs that fit there
+const narrowGlyphs = '1!/[]{}';
+const glyphs = '0123456789$+=<>?~^/*{}';
+const wideGlyphs = `${glyphs}#%&@`;
 
-const CharType = {
-  Glyph: 'glyph',
-  Value: 'value',
-};
-
-const CharTypeSoft = 'soft';
+// What a character shows. Every character keeps its own real letter in the page the whole
+// time, so the line has its final width and line breaks from the first frame; a glyph is
+// drawn over the letter's own space, and nothing beside it moves.
+const Show = { Hidden: 'hidden', Glyph: 'glyph', Value: 'value', Settled: 'settled' };
 
 // How often a scrambling character may swap to a new glyph
 const GLYPH_HOLD_MS = 50;
-
-// Before paint on the client; useEffect during the build's prerender, where layout effects warn
-const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 /** How long a slow decode of `text` takes, in seconds */
 export function decodeDuration(text) {
   return Math.min(0.6, Math.max(0.45, text.length * 0.03));
 }
 
-/** How long a headline decode of `text` takes, in seconds: settled well inside 600 ms */
+/** How long a headline decode of `text` takes, in seconds */
 function shuffleDuration(text) {
-  return Math.min(0.55, Math.max(0.35, text.length * 0.04));
+  return Math.min(0.5, Math.max(0.35, text.length * 0.035));
 }
 
 const escapeChar = value =>
   value === '<' ? '&lt;' : value === '>' ? '&gt;' : value === '&' ? '&amp;' : value;
 
-/** The settled text as the animation draws it: one value span per character */
-export const valueMarkup = text =>
+/** The line as the page holds it: one span per character */
+export const lineMarkup = (text, show = Show.Value) =>
   text
     .split('')
-    .map(value => `<span class="${styles.value}">${escapeChar(value)}</span>`)
+    .map(value => `<span class="${styles[show]}">${escapeChar(value)}</span>`)
     .join('');
 
-function randomGlyph() {
-  return glyphs[Math.floor(Math.random() * glyphs.length)];
+export function glyphFor(letter) {
+  const set = /[ijlrtfI.,'!]/.test(letter)
+    ? narrowGlyphs
+    : /[mwA-Z]/.test(letter)
+      ? wideGlyphs
+      : glyphs;
+  return set[Math.floor(Math.random() * set.length)];
 }
 
-// Slow mode follows the classic text-scramble technique (Justin Windle's
-// TextScramble): every character gets its own window, as a fraction of the
-// run, in which it shows a changing glyph before settling. Windows lean
-// left to right with some jitter, so the word resolves rather than types.
-function makeSchedule(length) {
+// Every character gets its own window, as a fraction of the run, in which it shows a
+// changing glyph before settling (Justin Windle's TextScramble). Windows lean left to
+// right with some jitter, so the word resolves rather than types.
+export function makeSchedule(length) {
   return Array.from({ length }, (_, index) => {
     const lean = length > 1 ? index / (length - 1) : 0;
     const start = lean * 0.3 + Math.random() * 0.1;
@@ -58,135 +59,75 @@ function makeSchedule(length) {
   });
 }
 
-function scramble(content, output, schedule, progress, refresh) {
-  return content.map((value, index) => {
-    const { start, end } = schedule[index];
-
-    if (value === ' ' || progress >= end) {
-      return { type: CharType.Value, value };
-    }
-
-    // Not started yet: the real character, so the line is readable from the first paint
-    if (progress < start) {
-      return { type: CharType.Value, value };
-    }
-
-    const previous = output[index];
-    // Like the original, a glyph doesn't change on every tick, only some of the time
-    const keep = previous?.type === CharTypeSoft && (!refresh || Math.random() > 0.5);
-    return { type: CharTypeSoft, value: keep ? previous.value : randomGlyph() };
-  });
+/** What the character with this window shows at `progress` (0 to 1) */
+export function showAt({ start, end }, progress, before) {
+  if (progress >= end) return Show.Settled;
+  return progress < start ? before : Show.Glyph;
 }
 
-export function shuffle(content, output, position) {
-  return content.map((value, index) => {
-    if (index < position) {
-      return { type: CharType.Value, value };
-    }
-
-    if (position % 1 < 0.5) {
-      const rand = Math.floor(Math.random() * glyphs.length);
-      // A small random drop makes the glyphs look like they trickle down
-      const drop = (Math.random() * 0.5 - 0.35).toFixed(2);
-      return { type: CharType.Glyph, value: glyphs[rand], drop };
-    }
-
-    // The output can be shorter than the text: a late first frame lands past the middle
-    // of a character before any glyph was drawn. A throw here would stop framer-motion's
-    // frame loop, and with it every animation on the page.
-    const previous = output[index];
-    return { type: CharType.Glyph, value: previous ? previous.value : randomGlyph() };
-  });
-}
-
+/**
+ * Text that decodes into place. `slow` is for the hero: its text is readable from the
+ * first paint and the scramble plays over it. Otherwise the line stays blank (at its full
+ * size) until `start`.
+ */
 export const DecoderText = memo(
-  ({ text, start = true, delay: startDelay = 0, slow = false, className, ...rest }) => {
-    const output = useRef([{ type: CharType.Glyph, value: '' }]);
+  ({ text, start = true, delay = 0, slow = false, className, ...rest }) => {
     const container = useRef();
     const reduceMotion = useReducedMotion();
-    // A slow line (the hero) starts out as its real text: it is in the prerendered HTML
-    // (the markup below), so it paints with the page, before any JS, and the scramble then
-    // plays over it. Only the starting output is set here; the DOM already holds the text.
-    useBeforePaint(() => {
-      if (!slow || reduceMotion) return;
-      output.current = text.split('').map(value => ({ type: CharType.Value, value }));
-    }, [slow, reduceMotion, text]);
+    const before = slow ? Show.Value : Show.Hidden;
+    // The same string on every render, so React never rewrites what the animation drew
+    const markup = lineMarkup(text, before);
 
     useEffect(() => {
-      const containerInstance = container.current;
-      const content = text.split('');
-      let animation;
-
-      const renderOutput = () => {
-        const characterMap = output.current.map(item => {
-          const style = item.drop ? ` style="--drop:${item.drop}em"` : '';
-          return `<span class="${styles[item.type]}"${style}>${escapeChar(item.value)}</span>`;
-        });
-
-        containerInstance.innerHTML = characterMap.join('');
+      const spans = [...container.current.children];
+      const show = (span, state) => {
+        if (span.className !== styles[state]) span.className = styles[state];
       };
-
-      let cancelled = false;
-      let tween;
-
-      const startSpring = async () => {
-        await delay(startDelay);
-        if (cancelled) return;
-
-        if (slow) {
-          // A timed tween (not a spring) so the slow decode always finishes
-          let lastRefresh = 0;
-          const schedule = makeSchedule(content.length);
-          tween = animate(0, 1, {
-            duration: decodeDuration(text),
-            ease: 'linear',
-            onUpdate: progress => {
-              const now = performance.now();
-              const refresh = now - lastRefresh >= GLYPH_HOLD_MS;
-              if (refresh) lastRefresh = now;
-              output.current = scramble(content, output.current, schedule, progress, refresh);
-              renderOutput();
-            },
-            onComplete: () => {
-              output.current = content.map(value => ({ type: CharType.Value, value }));
-              renderOutput();
-            },
-          });
-          return;
-        }
-
-        // A timed tween (not a spring) so a heading always settles in about half a second
-        tween = animate(0, content.length, {
-          duration: shuffleDuration(text),
-          ease: 'linear',
-          onUpdate: position => {
-            output.current = shuffle(content, output.current, position);
-            renderOutput();
-          },
-          onComplete: () => {
-            output.current = content.map(value => ({ type: CharType.Value, value }));
-            renderOutput();
-          },
-        });
-      };
-
-      if (start && !animation && !reduceMotion) {
-        startSpring();
-      }
 
       if (reduceMotion) {
-        output.current = content.map((value, index) => ({
-          type: CharType.Value,
-          value: content[index],
-        }));
-        renderOutput();
+        spans.forEach(span => show(span, Show.Value));
+        return;
       }
+      if (!start) return;
+
+      const schedule = makeSchedule(spans.length);
+      let lastRefresh = -Infinity;
+      let tween;
+
+      const draw = progress => {
+        const now = performance.now();
+        const refresh = now - lastRefresh >= GLYPH_HOLD_MS;
+        if (refresh) lastRefresh = now;
+
+        spans.forEach((span, index) => {
+          // A space has nothing to scramble
+          const state =
+            text[index] === ' ' ? Show.Value : showAt(schedule[index], progress, before);
+          if (state === Show.Glyph) {
+            // Not every glyph changes on every tick, only some of them
+            if (!span.dataset.glyph || (refresh && Math.random() > 0.5)) {
+              span.dataset.glyph = glyphFor(text[index]);
+            }
+          }
+          show(span, state);
+        });
+      };
+
+      const timer = setTimeout(() => {
+        // Timed, not a spring, so a line always settles on time
+        tween = animate(0, 1, {
+          duration: slow ? decodeDuration(text) : shuffleDuration(text),
+          ease: 'linear',
+          onUpdate: draw,
+          onComplete: () => draw(1),
+        });
+      }, delay);
 
       return () => {
-        cancelled = true;
+        clearTimeout(timer);
         tween?.stop();
       };
-    }, [reduceMotion, slow, start, startDelay, text]);
+    }, [before, delay, reduceMotion, slow, start, text]);
 
     return (
       <span className={classes(styles.text, className)} {...rest}>
@@ -195,8 +136,7 @@ export const DecoderText = memo(
           aria-hidden
           className={styles.content}
           ref={container}
-          // The same string on every render, so React never rewrites what the animation drew
-          dangerouslySetInnerHTML={slow ? { __html: valueMarkup(text) } : undefined}
+          dangerouslySetInnerHTML={{ __html: markup }}
         />
       </span>
     );

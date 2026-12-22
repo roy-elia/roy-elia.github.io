@@ -234,9 +234,7 @@ export const Navbar = () => {
           <nav className={styles.mobileNav} data-visible={visible} ref={nodeRef}>
             {navLinks.map(({ label, pathname, href }, index) => {
               const style = cssProps({
-                transitionDelay: numToMs(
-                  Number(msToNum(tokens.base.durationS)) + index * 50
-                ),
+                transitionDelay: numToMs(80 + index * 30),
               });
               return href ? (
                 <a

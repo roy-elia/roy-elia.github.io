@@ -22,7 +22,6 @@ import {
 } from 'three';
 import { media } from '~/utils/style';
 import { CANVAS_HEIGHT_FACTOR, sphereLayout } from './sphere-layout';
-import { throttle } from '~/utils/throttle';
 import { createFrameWatchdog } from '~/utils/render-tier';
 import { cleanRenderer, cleanScene, removeLights, createRenderer } from '~/utils/three';
 import fragmentShader from './displacement-sphere-fragment.glsl?raw';
@@ -34,6 +33,9 @@ const springConfig = {
   damping: 20,
   mass: 2,
 };
+
+// Radians per millisecond: a full turn in about 105 s
+const SPIN_PER_MS = 0.00006;
 
 // Its id with the render gate (no Model uses it)
 const SPHERE_SCENE = 'intro-sphere';
@@ -174,7 +176,7 @@ export const DisplacementSphere = props => {
   }, [reduceMotion, windowSize]);
 
   useEffect(() => {
-    const onMouseMove = throttle(event => {
+    const onMouseMove = event => {
       const position = {
         x: event.clientX / window.innerWidth,
         y: event.clientY / window.innerHeight,
@@ -182,10 +184,10 @@ export const DisplacementSphere = props => {
 
       rotationX.set(position.y / 2);
       rotationY.set(position.x / 2);
-    }, 100);
+    };
 
     if (!reduceMotion && isInViewport) {
-      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mousemove', onMouseMove, { passive: true });
     }
 
     return () => {
@@ -199,6 +201,7 @@ export const DisplacementSphere = props => {
 
   useEffect(() => {
     let animation;
+    let last;
 
     const animate = now => {
       animation = requestAnimationFrame(animate);
@@ -208,7 +211,11 @@ export const DisplacementSphere = props => {
         uniforms.current.time.value = 0.00005 * (Date.now() - start.current);
       }
 
-      sphere.current.rotation.z += 0.001;
+      // By time, not by frame: a 120 Hz screen used to spin it twice as fast
+      if (now !== undefined) {
+        sphere.current.rotation.z += Math.min(now - (last ?? now), 100) * SPIN_PER_MS;
+        last = now;
+      }
       sphere.current.rotation.x = rotationX.get();
       sphere.current.rotation.y = rotationY.get();
 
