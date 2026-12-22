@@ -13,7 +13,7 @@
     "postinstall": "node ./scripts/draco.cjs && node ./scripts/ffmpeg-core.cjs",
     "test": "vitest run --passWithNoTests",
     "e2e": "playwright test",
-    "media:capture": "node scripts/capture-casa.mjs && node scripts/capture-loops.mjs",
+    "media:capture": "node scripts/capture-casa.mjs && node scripts/capture-casa-tours.mjs && node scripts/capture-loops.mjs",
     "media:encode": "node scripts/encode-media.mjs",
     "media:check": "node scripts/check-media.mjs",
     "media:3d": "node scripts/capture-3d.mjs"

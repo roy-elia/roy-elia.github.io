@@ -1,36 +1,26 @@
-// Records the five Casa Di Lumo product pages (desktop + mobile) and saves full-page captures.
-// Raw recordings: media-src/casa/<handle>-<kind>.webm. Captures: the page in 2x bands,
-// public/media/casa/tiles/ (scripts/casa-tiles.mjs), the source of the Watch and home
-// recordings. Sequential and paced on purpose: it is a live store.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+// Saves full-page captures of the five Casa Di Lumo product pages (desktop + mobile): the page
+// in 2x bands, public/media/casa/tiles/ (scripts/casa-tiles.mjs), the source of the home page's
+// passes. Watch mode's clips are the tours (scripts/capture-casa-tours.mjs). Sequential and
+// paced on purpose: without CASA_BASE it is the live store.
+import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium, devices } from '@playwright/test';
 import { TILE_KINDS, captureClock, launchOptions, writeTiles } from './casa-tiles.mjs';
 import { casaHandles } from '../app/media-pages.js';
 
 const rootUrl = new URL('..', import.meta.url);
-const srcDir = fileURLToPath(new URL('media-src/casa/', rootUrl));
 const outDir = fileURLToPath(new URL('public/media/casa/', rootUrl));
-mkdirSync(srcDir, { recursive: true });
 mkdirSync(outDir, { recursive: true });
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const kinds = {
   desktop: {
-    record: { viewport: { width: 1280, height: 800 }, recordVideo: { dir: srcDir, size: { width: 1280, height: 800 } } },
     // 2x: Snapshot mode shows the page ~1000 CSS px wide, ~2000 device px on a 2x screen
     shot: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 },
     width: 1440,
   },
   mobile: {
-    record: {
-      ...devices['iPhone 13'],
-      viewport: { width: 390, height: 844 },
-      deviceScaleFactor: 2,
-      // recordVideo captures CSS pixels, so record at the viewport size; the encoder upscales 2x.
-      recordVideo: { dir: srcDir, size: { width: 390, height: 844 } },
-    },
     shot: { ...devices['iPhone 13'], viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 },
     width: 390,
   },
@@ -158,36 +148,11 @@ async function revealWholePage(page) {
   await pause(4000); // let the entrance animations finish
 }
 
-async function smoothScroll(page, fraction, ms) {
-  await page.evaluate(
-    ([f, d]) =>
-      new Promise(resolve => {
-        const max = document.documentElement.scrollHeight - window.innerHeight;
-        const target = Math.max(0, max * f);
-        const start = performance.now();
-        const ease = t => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
-        const tick = now => {
-          const t = Math.min(1, (now - start) / d);
-          window.scrollTo({ top: target * ease(t), behavior: 'instant' });
-          if (t < 1) requestAnimationFrame(tick);
-          else resolve();
-        };
-        requestAnimationFrame(tick);
-      }),
-    [fraction, ms]
-  );
-}
-
 const browser = await chromium.launch(launchOptions());
 const clock = captureClock();
-// KINDS=mobile / HANDLES=a,b re-record only those; VIDEO_ONLY=1 skips the full-page captures.
+// KINDS=mobile / HANDLES=a,b capture only those
 const onlyKinds = process.env.KINDS ? process.env.KINDS.split(',') : null;
 const onlyHandles = process.env.HANDLES ? process.env.HANDLES.split(',') : null;
-const shotsOnly = !!process.env.SHOTS_ONLY; // skip the recordings, redo the full-page captures
-const videoOnly = !!process.env.VIDEO_ONLY;
-const readJson = file => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return {}; } };
-// Seconds into each raw recording where the page has loaded; the encoder trims from here.
-const offsets = readJson(`${srcDir}offsets.json`);
 try {
   for (const [handle] of casaHandles) {
     if (onlyHandles && !onlyHandles.includes(handle)) continue;
@@ -202,27 +167,7 @@ try {
     };
     for (const [kind, cfg] of Object.entries(kinds)) {
       if (onlyKinds && !onlyKinds.includes(kind)) continue;
-      if (!shotsOnly) {
-        // 1. Recording
-        const context = await browser.newContext(cfg.record);
-        const tab = await context.newPage();
-        const t0 = Date.now();
-        await open(tab, page.url);
-        offsets[`${page.handle}-${kind}`] = Number(((Date.now() - t0) / 1000).toFixed(2));
-        await pause(1200);
-        await smoothScroll(tab, 0.6, 8000);
-        // Hold the end frame so every clip has a full 10 s after the offset (1.2 + 8 + 2.5 s).
-        await pause(2500);
-        const video = tab.video();
-        await context.close();
-        renameSync(await video.path(), `${srcDir}${page.handle}-${kind}.webm`);
-
-      }
-      if (videoOnly) {
-        console.log(`recorded ${page.handle} ${kind}`);
-        continue;
-      }
-      // 2. Full-page capture
+      // The full-page capture
       const shotContext = await browser.newContext(cfg.shot);
       await shotContext.clock.setFixedTime(clock);
       const shotTab = await shotContext.newPage();
@@ -251,7 +196,6 @@ try {
       await pause(1500);
     }
   }
-  writeFileSync(`${srcDir}offsets.json`, JSON.stringify(offsets, null, 2) + '\n');
 } finally {
   await browser.close();
 }
