@@ -912,3 +912,21 @@ test('an Esc before the click does not cancel the demo it opens', async ({ page 
   await page.waitForTimeout(500);
   await expect(dialog).toHaveAttribute('data-phase', 'open');
 });
+
+// The demo's code is still loading, so the close is instant. The focus trap was still
+// on when focus went back to the device: it pulled it into the dialog, which then went away
+test('an Esc while the demo is still loading gives focus back to the device', async ({ page }) => {
+  await page.route(/iris-demo.*\.js/, async route => {
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  await page.goto('/');
+  const button = device(page, 'iris');
+  await button.scrollIntoViewIfNeeded();
+  await button.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(button).toBeFocused({ timeout: 3000 });
+});

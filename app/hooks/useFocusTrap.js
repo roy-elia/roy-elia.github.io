@@ -22,7 +22,11 @@ function scopeOf(dialog) {
 // Listens on document so both are caught even when a click on non-focusable content
 // has moved focus to <body>. A child that handled Esc itself (Iris closing its wheel)
 // calls preventDefault, and the trap leaves it alone.
-export function useFocusTrap(containerRef, { active, onEscape }) {
+// `released` (optional): true once the dialog has let go of the focus, which can be before
+// it renders as inactive. Focus moving out then is not a leak.
+export function useFocusTrap(containerRef, { active, onEscape, released }) {
+  const releasedRef = useRef(released);
+  releasedRef.current = released;
   const onEscapeRef = useRef(onEscape);
   onEscapeRef.current = onEscape;
 
@@ -84,7 +88,7 @@ export function useFocusTrap(containerRef, { active, onEscape }) {
 
     function handleFocusIn(event) {
       const dialog = containerRef.current;
-      if (!dialog?.isConnected) return;
+      if (!dialog?.isConnected || releasedRef.current?.()) return;
       if (performance.now() - pointerAt < 500) return;
       const container = scopeOf(dialog);
       if (container.contains(event.target)) return;
