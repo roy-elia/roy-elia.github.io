@@ -75,6 +75,11 @@ const MeshType = {
 
 // Start fetching screen recordings half a viewport before the model scrolls in
 const nearViewportOptions = { rootMargin: '50%' };
+// Safari has no requestIdleCallback
+const hasIdle = typeof window !== 'undefined' && 'requestIdleCallback' in window;
+const onIdle = callback =>
+  hasIdle ? requestIdleCallback(callback, { timeout: 1500 }) : setTimeout(callback, 200);
+const cancelIdle = handle => (hasIdle ? cancelIdleCallback(handle ?? 0) : clearTimeout(handle));
 
 // compile() only reads a camera's layers: any camera with the default layers will do
 const compileCamera = new PerspectiveCamera();
@@ -513,8 +518,15 @@ export const Model = forwardRef(function Model(
     const unsubscribeY = rotationY.on('change', onRotationChange);
     // Paused while another scene dives; catch up on anything that moved meanwhile
     // (the diving scene draws itself)
+    // Only a scene on screen catches up at once. All of them redrawing on the frame a
+    // demo closed blocked it for 70-280 ms; the rest wait for an idle moment each.
+    let catchUp;
     const unsubscribeGate = subscribeRenderGate(() => {
-      if (!dive.current && canRender(sceneId)) renderFrame();
+      cancelIdle(catchUp);
+      if (dive.current || !canRender(sceneId)) return;
+      const box = container.current?.getBoundingClientRect();
+      if (box && box.bottom > 0 && box.top < window.innerHeight) renderFrame();
+      else catchUp = onIdle(() => !dive.current && renderFrame());
     });
 
     return () => {
@@ -526,6 +538,7 @@ export const Model = forwardRef(function Model(
       unsubscribeX();
       unsubscribeY();
       unsubscribeGate();
+      cancelIdle(catchUp);
       clearTimeout(shadowSettle.current);
       if (dive.current) setActiveScene(null);
     };
@@ -1156,6 +1169,20 @@ export const Model = forwardRef(function Model(
 
       const { clientWidth, clientHeight } = container.current;
 
+      // A demo is up or closing over this scene, so a redraw is refused. Resizing the
+      // buffer clears it: the device vanished from under the closing demo and popped back
+      // once it was gone. Fit the box and the camera only; the buffer follows afterwards.
+      if (!canRender(sceneId)) {
+        const { style } = renderer.current.domElement;
+        style.width = `${clientWidth}px`;
+        style.height = `${clientHeight}px`;
+        snapToPixelGrid(renderer.current.domElement);
+        camera.current.aspect = clientWidth / clientHeight;
+        camera.current.updateProjectionMatrix();
+        scheduleShrink();
+        return;
+      }
+
       // A window moved to another display changes the device pixel ratio
       sizeRenderer(renderer.current, clientWidth, clientHeight);
       camera.current.aspect = clientWidth / clientHeight;
@@ -1200,7 +1227,7 @@ export const Model = forwardRef(function Model(
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', handleResize);
     };
-  }, [drawDive, fitDiveViewport, renderFrame]);
+  }, [drawDive, fitDiveViewport, renderFrame, scheduleShrink, sceneId]);
 
   return (
     <div

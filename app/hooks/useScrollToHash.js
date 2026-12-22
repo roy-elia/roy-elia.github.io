@@ -29,7 +29,9 @@ export function useScrollToHash() {
         clearTimeout(scrollTimeout.current);
 
         scrollTimeout.current = setTimeout(() => {
-          const offset = targetElement.getBoundingClientRect().top;
+          // Where scrollIntoView puts it: its top edge, less any room it asks for above
+          const margin = parseFloat(getComputedStyle(targetElement).scrollMarginTop) || 0;
+          const offset = targetElement.getBoundingClientRect().top - margin;
 
           if (
             Math.abs(offset) > ALIGN_TOLERANCE &&

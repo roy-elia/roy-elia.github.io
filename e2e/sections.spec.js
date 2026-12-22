@@ -22,7 +22,7 @@ test('about replaces the profile section', async ({ page }) => {
 test('contact links', async ({ page }) => {
   await page.goto('/');
   const contact = page.locator('#contact');
-  await expect(contact.getByRole('heading', { name: "Let's build something." })).toBeAttached();
+  await expect(contact.getByRole('heading', { name: 'Get in touch' })).toBeAttached();
   await expect(contact.locator(`a[href="mailto:${config.email}"]`)).toHaveCount(1);
   await expect(contact.locator('a[href="https://www.linkedin.com/in/royelia"]')).toHaveCount(1);
   await expect(contact.locator('a[href="https://github.com/roy-elia"]')).toHaveCount(1);

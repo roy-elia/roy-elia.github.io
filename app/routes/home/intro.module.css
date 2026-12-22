@@ -128,12 +128,6 @@
   margin-top: 0;
   font-weight: var(--fontWeightMedium);
   line-height: 1;
-  /* A CSS fade, so it starts with the prerendered page's first paint, not after the JS */
-  animation: introNameIn var(--durationL) var(--bezierFastoutSlowin) 0.2s both;
-
-  @media (--mediaReduceMotion) {
-    animation: none;
-  }
 
   @media (--mediaLaptop) {
     margin-bottom: var(--spaceXL);
@@ -170,84 +164,21 @@
   }
 }
 
-@keyframes introNameIn {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes introTextReveal {
-  0% {
-    color: color-mix(in lab, var(--text) 0%, transparent);
-  }
-
-  50% {
-    color: color-mix(in lab, var(--text) 0%, transparent);
-  }
-
-  60% {
-    color: var(--textTitle);
-  }
-
-  100% {
-    color: var(--textTitle);
-  }
-}
-
 .word {
   position: relative;
   display: flex;
   flex-shrink: 0;
   align-items: center;
   line-height: 1;
-  animation-duration: 1.5s;
-  animation-delay: var(--delay);
-  animation-fill-mode: forwards;
-  animation-timing-function: var(--bezierFastoutSlowin);
   color: var(--textTitle);
   transition: opacity 0.5s ease var(--durationM);
   isolation: isolate;
-
-  /* No wipe bar: the text itself decodes into place */
-  &::after {
-    display: none;
-    content: '';
-    background: var(--accent);
-    animation-duration: 1.5s;
-    animation-delay: var(--delay);
-    animation-fill-mode: forwards;
-    animation-timing-function: var(--bezierFastoutSlowin);
-    transform-origin: left;
-    transform: scale3d(0, 1, 1);
-    position: absolute;
-    inset: 0 -0.02em 0 0;
-    z-index: var(--zIndex1);
-  }
 
   &[data-plus='true']::before {
     content: '+';
     margin-right: 10px;
     opacity: 0.4;
     transition: opacity 0.3s ease;
-  }
-
-  /* Keep the plus hidden until its line starts typing */
-  &[data-plus='true']:has([aria-hidden]:empty)::before {
-    opacity: 0;
-  }
-
-  &[data-status='entering'] {
-    color: var(--textTitle);
-  }
-
-  &[data-status='entered'] {
-    color: var(--textTitle);
-
-    &::after {
-      opacity: 1;
-      transform: scale3d(0, 0, 1);
-      transform-origin: right;
-    }
   }
 
   &[data-status='exiting'] {
@@ -277,11 +208,11 @@
   background: color-mix(in lab, var(--text) 30%, transparent);
   width: 120%;
   display: flex;
-  margin-left: 20px;
-  animation-duration: 0.8s;
-  animation-delay: 1s;
+  margin-left: calc(20px + 0.35em);
+  animation-duration: 0.7s;
+  animation-delay: 0.45s;
   animation-fill-mode: forwards;
-  animation-timing-function: var(--bezierFastoutSlowin);
+  animation-timing-function: var(--bezierOut);
   transform-origin: left;
   opacity: 0;
   position: relative;

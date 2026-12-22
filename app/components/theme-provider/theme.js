@@ -5,11 +5,13 @@ const baseTokens = {
   black: 'oklch(0% 0 0)',
   white: 'oklch(100% 0 0)',
   bezierFastoutSlowin: 'cubic-bezier(0.4, 0.0, 0.2, 1)',
-  durationXS: '200ms',
-  durationS: '300ms',
-  durationM: '400ms',
-  durationL: '600ms',
-  durationXL: '800ms',
+  // Arrivals and anything a visitor triggers: moves at once, then settles
+  bezierOut: 'cubic-bezier(0.22, 1, 0.36, 1)',
+  durationXS: '140ms',
+  durationS: '200ms',
+  durationM: '300ms',
+  durationL: '450ms',
+  durationXL: '600ms',
   systemFontStack:
     'system-ui, -apple-system, BlinkMacSystemFont, San Francisco, Roboto, Segoe UI, Ubuntu, Helvetica Neue, sans-serif',
   fontStack: `Montserrat, var(--systemFontStack)`,

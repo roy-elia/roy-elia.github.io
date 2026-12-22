@@ -1,5 +1,7 @@
 @layer components {
   .text {
+    /* No single word left alone on a last line */
+    text-wrap: pretty;
     line-height: var(--lineHeightBody);
     color: var(--textBody);
 

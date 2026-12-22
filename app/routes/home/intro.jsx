@@ -4,13 +4,11 @@ import { RecordedSphere, hasRecordedSphere } from '~/components/recorded-3d';
 import { SceneBoundary } from '~/components/scene-boundary';
 import { Section } from '~/components/section';
 import { useTheme } from '~/components/theme-provider';
-import { tokens } from '~/components/theme-provider/theme';
 import { Transition } from '~/components/transition';
 import { VisuallyHidden } from '~/components/visually-hidden';
 import { Link as RouterLink } from 'react-router';
 import { useInViewport, useInterval, useScrollToHash } from '~/hooks';
 import { Suspense, lazy, useEffect, useState } from 'react';
-import { cssProps } from '~/utils/style';
 import config from '~/config.json';
 import { useHydrated } from '~/hooks/useHydrated';
 import styles from './intro.module.css';
@@ -20,8 +18,8 @@ const DisplacementSphere = lazy(() =>
   loadSphere().then(module => ({ default: module.DisplacementSphere }))
 );
 
-// The heading finishes decoding at about 1.4s; the sphere fades in alongside it
-const SPHERE_DELAY = 1300;
+// The heading finishes decoding at about 1.1s: the sphere is already coming up by then
+const SPHERE_DELAY = 850;
 // The first line starts as soon as the page paints: the heading is the largest thing
 // on screen, so its decode is what a visitor (and LCP) waits for
 const FIRST_LINE_DELAY = 100;
@@ -118,7 +116,6 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
                   <span
                     className={styles.word}
                     data-status={status}
-                    style={cssProps({ delay: tokens.base.durationXS })}
                   >
                     <DecoderText text={config.role} delay={roleDelay} slow />
                   </span>
@@ -129,7 +126,6 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
                     className={styles.word}
                     data-plus={true}
                     data-status={status}
-                    style={cssProps({ delay: tokens.base.durationL })}
                   >
                     {/* A new key remounts the decoder, so each swap clears the old
                         title and types the next one in its place */}

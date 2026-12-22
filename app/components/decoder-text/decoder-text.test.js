@@ -1,26 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { shuffle } from './decoder-text';
+import { glyphFor, lineMarkup, makeSchedule, showAt } from './decoder-text';
 
-describe('shuffle', () => {
-  const content = 'Hi there'.split('');
-
-  // A late first frame: the spring is already 2.7 characters in while the output still
-  // holds the single blank glyph it starts with. This threw inside framer-motion's frame
-  // loop, which then stopped every animation on the page.
-  it('copes with a first update past the middle of a character', () => {
-    const start = [{ type: 'glyph', value: '' }];
-    const result = shuffle(content, start, 2.7);
-    expect(result).toHaveLength(content.length);
-    expect(result.slice(0, 3).map(item => item.value)).toEqual(['H', 'i', ' ']);
-    for (const item of result.slice(3)) {
-      expect(item.type).toBe('glyph');
-      expect(typeof item.value).toBe('string');
+describe('decoder text', () => {
+  it('gives every character a window that ends within the run', () => {
+    for (const length of [1, 2, 9, 40]) {
+      const schedule = makeSchedule(length);
+      expect(schedule).toHaveLength(length);
+      for (const { start, end } of schedule) {
+        expect(start).toBeGreaterThanOrEqual(0);
+        expect(end).toBeGreaterThan(start);
+        expect(end).toBeLessThanOrEqual(1);
+      }
     }
   });
 
-  it('keeps the glyphs it already shows on the second half of a step', () => {
-    const shown = content.map(() => ({ type: 'glyph', value: '#' }));
-    const result = shuffle(content, shown, 4.6);
-    expect(result.slice(5).map(item => item.value)).toEqual(['#', '#', '#']);
+  it('shows the resting state, then a glyph, then the letter for good', () => {
+    const slot = { start: 0.2, end: 0.6 };
+    expect(showAt(slot, 0.1, 'hidden')).toBe('hidden');
+    expect(showAt(slot, 0.1, 'value')).toBe('value');
+    expect(showAt(slot, 0.4, 'hidden')).toBe('glyph');
+    expect(showAt(slot, 0.6, 'hidden')).toBe('settled');
+    expect(showAt(slot, 1, 'hidden')).toBe('settled');
+  });
+
+  it('keeps the real text in the page, escaped, one span a character', () => {
+    expect(lineMarkup('a<&').match(/<span/g)).toHaveLength(3);
+    expect(lineMarkup('a<&')).toContain('&lt;');
+    expect(lineMarkup('a<&')).toContain('&amp;');
+  });
+
+  it('keeps wide glyphs off narrow letters, where they would run into each other', () => {
+    for (let i = 0; i < 200; i += 1) expect('#%&@$0').not.toContain(glyphFor('i'));
   });
 });

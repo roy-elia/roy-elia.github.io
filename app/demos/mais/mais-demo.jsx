@@ -173,7 +173,7 @@ export function QuickTry() {
                 </span>
                 {state === 'fallback' ? (
                   <p className={styles.note}>
-                    The model is waking up — here&apos;s a saved example
+                    The model is waking up. Here&apos;s a saved example
                     <span className={styles.exampleText}>“{SAVED_EXAMPLE.text}”</span>
                   </p>
                 ) : null}

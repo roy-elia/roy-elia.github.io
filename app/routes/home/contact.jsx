@@ -32,10 +32,10 @@ export const Contact = ({ id, visible, sectionRef }) => {
               notchWidth="64px"
               notchHeight="8px"
               collapsed={!visible}
-              collapseDelay={1000}
+              collapseDelay={0}
             />
             <Heading className={styles.title} data-visible={visible} level={2} id={titleId}>
-              <DecoderText text="Let's build something." start={visible} delay={150} />
+              <DecoderText text="Get in touch" start={visible} />
             </Heading>
             <div className={styles.buttons} data-visible={visible}>
               <Button href={`mailto:${config.email}`} icon="email">
