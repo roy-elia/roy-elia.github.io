@@ -64,24 +64,6 @@
   grid-area: 1 / 1;
   position: relative;
   z-index: 1;
-  opacity: 0;
-  transition: opacity 400ms ease;
-
-  &[data-visible='true'] {
-    opacity: 1;
-  }
-
-  /* A still has no reveal of its own: it rises in */
-  &[data-playing='false'] {
-    translate: 0 24px;
-    transition:
-      opacity 800ms ease 200ms,
-      translate 800ms var(--bezierFastoutSlowin) 200ms;
-
-    &[data-visible='true'] {
-      translate: 0 0;
-    }
-  }
 }
 
 /* The 3D scene turns up to about 14deg toward the pointer; a flat recording leaning

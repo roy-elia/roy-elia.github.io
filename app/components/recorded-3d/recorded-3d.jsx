@@ -1,5 +1,5 @@
 import { useReducedMotion } from 'framer-motion';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useInViewport } from '~/hooks';
 import { classes } from '~/utils/style';
 import recorded from '~/routes/home/recorded-3d.json';
@@ -12,24 +12,6 @@ const base = '/media/3d/';
 
 export const hasRecordedSphere = () => Boolean(recorded.sphere?.width);
 export const hasRecordedDevice = id => Boolean(recorded.devices?.[id]?.width);
-
-// Transparent video is VP9 with alpha, which WebKit draws on black. Safari, and every
-// iOS browser (all WebKit), get the still instead.
-function useCanPlayAlpha() {
-  const [canPlay, setCanPlay] = useState(false);
-  useEffect(() => {
-    const ua = navigator.userAgent;
-    const webkit =
-      /iPhone|iPad|iPod/.test(ua) ||
-      (/Safari\//.test(ua) && !/Chrome\/|Chromium\/|Edg\/|Firefox\//.test(ua)) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    const vp9 = document
-      .createElement('video')
-      .canPlayType('video/webm; codecs="vp09.00.10.08"');
-    setCanPlay(!webkit && vp9 !== '');
-  }, []);
-  return canPlay;
-}
 
 // Live tilt: the recording leans toward the pointer, as the 3D scene turns to follow it.
 // Sets --tiltX and --tiltY (-1 to 1) on the element; CSS turns them into a rotation.
@@ -115,59 +97,28 @@ export function RecordedSphere({ theme }) {
   );
 }
 
-// A project's devices: the reveal plays once the section is in view, then rests on its
-// last frame, leaning toward the pointer
+// A project's devices: their resting frame, shown as soon as the section is reached (no
+// reveal plays), leaning toward the pointer
 export function RecordedDevice({ id, visible, alt, className }) {
   const ref = useRef();
-  const video = useRef();
   const reduceMotion = useReducedMotion();
-  const canPlay = useCanPlayAlpha();
-  const [started, setStarted] = useState(false);
   const { width, height } = recorded.devices[id];
   // Leans only while on screen: off screen, each pointer move would still redraw it
   const inViewport = useInViewport(ref);
   usePointerTilt(ref, !reduceMotion && visible && inViewport);
 
-  useEffect(() => {
-    if (!visible || started || !video.current) return;
-    setStarted(true);
-    video.current.play().catch(() => {});
-  }, [visible, started, canPlay]);
-
-  const playing = canPlay && !reduceMotion;
-
   return (
-    <div
-      className={classes(styles.device, className)}
-      data-visible={visible}
-      data-playing={playing}
-      role="img"
-      aria-label={alt}
-    >
+    <div className={classes(styles.device, className)} role="img" aria-label={alt}>
       <div className={styles.deviceTilt} ref={ref}>
-        {playing ? (
-          <video
-            ref={video}
-            className={styles.media}
-            src={`${base}${id}.webm`}
-            width={width}
-            height={height}
-            muted
-            playsInline
-            preload="auto"
-            disablePictureInPicture
-          />
-        ) : (
-          <img
-            className={styles.media}
-            src={`${base}${id}.webp`}
-            width={width}
-            height={height}
-            alt=""
-            loading="lazy"
-            decoding="async"
-          />
-        )}
+        <img
+          className={styles.media}
+          src={`${base}${id}.webp`}
+          width={width}
+          height={height}
+          alt=""
+          loading="lazy"
+          decoding="async"
+        />
       </div>
     </div>
   );

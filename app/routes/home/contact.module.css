@@ -41,12 +41,6 @@
   font-size: clamp(2.5rem, 8vw, 6rem);
   line-height: 1.05;
   margin-bottom: var(--space3XL);
-  opacity: 0;
-  transition: opacity var(--durationXL) ease var(--durationM);
-
-  &[data-visible='true'] {
-    opacity: 1;
-  }
 }
 
 .buttons {
@@ -54,12 +48,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--spaceM);
-  opacity: 0;
-  transition: opacity var(--durationXL) ease var(--durationL);
-
-  &[data-visible='true'] {
-    opacity: 1;
-  }
 }
 
 /* Touch: at least 44px to tap, without drawing anything bigger. The pseudo-element is part

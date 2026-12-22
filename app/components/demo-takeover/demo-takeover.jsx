@@ -351,9 +351,9 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
 
   const shown = projects.find(item => item.id === shownId) ?? null;
   const Demo = shown ? demos[shown.id] : null;
-  // These demos already play the real footage, so they need no "Watch the real app" toggle
+  // These demos already play the real footage, so they need no "Watch it on a Mac" toggle
   const realClip = shown && !FOOTAGE_DEMOS.has(shown.id) ? real[shown.id] : null;
-  const realLabel = 'Watch the real app';
+  const realLabel = 'Watch it on a Mac';
 
   const setPhaseBoth = useCallback(next => {
     run.current.phase = next;

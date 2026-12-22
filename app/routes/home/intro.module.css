@@ -118,11 +118,12 @@
   }
 }
 
+/* The name, set as a title in its own right: sentence case, normal spacing and full ink,
+   so it reads as the first line of the heading rather than a small label above it */
 .name {
-  text-transform: uppercase;
-  font-size: calc((24 / 16) * 1rem);
-  letter-spacing: 0.3em;
-  color: var(--textLight);
+  font-size: var(--fontSizeH3);
+  letter-spacing: normal;
+  color: var(--textTitle);
   margin-bottom: var(--space2XL);
   margin-top: 0;
   font-weight: var(--fontWeightMedium);
@@ -135,17 +136,11 @@
   }
 
   @media (--mediaLaptop) {
-    font-size: calc((22 / 16) * 1rem);
     margin-bottom: var(--spaceXL);
-  }
-
-  @media (--mediaTablet) {
-    font-size: calc((18 / 16) * 1rem);
   }
 
   @media (--mediaMobile) {
     margin-bottom: var(--spaceL);
-    letter-spacing: 0.2em;
     white-space: nowrap;
     overflow: hidden;
   }
@@ -155,10 +150,6 @@
     margin-bottom: var(--spaceXL);
   }
 
-  /* It sits over the sphere: a step darker than other light-theme labels */
-  [data-theme='light'] & {
-    color: var(--textBody);
-  }
 }
 
 .title {

@@ -43,7 +43,7 @@ const DRAWABLE = /\.(png|jpe?g|webp|gif|bmp|avif|ico)$/i;
 const pictureOf = file => (DRAWABLE.test(file.name) ? file.url ?? file.src : null);
 const bytesOf = async file => {
   if (file.blob) return file.blob;
-  if (!file.src) throw new EngineError(`${file.name} is only a preview, not a real file`);
+  if (!file.src) throw new EngineError(`${file.name} is only a preview, not a file on your computer`);
   const response = await fetch(file.src);
   if (!response.ok) throw new EngineError(`Couldn’t load ${file.name}`);
   return response.blob();

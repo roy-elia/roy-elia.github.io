@@ -427,7 +427,7 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
             target="_blank"
             rel="noopener noreferrer"
           >
-            Open Chronolex ↗
+            Open Chronolex
           </a>
           <span className={styles.wake}>The first guess can take a minute while the model wakes up.</span>
         </p>

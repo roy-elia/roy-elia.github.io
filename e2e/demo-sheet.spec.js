@@ -69,7 +69,7 @@ test('demo route', async ({ page }) => {
   const ok = await page.goto('/demo/iris');
   expect(ok.status()).toBe(200);
   await expect(page.getByRole('button', { name: /^aurora\.png/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Watch the real app' }).click();
+  await page.getByRole('button', { name: 'Watch it on a Mac' }).click();
   await expect(page.getByRole('list', { name: 'Chapters' })).toBeVisible();
   await expect(page.locator('video')).toHaveAttribute('poster', /iris-footage/);
   await expect(page.getByRole('navigation')).toHaveCount(0);
@@ -110,7 +110,7 @@ test('Iris in the sheet: Esc closes the wheel first, then the sheet', async ({ p
   await expect(wheel).toHaveCount(0);
   await expect(dialog).toBeVisible();
   // The real footage is one click away
-  await dialog.getByRole('button', { name: 'Watch the real app' }).click();
+  await dialog.getByRole('button', { name: 'Watch it on a Mac' }).click();
   await expect(dialog.locator('video')).toHaveAttribute('poster', /iris-footage/);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0, { timeout: 15000 }); // a close under heavy load can take longer than 5 s

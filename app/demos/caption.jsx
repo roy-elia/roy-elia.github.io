@@ -33,7 +33,7 @@ export function CaptionLinks({ links = [] }) {
       target="_blank"
       rel="noreferrer"
     >
-      {link.label} ↗
+      {link.label}
     </a>
   ));
 }

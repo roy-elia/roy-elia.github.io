@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { useVideoInView } from '~/hooks/useVideoInView';
 import styles from './demo-takeover.module.css';
 
-// The "Watch the real app" recording. It plays only while on screen and the tab is visible.
+// The "Watch it on a Mac" recording. It plays only while on screen and the tab is visible.
 // Its own module, loaded when the visitor asks for it, so the home page's first load does
 // not carry it (e2e/perf.spec.js JS budget).
 export default function RealVideo({ clip }) {

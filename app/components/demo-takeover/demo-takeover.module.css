@@ -86,7 +86,7 @@
   overflow: auto;
 }
 
-/* Touch: every demo's view switch (Try it / Watch the real app, Live / Quick try, Scroll it
+/* Touch: every demo's view switch (Try it / Watch it on a Mac, Live / Quick try, Scroll it
    yourself / Watch a tour) is a compact pill row about 29 px tall. Its buttons get a 44 px
    hit area around them, so the row keeps its look and its place in the layout */
 @media (pointer: coarse) {

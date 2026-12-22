@@ -1,5 +1,4 @@
 import { Button } from '~/components/button';
-import { Divider } from '~/components/divider';
 import { DecoderText } from '~/components/decoder-text';
 import { Heading } from '~/components/heading';
 import { deviceModels } from '~/components/model/device-models';
@@ -72,7 +71,6 @@ export function ProjectSummary({
   const isHydrated = useHydrated();
   const titleId = `${id}-title`;
   const isMobile = width <= media.tablet;
-  const indexText = index < 10 ? `0${index}` : index;
   const phoneSizes = `(max-width: ${media.tablet}px) 30vw, 20vw`;
   // The laptop's still is also what the dive zooms to fill the window, so pick the
   // candidate for the full window width, not the resting screen's (40vw picked the
@@ -189,17 +187,6 @@ export function ProjectSummary({
   function renderDetails(visible) {
     return (
       <div className={styles.details}>
-        <div aria-hidden className={styles.index}>
-          <Divider
-            notchWidth="64px"
-            notchHeight="8px"
-            collapsed={!visible}
-            collapseDelay={1000}
-          />
-          <span className={styles.indexNumber} data-visible={visible}>
-            {indexText}
-          </span>
-        </div>
         <Heading
           level={3}
           as="h2"
@@ -246,9 +233,7 @@ export function ProjectSummary({
           {buttonLink && (
             <Button
               secondary={!!demoId}
-              iconHoverShift
               href={buttonLink}
-              iconEnd="arrow-right"
             >
               {buttonText}
             </Button>

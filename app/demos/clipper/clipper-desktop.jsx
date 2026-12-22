@@ -589,8 +589,8 @@ function instruction(state, seen, keys) {
   switch (key) {
     case 'copy':
       return t
-        ? 'Tap Copy next to “Ship the sticky cart today”. In the real app you copy as usual: Clipper keeps everything you copy.'
-        : `Click Copy next to “Ship the sticky cart today”. In the real app this is just ${keys.copy}: Clipper keeps everything you copy.`;
+        ? 'Tap Copy next to “Ship the sticky cart today”. In the app itself you copy as usual: Clipper keeps everything you copy.'
+        : `Click Copy next to “Ship the sticky cart today”. In the app itself this is just ${keys.copy}: Clipper keeps everything you copy.`;
     case 'open': {
       // If Clipper itself runs on the visitor's Mac, it takes ⇧⌘V before the browser sees it: ⌃⇧V always reaches the demo
       const spare = keys.os === 'mac' && !keys.own ? ' (or ⌃⇧V)' : '';
@@ -637,7 +637,7 @@ function instruction(state, seen, keys) {
     case 'claude':
       return 'Last one: ask Claude a question in its panel. It reads these clips through Clipper’s MCP server, never the secret.';
     default:
-      return 'That’s the tour. Keep playing, or switch to “Watch the real app” to see the real thing.';
+      return 'That’s the tour. Keep playing, or switch to “Watch it on a Mac” to see the recording.';
   }
 }
 
@@ -1386,7 +1386,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
                 <div className={styles.shelf} role="dialog" aria-label="Clipper" data-panel data-testid="clipper-panel" data-coach-keep>
                   <div className={styles.topbar}>
                     <span className={`${styles.iconButton} ${styles.idle}`} aria-hidden="true" title="Suggestions">
-                      <Icon name="sparkles" />
+                      <Icon name="bulb" />
                     </span>
 
                     <div className={styles.topCenter}>

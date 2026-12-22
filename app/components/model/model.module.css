@@ -1,10 +1,11 @@
 @layer components {
   .model {
     position: relative;
+    /* Hidden until loaded, then shown at once: no fade as the section scrolls in */
     opacity: 0;
 
-    &[data-loaded='true']:global {
-      animation: fade-in 0.6s ease forwards var(--delay);
+    &[data-loaded='true'] {
+      opacity: 1;
     }
   }
 

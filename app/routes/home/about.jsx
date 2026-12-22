@@ -1,5 +1,4 @@
 import { DecoderText } from '~/components/decoder-text';
-import { Divider } from '~/components/divider';
 import { Heading } from '~/components/heading';
 import { Image } from '~/components/image';
 import royImgLarge from '~/assets/roy-large.jpg';
@@ -32,24 +31,13 @@ export const About = ({ id, visible, sectionRef }) => {
         {({ visible, nodeRef }) => (
           <div className={styles.content} ref={nodeRef}>
             <div className={styles.column}>
-              <div className={styles.tag} aria-hidden>
-                <Divider
-                  notchWidth="64px"
-                  notchHeight="8px"
-                  collapsed={!visible}
-                  collapseDelay={1000}
-                />
-                <div className={styles.tagText} data-visible={visible}>
-                  About me
-                </div>
-              </div>
               <Heading
                 className={styles.title}
                 data-visible={visible}
                 level={3}
                 id={titleId}
               >
-                <DecoderText text="Hi there" start={visible} delay={200} />
+                <DecoderText text="About me" start={visible} delay={200} />
               </Heading>
               <Fragment>
                 {about.paragraphs.map(paragraph => (
@@ -67,8 +55,6 @@ export const About = ({ id, visible, sectionRef }) => {
             </div>
             <div className={styles.image}>
               <Image
-                reveal
-                delay={100}
                 placeholder={royImgPlaceholder}
                 srcSet={`${royImg} 480w, ${royImgLarge} 960w`}
                 width={960}

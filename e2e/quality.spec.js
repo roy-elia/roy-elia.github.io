@@ -50,7 +50,7 @@ test('mobile demo usable', async ({ page }) => {
   await page.goto('/demo/iris');
   // The recreation's laptop fits the phone, then the real footage is one tap away
   await expectFits([page.locator('[data-frame-screen]'), page.getByRole('button', { name: /^aurora\.png/ })]);
-  await page.getByRole('button', { name: 'Watch the real app' }).click();
+  await page.getByRole('button', { name: 'Watch it on a Mac' }).click();
   await expectChaptersUsable(page);
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(width).toBeLessThanOrEqual(390);
@@ -64,7 +64,7 @@ test('mobile demo usable inside the sheet', async ({ page }) => {
     await page.getByRole('button', { name: 'Try it live' }).nth(2).click({ timeout: 1000 });
     await expect(dialog).toBeVisible({ timeout: 1000 });
   }).toPass();
-  await dialog.getByRole('button', { name: 'Watch the real app' }).click({ timeout: 10000 });
+  await dialog.getByRole('button', { name: 'Watch it on a Mac' }).click({ timeout: 10000 });
   await expectChaptersUsable(dialog);
   await expectFits([dialog.getByRole('button', { name: 'Close demo' })]);
 });
