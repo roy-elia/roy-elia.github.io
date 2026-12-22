@@ -1210,6 +1210,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   useFocusTrap(layerRef, {
     active: phase === 'opening' || phase === 'open',
     onEscape: escape,
+    // Closed already, though not rendered yet: focus is on its way back to the device
+    released: () => run.current.phase === 'closed',
   });
 
   // The focus trap only listens once a demo has rendered as open. Note the clicks that open
