@@ -228,11 +228,16 @@ function refineLanding(fit, faces, sourceCamera, landing) {
     cam.up.copy(fit.up);
     cam.lookAt(fit.target);
     const rect = projectRect(corners, cam, landing);
-    const scale = Math.max(rect.width / landing.width, rect.height / landing.height);
+    // `fills`: the screen spans the landing rect from its top edge, and may run past its bottom
+    const scale = landing.fills
+      ? rect.width / landing.width
+      : Math.max(rect.width / landing.width, rect.height / landing.height);
     const distance = fit.position.distanceTo(fit.target);
     const worldPerPx = (2 * distance * halfTan) / landing.height;
     const dx = rect.x + rect.width / 2 - (landing.x + landing.width / 2);
-    const dy = rect.y + rect.height / 2 - (landing.y + landing.height / 2);
+    const dy = landing.fills
+      ? rect.y - landing.y
+      : rect.y + rect.height / 2 - (landing.y + landing.height / 2);
     forward.subVectors(fit.target, fit.position).normalize();
     right.crossVectors(forward, fit.up).normalize();
     const shift = right
@@ -296,6 +301,10 @@ function placeFollower({ root, node, fit, sourceCamera, landing, rect, viewer })
   root.updateMatrixWorld(true);
   return { root, start, end };
 }
+
+// The share of the flight over which the first screen turns into the demo's first view
+const COVER_FROM = 0.04;
+const COVER_TO = 0.5;
 
 // Inline styles a dive sets on the container, restored as they were by endDive
 const divedStyleKeys = ['position', 'inset', 'left', 'top', 'width', 'height', 'zIndex'];
@@ -870,6 +879,13 @@ export const Model = forwardRef(function Model(
       state.moved = poses.followers;
     }
 
+    // Early in the flight, while everything moves, the first screen turns from its recording
+    // into the demo's own first view: the camera arrives at the picture the demo opens with
+    const cover = screenNodes.current[0]?.userData.cover;
+    if (cover?.userData.still) {
+      cover.material.opacity = MathUtils.smoothstep(state.t, COVER_FROM, COVER_TO);
+    }
+
     // The rect the camera's full view lands on grows from the model's old box to the
     // window; the canvas shows the window's part of it. setViewOffset sets the aspect.
     const { viewport } = state;
@@ -1085,6 +1101,8 @@ export const Model = forwardRef(function Model(
       root.position.copy(start.position);
       root.scale.copy(start.scale);
     });
+    const cover = screenNodes.current[0]?.userData.cover;
+    if (cover?.userData.still) cover.material.opacity = 0;
 
     const element = container.current;
     Object.assign(element.style, state.savedStyle);
@@ -1125,6 +1143,8 @@ export const Model = forwardRef(function Model(
         releaseDive,
         setDiveProgress,
         endDive,
+        // Readies the picture the first screen turns into on the way in (see drawDive)
+        prepareStill: src => screenNodes.current[0]?.userData.prepareStill?.(src),
         // The id this scene uses with the render gate
         sceneId,
         // Loaded, and every device has finished its reveal: safe to dive into
@@ -1444,6 +1464,17 @@ const Device = ({
           node.parent.add(placeholderScreen.current);
           placeholderScreen.current.material.opacity = 1;
           placeholderScreen.current.position.z += 0.001;
+
+          // Its fade done, the same mesh serves the dive (drawDive): see prepareStill
+          const cover = placeholderScreen.current;
+          node.userData.cover = cover;
+          node.userData.prepareStill = async src => {
+            if (cover.userData.still === src) return;
+            const texture = await loadScreenTexture(src);
+            if (!renderer.current || cover.material.opacity > 0) return;
+            await applyScreenTexture(texture, cover);
+            cover.userData.still = src;
+          };
 
           // The 20 px placeholder, stretched across the screen, read as a blurred film
           // over the device until the still arrived. Show the screen as off (black)

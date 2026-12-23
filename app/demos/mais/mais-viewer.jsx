@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { mediaUrl } from '~/media-url';
 import styles from './mais-viewer.module.css';
 import frames from '../casa/pdp-viewer.module.css';
+import fills from '../fills.module.css';
+import { screenPoints } from '../screen-points';
 import { DeviceStatus } from '../device-status';
 import { frameZoomSupported } from '../frame-zoom';
 
@@ -14,6 +16,8 @@ export const SLOW_MS = 8000;
 const DESKTOP_WIDTH = 1024;
 // The top of the site at 1024 x 640 (2x), shown until the frame loads (scripts/capture-chronolex.mjs)
 export const LIVE_STILL = mediaUrl('/media/mais-live.jpg');
+// The same at 1280 x 800, where the demo fills the window (fills.module.css)
+export const LIVE_STILL_FULL = mediaUrl('/media/mais-live-full.jpg');
 // The same in the site's phone layout, 390 x 844 at 3x, cropped at the bottom to the screen:
 // narrow screens frame the site at PHONE_WIDTH (scripts/capture-chronolex-phone.mjs)
 // Served at 780 px wide (2x of the 390 px layout), not the 1170 px capture: the original stays beside it
@@ -34,7 +38,10 @@ if (typeof window !== 'undefined') {
   const narrow =
     (window.matchMedia?.('(max-width: 767px)').matches ?? false) || window.innerHeight < 600;
   const wide = window.innerWidth >= 640;
-  for (const src of [narrow && LIVE_STILL_PHONE, wide && LIVE_STILL].filter(Boolean)) {
+  // Where the demo fills the window (demo-takeover.jsx FILL_QUERY), its own still
+  const fillsWindow = window.innerWidth >= 1280 && window.innerHeight >= 600;
+  const desktop = fillsWindow ? LIVE_STILL_FULL : LIVE_STILL;
+  for (const src of [narrow && LIVE_STILL_PHONE, wide && desktop].filter(Boolean)) {
     const still = new Image();
     still.decoding = 'async';
     still.src = src;
@@ -124,15 +131,17 @@ function LiveSite({ status, onStatus, onFrameLoad, src, full, jump }) {
     const measure = () => {
       // Full screen lays the site out at the window's own width (scale 1, native text),
       // never narrower than its desktop layout
-      const width =
-        box.clientWidth < NARROW_SCREEN
+      const points = screenPoints(box);
+      const width = points
+        ? points
+        : box.clientWidth < NARROW_SCREEN
           ? Math.min(PHONE_MAX, Math.max(PHONE_MIN, box.clientWidth))
           : full
           ? Math.max(DESKTOP_WIDTH, box.clientWidth)
           : DESKTOP_WIDTH;
       const scale = box.clientWidth / width;
       if (scale > 0)
-        setFit({ width, scale, height: Math.round(box.clientHeight / scale) });
+        setFit({ width, scale, height: Math.round(box.clientHeight / scale), fills: points > 0 });
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -188,7 +197,7 @@ function LiveSite({ status, onStatus, onFrameLoad, src, full, jump }) {
           <img
             key={phone ? 'phone' : 'desktop'}
             className={styles.still}
-            src={phone ? LIVE_STILL_PHONE : LIVE_STILL}
+            src={phone ? LIVE_STILL_PHONE : fit.fills ? LIVE_STILL_FULL : LIVE_STILL}
             width={STILL_SIZE[phone ? 'phone' : 'desktop'].width}
             height={STILL_SIZE[phone ? 'phone' : 'desktop'].height}
             alt=""
@@ -314,8 +323,8 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
   const trouble = mode === 'live' && (status === 'slow' || status === 'failed');
 
   return (
-    <div className={styles.viewer}>
-      <div className={styles.toolbar}>
+    <div className={`${styles.viewer} ${fills.viewer}`}>
+      <div className={`${styles.toolbar} ${fills.controls}`}>
         <div className={styles.modes} role="group" aria-label="View">
           {MODES.map(([value, label]) => (
             <button
@@ -343,7 +352,7 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
 
       {mode === 'live' ? (
         <figure
-          className={styles.device}
+          className={`${styles.device} ${full ? '' : fills.frame}`}
           ref={deviceRef}
           data-full={full}
           // The dive lands on this screen, which fills the window (pdp-viewer.module.css)
@@ -396,10 +405,10 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
           )}
         </figure>
       ) : (
-        <div className={styles.quick}>{QuickTry ? <QuickTry /> : null}</div>
+        <div className={`${styles.quick} ${fills.other}`}>{QuickTry ? <QuickTry /> : null}</div>
       )}
 
-      <div className={styles.caption}>
+      <div className={`${styles.caption} ${fills.actions}`}>
         {trouble && (
           <p className={styles.trouble} role="alert">
             {status === 'failed'

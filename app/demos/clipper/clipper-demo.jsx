@@ -5,6 +5,7 @@ import { ClipperDesktop } from './clipper-desktop';
 // The view toggle, caption and links are the shared demo frame's (Casa's), as in Iris
 import { CaptionLinks } from '../caption';
 import frames from '../casa/pdp-viewer.module.css';
+import fills from '../fills.module.css';
 import styles from './clipper-desktop.module.css';
 
 // Real footage: a screen recording of Clipper running on a clean Mac desktop, used live with TextEdit and
@@ -68,24 +69,26 @@ export default function ClipperDemo({ project, active = true }) {
   const links = project?.links ?? [];
 
   return (
-    <div className={frames.viewer}>
-      <div className={frames.controls}>
+    <div className={`${frames.viewer} ${fills.viewer}`}>
+      <div className={`${frames.controls} ${fills.controls}`}>
         <ModeSwitch real={real} onChange={setReal} />
       </div>
 
       {real ? (
-        <FootagePlayer
-          title="Clipper"
-          label="A screen recording of the app on a Mac."
-          clip={clipperClip}
-          chapters={chapters}
-          captions={captions}
-          focus={focus}
-          links={links}
-        />
+        <div className={`${styles.real} ${fills.other}`}>
+          <FootagePlayer
+            title="Clipper"
+            label="A screen recording of the app on a Mac."
+            clip={clipperClip}
+            chapters={chapters}
+            captions={captions}
+            focus={focus}
+            links={links}
+          />
+        </div>
       ) : (
         <>
-          <div className={styles.stage}>
+          <div className={`${styles.stage} ${fills.stage}`}>
             {/* The links and note sit under the laptop, not under the laptop and Claude panel together */}
             <ClipperDesktop
               active={active}

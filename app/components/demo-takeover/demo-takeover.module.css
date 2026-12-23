@@ -257,39 +257,41 @@
   animation: stillOut 180ms ease-out 80ms both;
 }
 
-/* A dive flies the camera into the 3D laptop, which shows the home texture: the screen takes
-   over from that same picture, so the hand-over is seamless, then crossfades to the live demo
-   (a little slower: the two screens differ, and it is a fade, not a cut) */
-.takeover[data-still][data-path='dive']:is([data-phase='opening'], [data-phase='open']) [data-frame-screen] {
-  background-image: var(--frame-still-home, var(--frame-still));
-}
+/* A demo that fills the window (demo-takeover.jsx FILL_QUERY): only the header is left around
+   its screen, so nothing clips the controls that sit up there (app/demos/fills.module.css).
+   The still keeps the screen's width and top edge, as the camera lands on it */
+.takeover[data-fills] {
+  overflow: hidden;
 
-.takeover[data-still][data-path='dive'][data-phase='open'] [data-frame-screen] {
-  animation-delay: 380ms;
-}
+  /* In flight the laptop's own edge is what surrounds the screen: nothing fades in over it but
+     the header, on a ground of its own */
+  &:is([data-phase='opening'], [data-phase='closing']):not([data-path='fade']) {
+    background: none;
+  }
 
-.takeover[data-still][data-path='dive'][data-phase='open'] [data-frame-screen] > * {
-  animation-duration: 240ms;
-  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-}
+  .header {
+    background: var(--background);
+  }
 
-/* The 3D laptop's own screen recording, drawn while a dive opens (mirrorScreenVideo): under
-   the live demo, which fades in over it, and above the screen's still */
-.takeover [data-frame-screen]:has(> [data-screen-mirror]) {
-  position: relative;
-  isolation: isolate;
-}
+  .body {
+    overflow: visible;
+  }
 
-.takeover [data-frame-screen] > [data-screen-mirror][data-screen-mirror] {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  width: 100%;
-  height: 100%;
-  visibility: visible;
-  animation: none;
-  opacity: 1;
-  pointer-events: none;
+  .footer {
+    display: none;
+  }
+
+  /* The demo's own controls share the header */
+  .nextName {
+    @media (max-width: 1599px) {
+      display: none;
+    }
+  }
+
+  [data-frame-screen][data-frame-screen][data-frame-screen] {
+    background-position: 0 0;
+    background-size: 100% auto;
+  }
 }
 
 @keyframes stillOut {
