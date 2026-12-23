@@ -172,6 +172,8 @@
   --card: clamp(124px, 16.5cqw, 176px);
   container: desk / inline-size;
   position: relative;
+  /* Set, not auto: an auto width is held to the least height × the ratio (704 px), wider than its place */
+  width: 100%;
   aspect-ratio: 16 / 10;
   min-height: 440px;
   overflow: hidden;
@@ -1431,8 +1433,10 @@
 }
 
 .captionActions {
-  flex: none;
   display: flex;
+  /* Four buttons on a phone are wider than it is: Reset was past the edge */
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
 }
 

@@ -373,4 +373,27 @@ test.describe('on a phone', () => {
     expect(plus.x).toBeGreaterThanOrEqual(tab.x + tab.width);
     expect(plus.x + plus.width).toBeLessThanOrEqual(count.x);
   });
+
+  for (const width of [320, 390]) {
+    test(`every button under the screen is on the screen at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/demo/clipper', { waitUntil: 'networkidle' });
+      for (const name of [/^Open shelf/, 'Hide tips', 'Ask Claude', 'Reset']) {
+        const box = await page.getByRole('button', { name }).first().boundingBox();
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
+      }
+    });
+  }
 });
+
+// Between the phone layout and the full window, the desktop shares the row with Claude
+for (const [width, height] of [[900, 700], [1024, 768]]) {
+  test(`the desktop fits its place at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openClipper(page);
+    const cut = await page.getByTestId('clipper-desktop').evaluate(desktop => desktop.scrollWidth - desktop.clientWidth
+      + Math.round(desktop.getBoundingClientRect().right - desktop.parentElement.getBoundingClientRect().right));
+    expect(cut).toBeLessThanOrEqual(0);
+  });
+}

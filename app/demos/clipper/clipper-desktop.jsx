@@ -1171,7 +1171,8 @@ export function ClipperDesktop({ active = true, footer = null }) {
     dispatch({ type: 'reset' });
   };
 
-  const clock = new Date(now).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(/,/g, '');
+  // Safari writes "Dec 23 at 6:29 PM"; the Mac's menu bar has no "at"
+  const clock = new Date(now).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(/,| at\b/g, '');
   const stackItems = state.stack.map(id => state.items.find(i => i.id === id)).filter(Boolean);
   const doc = docLines(state);
   const wantCopy = sampleToCopy(state, seen);
