@@ -14,6 +14,9 @@ const STORE = 'https://casadilumo.com';
 const outDir = fileURLToPath(new URL('../public/casa-live/', import.meta.url));
 mkdirSync(outDir, { recursive: true });
 
+// Jan 1, 2027, noon ET
+const NO_SALE_TIME = 1798822800;
+
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const curl = url =>
   execFileSync('curl', ['-sfL', '--compressed', url], {
@@ -241,6 +244,10 @@ function clean(html, handle) {
     return blockedInline.some(part => body.includes(part)) ? '' : tag;
   });
   // Prefetch / preconnect hints for the stripped hosts
+  // The page keeps the server's time from the day it was saved, so a sale running then showed
+  // for good ("Cyber Monday, ends tonight" in late December). Set it past the theme's last
+  // sale window (Dec 31, 2026): the everyday page, which does not go out of date.
+  out = out.replace(/(CASA_SALE_CFG = \{\s*serverNow: )\d+/, (_, start) => `${start}${NO_SALE_TIME}`);
   out = out.replace(/<link\b[^>]*(klaviyo|shop\.app|monorail)[^>]*>/gi, '');
   // The theme preloads overflow-list.css but never uses it on a product page: Chrome warns
   out = out.replace(/[ \t]*<link\b[^>]*overflow-list\.css[^>]*>\n?/gi, '');

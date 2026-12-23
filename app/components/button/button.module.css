@@ -34,13 +34,7 @@
       position: absolute;
       inset: 0;
       z-index: -1;
-      clip-path: polygon(
-        0 0,
-        100% 0,
-        100% calc(100% - 8px),
-        calc(100% - 8px) 100%,
-        0 100%
-      );
+      border-radius: 10px;
     }
 
     @media (--mediaUseMotion) {
@@ -76,7 +70,7 @@
         background: color-mix(in lab, var(--primary) 12%, transparent);
         transform: scale3d(0, 1, 1);
         transform-origin: right;
-        clip-path: none;
+        border-radius: 6px;
       }
 
       /* A plain word beside a solid button needs a sign that it is a link */

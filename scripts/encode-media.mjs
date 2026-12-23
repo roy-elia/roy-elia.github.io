@@ -115,12 +115,12 @@ function run(segments, size, outFile, codec, fps) {
 // compression noise falls below a pixel. A quarter of the pixels should cost well under the
 // full loop's bytes (at CRF 18 a copy kept that noise as detail and outweighed its loop), so
 // the CRF steps up until each copy is at most smallLoopShare of its full loop's file.
-const SMALL_CRF_TRIES = { vp9: [30, 32, 34, 36, 38], h264: [18, 20, 22, 24, 26, 28] };
+const SMALL_CRF_TRIES = { vp9: [30, 32, 34, 36, 38], h264: [18, 20, 22, 24, 26, 28, 29] };
 // The Casa phone pages are already compact whole-page scrolls, so their copies only fit the
 // share at higher CRFs. A phone draws that screen ~165 device px wide: at that size H.264
 // CRF 30 matched the full loop frame for frame, and CRF 33 began to ghost. VP9 (only for
 // browsers without H.264; mp4 is listed first) steps further.
-const SMALL_PHONE_CRF_TRIES = { vp9: [40, 42, 44, 46, 48], h264: [26, 28, 30] };
+const SMALL_PHONE_CRF_TRIES = { vp9: [40, 42, 44, 46, 48], h264: [26, 28, 30, 31, 32] };
 function encodeSmall(input, [w, h], base, sharpen = 0, share = 0.6) {
   const fps = sourceFps(input);
   const keySeconds = /casa/.test(base) ? 4 : KEY_SECONDS;

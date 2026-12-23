@@ -22,12 +22,12 @@ export const TILE_KINDS = {
 
 // One clock for every Casa still: the store's sale countdown and delivery dates are drawn
 // from the time, so laptop and phone captures taken minutes apart showed different clocks.
-// Pinned to 12:01 local on 6 December 2026, the day the saved copies (public/casa-live/) and
-// the stills come from: their Cyber Monday offer ends on the 7th, and a later clock hides it.
+// Pinned to 12:01 local on 5 January 2027: past the holidays, so nothing seasonal is drawn.
+// The saved copies (public/casa-live/) show no sale at all (snapshot-casa.mjs, NO_SALE_TIME).
 // CASA_CLOCK gives another ISO time.
 export const captureClock = () => {
   if (process.env.CASA_CLOCK) return new Date(process.env.CASA_CLOCK);
-  return new Date(2026, 11, 6, 12, 1, 0, 0);
+  return new Date(2027, 0, 5, 12, 1, 0, 0);
 };
 
 // PW_CHANNEL=chrome uses the installed Chrome when Playwright's own browser isn't installed

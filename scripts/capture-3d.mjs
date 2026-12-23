@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import sharp from 'sharp';
+import { launchOptions } from './casa-tiles.mjs';
 import { ffmpeg } from './ffmpeg-bin.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -474,6 +475,7 @@ const server = spawn('npx', ['serve', 'build/client', '-s', '-l', port], {
 try {
   await waitForServer();
   const browser = await chromium.launch({
+    ...launchOptions(),
     // Software WebGL: Chrome no longer falls back to it on its own
     args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
   });
