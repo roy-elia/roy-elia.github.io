@@ -1,5 +1,4 @@
 import { DecoderText } from '~/components/decoder-text';
-import { Divider } from '~/components/divider';
 import { Heading } from '~/components/heading';
 import { Button } from '~/components/button';
 import { Section } from '~/components/section';
@@ -27,13 +26,6 @@ export const Contact = ({ id, visible, sectionRef }) => {
       <Transition in={visible || focused} timeout={0}>
         {({ visible, nodeRef }) => (
           <div className={styles.content} ref={nodeRef}>
-            <Divider
-              className={styles.divider}
-              notchWidth="64px"
-              notchHeight="8px"
-              collapsed={!visible}
-              collapseDelay={0}
-            />
             <Heading className={styles.title} data-visible={visible} level={2} id={titleId}>
               <DecoderText text="Get in touch" start={visible} />
             </Heading>

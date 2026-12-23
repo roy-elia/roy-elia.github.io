@@ -209,7 +209,7 @@ test('two views, each saying what it is', async ({ page }) => {
   await expect(hint).toContainText('store page itself');
   await views.last().click();
   await expect(views.last()).toHaveAttribute('aria-pressed', 'true');
-  await expect(hint).toContainText('scrolls itself');
+  await expect(hint).toContainText('guided tour');
 });
 
 test('a scroll cue sits over the live page until the visitor scrolls it', async ({ page }) => {

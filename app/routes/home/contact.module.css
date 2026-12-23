@@ -26,15 +26,14 @@
   align-items: flex-start;
   max-width: var(--maxWidthL);
   width: 100%;
+  /* The same hairline that parts the rows under Experience */
+  padding-top: var(--space2XL);
+  border-top: 1px solid color-mix(in oklch, var(--textLight) 30%, transparent);
 
   /* Large monitors: the column grows with the screen instead of leaving wide gutters */
   @media (min-width: 2080px) {
     max-width: 1480px;
   }
-}
-
-.divider {
-  margin-bottom: var(--space2XL);
 }
 
 .title {

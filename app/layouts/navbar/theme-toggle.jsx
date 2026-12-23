@@ -1,12 +1,9 @@
-import { useId } from 'react';
 import { Button } from '~/components/button';
 import { useTheme } from '~/components/theme-provider';
 import styles from './theme-toggle.module.css';
 
 export const ThemeToggle = ({ isMobile, ...rest }) => {
-  const id = useId();
   const { toggleTheme } = useTheme();
-  const maskId = `${id}theme-toggle-mask`;
 
   return (
     <Button
@@ -14,25 +11,14 @@ export const ThemeToggle = ({ isMobile, ...rest }) => {
       className={styles.toggle}
       data-mobile={isMobile}
       aria-label="Toggle theme"
+      title="Light or dark"
       onClick={() => toggleTheme()}
       {...rest}
     >
-      {/* Light theme: a plain disc (the sun, without rays, which read as a sparkle).
-          Dark theme: the disc grows and the mask cuts it into a moon. */}
+      {/* A half-filled disc, the usual sign for light and dark. It turns over with the theme. */}
       <svg aria-hidden className={styles.svg} width="38" height="38" viewBox="0 0 38 38">
-        <defs>
-          <mask id={maskId}>
-            <circle className={styles.circle} data-mask={true} cx="19" cy="19" r="13" />
-            <circle className={styles.mask} cx="25" cy="14" r="9" />
-          </mask>
-        </defs>
-        <circle
-          className={styles.circle}
-          mask={`url(#${maskId})`}
-          cx="19"
-          cy="19"
-          r="12"
-        />
+        <circle cx="19" cy="19" r="9" fill="none" stroke="currentColor" strokeWidth="2" />
+        <path d="M19 10a9 9 0 0 1 0 18Z" fill="currentColor" />
       </svg>
     </Button>
   );

@@ -8,6 +8,9 @@ export const casaHandles = [
   ['infinity-octamirror', 'Infinity OctaMirror'],
   ['calini-coffee-table', 'Calini Coffee Table'],
 ];
+// Product pages on the store in all (the "131 product pages" in app/content.js): the demo
+// says how many more there are beyond the five above
+export const CASA_PRODUCT_PAGES = 131;
 
 // The phone copies of the home page's laptop loops (app/media.js, small): about the size a
 // phone draws the 3D laptop's screen (~680 device px wide), so the GPU samples them nearly 1:1

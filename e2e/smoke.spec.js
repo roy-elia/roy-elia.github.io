@@ -23,12 +23,11 @@ test('theme persists', async ({ page }) => {
   await expect(page.locator('html')).toHaveClass(/dark/);
   await page.getByRole('button', { name: 'Toggle theme' }).first().click();
   await expect(page.locator('html')).toHaveClass(/light/);
-  // Icon animation hangs off [data-theme] on an ancestor: the moon's mask sits off the disc
-  // in light (a plain disc) and over it in dark (a crescent)
-  const mask = page.getByRole('button', { name: 'Toggle theme' }).first().locator('mask circle').nth(1);
-  await expect.poll(() => mask.evaluate(el => getComputedStyle(el).transform)).not.toBe('none');
+  // The half-filled disc turns over with the theme, off [data-theme] on an ancestor
+  const icon = page.getByRole('button', { name: 'Toggle theme' }).first().locator('svg');
+  await expect.poll(() => icon.evaluate(el => getComputedStyle(el).rotate)).toBe('none');
   await page.getByRole('button', { name: 'Toggle theme' }).first().click();
-  await expect.poll(() => mask.evaluate(el => getComputedStyle(el).transform)).toBe('none');
+  await expect.poll(() => icon.evaluate(el => getComputedStyle(el).rotate)).toBe('180deg');
   await page.getByRole('button', { name: 'Toggle theme' }).first().click();
   await expect(page.locator('html')).toHaveClass(/light/);
   await page.reload();
