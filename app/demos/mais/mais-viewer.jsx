@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { mediaUrl } from '~/media-url';
 import styles from './mais-viewer.module.css';
 import frames from '../casa/pdp-viewer.module.css';
 import { DeviceStatus } from '../device-status';
@@ -12,11 +13,11 @@ export const SLOW_MS = 8000;
 // larger in the screen, which is what made it read as blurry.
 const DESKTOP_WIDTH = 1024;
 // The top of the site at 1024 x 640 (2x), shown until the frame loads (scripts/capture-chronolex.mjs)
-export const LIVE_STILL = '/media/mais-live.jpg';
+export const LIVE_STILL = mediaUrl('/media/mais-live.jpg');
 // The same in the site's phone layout, 390 x 844 at 3x, cropped at the bottom to the screen:
 // narrow screens frame the site at PHONE_WIDTH (scripts/capture-chronolex-phone.mjs)
 // Served at 780 px wide (2x of the 390 px layout), not the 1170 px capture: the original stays beside it
-export const LIVE_STILL_PHONE = '/media/mais-live-phone-780.jpg';
+export const LIVE_STILL_PHONE = mediaUrl('/media/mais-live-phone-780.jpg');
 const STILL_SIZE = {
   desktop: { width: 2048, height: 1280 },
   phone: { width: 780, height: 1688 },

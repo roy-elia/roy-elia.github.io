@@ -1,4 +1,5 @@
 import { projects } from '~/content';
+import { mediaUrl } from '~/media-url';
 
 // Each device's screenshot (scripts/capture-textures.mjs): the poster a demo shows while it
 // opens, so the move draws an image and the demo itself mounts once it has finished.
@@ -32,7 +33,7 @@ export function homeStillFor({ id }) {
 
 // Chronolex's demo-mais.jpg is its whole demo window: its screen shows the live site, whose
 // first view is this still (mais-viewer.jsx LIVE_STILL)
-const SCREEN_STILLS = { mais: '/media/mais-live.jpg' };
+const SCREEN_STILLS = { mais: mediaUrl('/media/mais-live.jpg') };
 
 // What a laptop demo's screen shows while it moves: the demo's own first screen
 // (demo-{id}-screen.jpg, captured from the live demo), so the live demo takes over from the

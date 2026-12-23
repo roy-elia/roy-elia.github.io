@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { mediaUrl } from '~/media-url';
 import { DrawSurface } from './editors';
 import { canRun, EngineError, macOnly, runReal } from './engines/run';
 import { FileIcon, IrisGlyph, Symbol } from './iris-icons';
@@ -27,7 +28,7 @@ const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLay
 
 // The recording's Demo folder
 // Real files, fetched only when something is done with them
-const sample = (id, name, size) => ({ id, name, size, src: `/media/iris-samples/${name}` });
+const sample = (id, name, size) => ({ id, name, size, src: mediaUrl(`/media/iris-samples/${name}`) });
 export const SAMPLES = [
   sample('aurora', 'aurora.png', 238036),
   sample('lisbon', 'lisbon-trip.jpg', 14877),

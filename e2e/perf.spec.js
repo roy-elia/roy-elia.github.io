@@ -442,3 +442,26 @@ test('a demo page loads none of the home page CSS', async ({ page }) => {
   expect(homeOnly.length, 'the home route has CSS of its own').toBeGreaterThan(0);
   expect(started.filter(path => homeOnly.includes(path))).toEqual([]);
 });
+
+// Cloudflare and browsers cache /media/ by full address: one without its version
+// (app/media-url.js) would keep showing an old clip after a deploy changed it
+test('every media request carries its file version', async ({ page }) => {
+  test.setTimeout(90_000);
+  const urls = [];
+  page.on('request', request => {
+    const { pathname, search } = new URL(request.url());
+    if (pathname.startsWith('/media/')) urls.push(pathname + search);
+  });
+  await page.goto('/');
+  for (const n of [1, 2, 3, 4]) {
+    const seen = urls.length;
+    await page.locator(`#project-${n}`).scrollIntoViewIfNeeded();
+    await expect.poll(() => urls.length, { timeout: 20_000 }).toBeGreaterThan(seen);
+  }
+  for (const id of ['casa', 'pipeline', 'mais', 'iris', 'clipper']) {
+    await page.goto(`/demo/${id}`);
+    await page.waitForLoadState('load');
+    await page.waitForTimeout(1000);
+  }
+  expect(urls.filter(url => !/\?v=[0-9a-f]{8}$/.test(url))).toEqual([]);
+});

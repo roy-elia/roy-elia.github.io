@@ -17,8 +17,9 @@ for (const [name, viewport, wanted] of [
   test(`the Casa demo preloads its first picture on a ${name}`, async ({ page }) => {
     const folds = [];
     page.on('request', r => {
-      if (r.url().includes('phoenix-floor-lamp') && r.url().endsWith('-fold.webp')) {
-        folds.push(r.url().split('/').pop());
+      const { pathname } = new URL(r.url());
+      if (pathname.includes('phoenix-floor-lamp') && pathname.endsWith('-fold.webp')) {
+        folds.push(pathname.split('/').pop());
       }
     });
     // With the scripts blocked, only the HTML itself can ask for a picture
