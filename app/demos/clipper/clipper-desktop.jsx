@@ -24,7 +24,7 @@ import {
 } from './clipper-model';
 import { ClipperGlyph, Icon } from './icons';
 import { useKeymap } from '../iris/keymap';
-import { Coach, CoachDock, CoachPopover, CoachRing, useCoachLayout, useNarrow } from '../coach';
+import { Coach, CoachDock, CoachPopover, CoachRing, useCoachLayout, useLastTip, useNarrow } from '../coach';
 import styles from './clipper-desktop.module.css';
 
 export function useReducedMotion() {
@@ -574,7 +574,8 @@ function McpPanel({ state, dispatch, reduced }) {
 }
 
 // An empty Paste Stack window covers the desktop the next step needs; the last steps are in Claude's panel, clear of it
-const emptyStackInTheWay = (state, key) => state.stackWindow && !state.stack.length && key !== 'claude' && key !== 'done';
+// No key: the tour is over, and an empty stack is simply what the visitor left
+const emptyStackInTheWay = (state, key) => state.stackWindow && !state.stack.length && Boolean(key) && key !== 'claude';
 
 // The sentence under the laptop: what to do next, for the step the visitor is on
 function instruction(state, seen, keys) {
@@ -776,6 +777,8 @@ function Steps({ state, seen }) {
 }
 
 const DRAG_THRESHOLD = 5;
+// The real shelf's rise from the bottom of the screen (Clipper's main.swift; the same time is in .shelf)
+const SHELF_MS = 320;
 
 // The desktop's box on screen, and how far it is scaled down (a short landscape phone scales it to fit):
 // pointer offsets divide by scale to land in the desktop's own pixels
@@ -809,6 +812,10 @@ export function ClipperDesktop({ active = true, footer = null }) {
   const keys = clipperKeys(os, { own: realClipper, touch });
   // The coach card can be put away; the sentence under the laptop then shows instead
   const [coachOff, setCoachOff] = useState(false);
+  // The tour's last tip has been read and is gone; unlike "Hide tips", nothing takes its place under the screen
+  const [tourOver, setTourOver] = useState(false);
+  // The shelf has risen all the way: tips about its cards wait for that
+  const [shelfUp, setShelfUp] = useState(false);
   // Phones: the windows fill the desktop, so the popover docks under the screen (the ring still shows the target)
   const narrow = useNarrow();
   const coachRef = useRef();
@@ -860,11 +867,16 @@ export function ClipperDesktop({ active = true, footer = null }) {
     if (state.hud) setSeen(s => (s.stackPasted ? s : { ...s, stackPasted: true }));
   }, [state.panel, state.stack.length, state.items, state.hud]);
 
-  // Opening the shelf puts the cursor in its search field; closing it hands focus back to the menu bar icon
+  // Opening the shelf puts the cursor in its search field; closing it hands focus back to the menu bar icon.
+  // On a touch screen the first card takes it: a search field would call up the keyboard, and its open width
+  // pushed the pinboards and the + out of sight
   useEffect(() => {
     if (state.panel) {
       setFocusIndex(0);
-      const id = requestAnimationFrame(() => searchRef.current?.focus({ preventScroll: true }));
+      const id = requestAnimationFrame(() => {
+        const card = touch && root.current?.querySelector('[data-card-index="0"]');
+        (card || searchRef.current)?.focus({ preventScroll: true });
+      });
       panelWasOpen.current = true;
       return () => cancelAnimationFrame(id);
     }
@@ -879,6 +891,8 @@ export function ClipperDesktop({ active = true, footer = null }) {
       }
     }
     return undefined;
+    // A pointer that changes kind while the shelf is up is no reason to move the focus
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.panel]);
 
   useEffect(() => {
@@ -1149,6 +1163,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
     setFocusIndex(0);
     setSeen({ opened: false, stacked: false, secret: false, stackPasted: false, plainPaste: false });
     setCoachOff(false);
+    setTourOver(false);
     dispatch({ type: 'reset' });
   };
 
@@ -1164,8 +1179,23 @@ export function ClipperDesktop({ active = true, footer = null }) {
   const lastCopied = state.copied.length ? state.items.find(i => i.sampleKey)?.sampleKey : null;
   const dragItem = drag && state.items.find(i => i.id === drag.id);
   const menuItem = menuFor && items.find(i => i.id === menuFor);
-  const coach = coachOff ? null : coachFor(state, seen, { adding, menu: menuItem ? 'clip' : menuFor ? 'shelf' : null, keys });
-  const layout = useCoachLayout({ on: active, coach, root, desktop: desktopRef, card: coachRef, keep: '[data-coach-keep]', busy: COACH_BUSY });
+  const coach = coachOff || tourOver ? null : coachFor(state, seen, { adding, menu: menuItem ? 'clip' : menuFor ? 'shelf' : null, keys });
+  // Nothing is measured, and no tip or ring shows, while the shelf is on its way up
+  const shelfRising = state.panel && !shelfUp && !reduced;
+  useEffect(() => {
+    if (!state.panel) return undefined;
+    // The shelf says when it is up (onAnimationEnd); this is for a browser that never does
+    const id = setTimeout(() => setShelfUp(true), SHELF_MS * 3);
+    return () => {
+      clearTimeout(id);
+      setShelfUp(false);
+    };
+  }, [state.panel]);
+  // A phone's last tip sits under the screen, over nothing, and taking it out would move the page
+  useLastTip({ on: active && coach?.index === -1 && !narrow, area: desktopRef, onGone: () => setTourOver(true) });
+  const measured = useCoachLayout({ on: active && !shelfRising, coach, root, desktop: desktopRef, card: coachRef, keep: '[data-coach-keep]', busy: COACH_BUSY });
+  // From the shelf's very first frame: the last measure is still there then
+  const layout = shelfRising ? null : measured;
   // When the coach points at a card, the shelf selects that card too, so one card stands out, not two
   const coachTarget = coach?.target;
   useEffect(() => {
@@ -1383,7 +1413,15 @@ export function ClipperDesktop({ active = true, footer = null }) {
 
               {/* Clipper's shelf */}
               {state.panel && (
-                <div className={styles.shelf} role="dialog" aria-label="Clipper" data-panel data-testid="clipper-panel" data-coach-keep>
+                <div
+                  className={styles.shelf}
+                  role="dialog"
+                  aria-label="Clipper"
+                  data-panel
+                  data-testid="clipper-panel"
+                  data-coach-keep
+                  onAnimationEnd={event => event.target === event.currentTarget && setShelfUp(true)}
+                >
                   <div className={styles.topbar}>
                     <span className={`${styles.iconButton} ${styles.idle}`} aria-hidden="true" title="Suggestions">
                       <Icon name="bulb" />
@@ -1730,7 +1768,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
               </CoachDock>
             )}
             <Steps state={state} seen={seen} />
-            <span className={styles.hint} aria-live="polite" data-coached={coach ? '' : undefined}>
+            <span className={styles.hint} aria-live="polite" data-coached={coach || tourOver ? '' : undefined}>
               <b className={styles.hintStep}>
                 {currentStep(state, seen).index === -1 ? 'Done' : `Step ${currentStep(state, seen).index + 1} of ${STEPS.length}`}
               </b>
@@ -1741,8 +1779,15 @@ export function ClipperDesktop({ active = true, footer = null }) {
                 {state.panel ? 'Close shelf' : 'Open shelf'} {!keys.touch && <kbd className={styles.captionKbd}>{keys.panel}</kbd>}
               </button>
               {/* The coach takes no clicks itself (it never covers a control), so it is put away from here */}
-              <button type="button" className={styles.reset} onClick={() => setCoachOff(off => !off)}>
-                {coachOff ? 'Show tips' : 'Hide tips'}
+              <button
+                type="button"
+                className={styles.reset}
+                onClick={() => {
+                  setCoachOff(!coachOff && !tourOver);
+                  setTourOver(false);
+                }}
+              >
+                {coachOff || tourOver ? 'Show tips' : 'Hide tips'}
               </button>
               {narrow && (
                 <button type="button" className={styles.reset} onClick={goToChat}>

@@ -683,8 +683,13 @@ test('the pipeline demo: the bot’s review on the phone, the channel on the lap
 test('approving in the pipeline chat publishes the Short on the laptop', async ({ page }) => {
   await watchPage(page);
   const { phone, laptop } = await openPipeline(page);
+  // The laptop opens a slot for the Short as soon as the run starts to publish
+  const slot = laptop.locator('[data-publish-slot]');
+  await expect(slot).toHaveCount(0);
   await phone.getByRole('button', { name: 'Approve & Publish to YouTube' }).click();
   await expect(phone.getByText('Approved (Publishing Live...)')).toBeVisible();
+  await expect(slot).toBeInViewport();
+  await expect(slot).toHaveAttribute('data-state', 'published');
   // The publish steps run in order, then the run completes
   const steps = phone.getByRole('region', { name: 'Behind the scenes' }).locator('li');
   await expect(steps).toHaveCount(5);
@@ -705,6 +710,150 @@ test('approving in the pipeline chat publishes the Short on the laptop', async (
   await replay.click();
   await expect(phone.getByRole('button', { name: 'Approve & Publish to YouTube' })).toBeVisible();
   await expect(laptop.getByText('Just published from Telegram')).toHaveCount(0);
+  await expect(slot).toHaveCount(0);
+});
+
+test('the pipeline opens with the approval ready, and its stages still replay', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await device(page, 'pipeline').scrollIntoViewIfNeeded();
+  await device(page, 'pipeline').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  const phone = dialog.locator('[data-frame="phone"]');
+  // In view with no scroll and no stages to sit through (they took seven seconds)
+  const approve = phone.getByRole('button', { name: 'Approve & Publish to YouTube' });
+  await expect(approve).toBeInViewport({ ratio: 1, timeout: 1500 });
+  const run = dialog.locator('[data-pipeline-run]');
+  await expect(run.locator('li[data-state="done"]')).toHaveCount(5);
+  await run.getByRole('button', { name: /^Trends:/ }).click();
+  await expect(approve).toHaveCount(0);
+  await expect(run).toContainText('built a metadata trend profile');
+  await expect(approve).toBeInViewport({ ratio: 1 });
+});
+
+test('the channel page: a thin banner, and link cards in the page’s own colour', async ({
+  page,
+}) => {
+  await page.goto('/demo/pipeline/');
+  const laptop = page.locator('[data-frame="laptop"]');
+  const banner = await laptop.locator('img').first().boundingBox();
+  expect(banner.width / banner.height).toBeCloseTo(6.04, 1);
+  await laptop.getByRole('tab', { name: 'Shorts' }).click();
+  const colours = await laptop
+    .locator('li [data-roving]')
+    .evaluateAll(cards => [...new Set(cards.map(card => getComputedStyle(card).color))]);
+  expect(colours).toEqual(['rgb(241, 241, 241)']);
+  // Its owner turned embedding off, which the listing had missed
+  await expect(laptop.locator('li a[href*="/shorts/wOx5gHY72Qs"]')).toHaveCount(1);
+});
+
+test('a Short keeps its thumbnail until it plays, and one YouTube refuses links out', async ({
+  page,
+}) => {
+  // Stands in for YouTube's player: silent until the test speaks for it
+  await page.route(/youtube-nocookie\.com\/embed\//, route =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<script>addEventListener('message', event => {
+        if (event.data.say) parent.postMessage(JSON.stringify(event.data.say), '*');
+      })</script>`,
+    })
+  );
+  await page.goto('/demo/pipeline/');
+  const laptop = page.locator('[data-frame="laptop"]');
+  const say = message =>
+    laptop
+      .locator('iframe')
+      .evaluate((frame, data) => frame.contentWindow.postMessage({ say: data }, '*'), message);
+  await laptop.getByRole('tab', { name: 'Shorts' }).click();
+  await laptop.locator('li button').nth(1).click();
+  const player = laptop.getByRole('dialog', { name: /^Playing / });
+  const still = player.locator('iframe + span');
+  await expect(player.locator('iframe')).toHaveAttribute('src', /enablejsapi=1/);
+  await expect(still).toHaveCSS('opacity', '1');
+  await page.waitForTimeout(500);
+  await say({ event: 'infoDelivery', info: { playerState: 1 } });
+  await expect(still).toHaveCSS('opacity', '0', { timeout: 2000 });
+  // The next one says nothing: its thumbnail goes after a while anyway
+  await player.getByRole('button', { name: 'Next' }).click();
+  await expect(still).toHaveCSS('opacity', '1');
+  await expect(still).toHaveCSS('opacity', '0');
+  await say({ event: 'onError', info: 150 });
+  await expect(player.getByText('This one plays on YouTube only')).toBeVisible();
+  await expect(player.locator('iframe')).toHaveCount(0);
+});
+
+test('the approved Short travels from the chat to its slot on the laptop', async ({ page }) => {
+  // Its picture has to be loaded to travel, so it is served from here
+  await page.route(/i\.ytimg\.com/, route =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="#468"/></svg>',
+    })
+  );
+  await page.goto('/demo/pipeline/');
+  await page.getByRole('button', { name: 'Approve & Publish to YouTube' }).click();
+  await page.waitForSelector('[data-flight]', { state: 'attached' });
+  const slot = page.locator('[data-publish-slot]');
+  await expect(slot).toHaveAttribute('data-landed', 'true');
+  await expect(page.locator('[data-flight]')).toHaveCount(0);
+  await expect(slot).not.toHaveAttribute('data-arriving', 'true');
+  await expect(slot.getByRole('button', { name: /^Play "Kyrgios slices past/ })).toBeVisible();
+});
+
+test('reduced motion: the Short is simply there, and nothing travels', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/demo/pipeline/');
+  await page.evaluate(() => {
+    window.__flights = 0;
+    new MutationObserver(records =>
+      records.forEach(({ addedNodes }) =>
+        addedNodes.forEach(node => {
+          if (node.dataset && 'flight' in node.dataset) window.__flights += 1;
+        })
+      )
+    ).observe(document.body, { childList: true, subtree: true });
+  });
+  await page.getByRole('button', { name: 'Approve & Publish to YouTube' }).click();
+  const slot = page.locator('[data-publish-slot][data-state="published"]');
+  await expect(slot).toBeInViewport();
+  const moving = await slot.evaluate(node =>
+    node.getAnimations({ subtree: true }).map(item => item.animationName ?? item.transitionProperty)
+  );
+  expect(moving).toEqual([]);
+  await expect(slot.getByRole('button', { name: 'Find in Shorts' })).toBeVisible();
+  expect(await page.evaluate(() => window.__flights)).toBe(0);
+});
+
+test('left alone, the pipeline plays an approval, a rejection and a stopped run', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto('/demo/pipeline/');
+  const run = page.locator('[data-pipeline-run]');
+  const slot = page.locator('[data-publish-slot]');
+  await expect(run).toContainText('Waiting at Approval');
+  // One idle wait, the publish steps, the replay and the stages up to Approval, thrice over
+  const until = async text => {
+    for (let i = 0; i < 120 && !(await run.textContent()).includes(text); i++)
+      await page.clock.runFor(500);
+    await expect(run).toContainText(text);
+  };
+  await until('Published to YouTube');
+  await expect(slot).toHaveAttribute('data-state', 'published');
+  await until('Waiting at Approval');
+  await expect(slot).toHaveCount(0);
+  await until('goes back to Optimize');
+  await expect(slot).toHaveCount(0);
+  await until('Waiting at Approval');
+  await until('Publish claimed');
+  await expect(slot).toHaveAttribute('data-state', 'waiting');
+  // The changed file stops the run before the upload: the slot closes, still empty
+  await until('Safety stop, as designed');
+  await page.clock.runFor(1000);
+  await expect(slot).toHaveCount(0);
 });
 
 test('a laptop + phone dive lands its screens on the demo frames', async ({ page }) => {
@@ -929,4 +1078,109 @@ test('an Esc while the demo is still loading gives focus back to the device', as
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(button).toBeFocused({ timeout: 3000 });
+});
+
+const nextLink = page => page.getByRole('dialog').getByRole('link', { name: /^Next: / });
+const inWindow = locator =>
+  locator.evaluate(el => {
+    const { top, bottom } = el.getBoundingClientRect();
+    return Math.min(bottom, window.innerHeight) - Math.max(top, 0) > (bottom - top) / 2;
+  });
+
+for (const how of ['Escape', 'close button', 'Back']) {
+  test(`Next moves to the next demo, and ${how} closes into its device`, async ({ page }) => {
+    await page.goto('/');
+    await (await settle(page, 'casa')).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toHaveAttribute('data-phase', 'open');
+    const entries = await page.evaluate(() => history.length);
+    for (const { id, title } of projects.slice(1, 3)) {
+      await nextLink(page).click();
+      await expect(page).toHaveURL(`/?demo=${id}`);
+      await expect(dialog).toHaveAccessibleName(title);
+      await expect(dialog).toHaveAttribute('data-swap', 'in');
+      await expect(dialog).toHaveAttribute('data-phase', 'open');
+    }
+    // The same history entry throughout, and the link keeps the focus for another press
+    expect(await page.evaluate(() => history.length)).toBe(entries);
+    await expect(nextLink(page)).toBeFocused();
+    await expect(dialog.getByText('aurora.png').first()).toBeVisible();
+    // The new device is drawn behind the demo before the close needs it
+    const button = device(page, 'iris');
+    await expect(button.locator('[data-loaded="true"]')).toBeAttached({ timeout: 60_000 });
+
+    if (how === 'Escape') await page.keyboard.press('Escape');
+    else if (how === 'Back') await page.goBack();
+    else await dialog.getByRole('button', { name: 'Close demo' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL('/');
+    await expect(button).toBeFocused();
+    expect(await inWindow(button)).toBe(true);
+    expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).not.toBe('hidden');
+    // And that device opens again as usual
+    await button.click();
+    await expect(dialog).toHaveAccessibleName('Iris');
+  });
+}
+
+test('Next on the last demo leads to the first, with reduced motion too', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?demo=clipper');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  await nextLink(page).click();
+  await expect(dialog).toHaveAccessibleName('Casa Di Lumo');
+  await expect(dialog).toHaveAttribute('data-path', 'fade');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL('/');
+  await expect(device(page, 'casa')).toBeFocused();
+});
+
+test('an Esc while Next is fading closes the demo it was pressed in', async ({ page }) => {
+  await page.goto('/');
+  const button = await settle(page, 'iris');
+  await button.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  await page.evaluate(() => {
+    document.querySelector('[role=dialog] a[aria-label^="Next: "]').click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL('/');
+  await expect(button).toBeFocused();
+});
+
+test('Next to a demo that fails to load shows its error, and leads on', async ({ page }) => {
+  await page.route(/\/assets\/pipeline-demo-[^/]*\.js$/, route => route.abort());
+  await page.goto('/?demo=casa');
+  await page.evaluate(() => sessionStorage.setItem('demo-stale-chunk-retry', String(Date.now())));
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  await nextLink(page).click();
+  await expect(dialog.getByText("Couldn't load this demo. Reload the page to try again.")).toBeVisible();
+  await expect(dialog).toHaveAccessibleName('AlcarazAttack AI pipeline');
+  await nextLink(page).click();
+  await expect(dialog.getByText('aurora.png').first()).toBeVisible();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+});
+
+test('a phone header keeps Next clear of the close button', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/?demo=pipeline');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAttribute('data-phase', 'open');
+  await expect(nextLink(page)).toHaveText(/^Next/);
+  await expect(nextLink(page).getByText('Iris')).toBeHidden();
+  const [title, next, close] = await Promise.all(
+    [
+      dialog.getByRole('heading', { level: 2 }).first(),
+      nextLink(page),
+      dialog.getByRole('button', { name: 'Close demo' }),
+    ].map(item => item.boundingBox())
+  );
+  expect(title.x + title.width).toBeLessThanOrEqual(next.x);
+  expect(next.x + next.width).toBeLessThanOrEqual(close.x);
+  expect(close.x + close.width).toBeLessThanOrEqual(360);
 });

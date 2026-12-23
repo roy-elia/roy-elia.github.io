@@ -33,6 +33,34 @@
   transition: opacity 150ms ease;
 }
 
+/* The app fades the closed wheel away where it stands (WheelOverlay.swift, hide) */
+.wheel[data-leaving] {
+  opacity: 0;
+  transition: transform 300ms var(--spring), opacity 140ms ease-in-out;
+}
+
+.wheel[data-reduced][data-leaving] {
+  transition: opacity 140ms ease-in-out;
+}
+
+/* A switch to another wheel or page: the new petals fade in over the old, on the same disc */
+.face[data-swap],
+.wheel[data-open] .labels[data-swap] {
+  animation: faceIn 220ms ease-in-out both;
+}
+
+.faceOut,
+.wheel[data-open] .faceOut {
+  pointer-events: none;
+  animation: faceIn 220ms ease-in-out reverse both;
+}
+
+@keyframes faceIn {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Liquid Glass: the disc frosts and brightens what's behind it, with a soft drop shadow */
 .glass {
   position: absolute;
@@ -237,7 +265,7 @@
 }
 
 /* A turned page: each new petal lights once, in turn */
-.wheel[data-fresh] .petal:not([data-hot]):not([data-glow]) .petalHot {
+.wheel[data-fresh] .face .petal:not([data-hot]):not([data-glow]) .petalHot {
   animation: petalFresh 0.9s ease-out both;
   animation-delay: calc(var(--i) * 60ms);
 }
@@ -257,7 +285,7 @@
   opacity: 0.4;
 }
 
-.wheel[data-reduced][data-fresh] .petal .petalHot {
+.wheel[data-reduced][data-fresh] .face .petal .petalHot {
   animation: none;
 }
 
@@ -267,7 +295,7 @@
     opacity: 0.4;
   }
 
-  .wheel[data-fresh] .petal .petalHot {
+  .wheel[data-fresh] .face .petal .petalHot {
     animation: none;
   }
 }

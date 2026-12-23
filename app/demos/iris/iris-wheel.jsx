@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useId, useRef, useState } from 'react';
+import { forwardRef, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Symbol } from './iris-icons';
 import { withKeys } from '../coach';
 import {
@@ -16,6 +16,11 @@ import {
   petalPath,
 } from './wheel-data';
 import styles from './iris-wheel.module.css';
+
+const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
+// Another wheel, or another page, crossfades in place over the old one (WheelOverlay.swift: .smooth, 0.22 s)
+const SWAP_MS = 220;
 
 // Room around the disc for the lit petal's swell and lean
 const MARGIN = SWELL + LEAN + 4;
@@ -40,7 +45,8 @@ const SURFACE = {
  * The radial wheel, drawn like the real app's light wheel: rounded petals on a glass disc
  * around a centre well with a pill. The parent tracks the pointer (a drag holds it), so
  * it passes in the lit petal and the pointer in design points from the wheel's centre.
- * Petals are also buttons, for the keyboard and screen readers.
+ * Petals are also buttons, for the keyboard and screen readers. `leaving`: closed already, only its picture
+ * is left, fading out; it takes no input and nothing on the page finds it.
  */
 export const IrisWheel = forwardRef(function IrisWheel(
   {
@@ -63,13 +69,13 @@ export const IrisWheel = forwardRef(function IrisWheel(
     more,
     moreAbove,
     moreShift = 0,
+    leaving = false,
     style,
   },
   ref
 ) {
   const uid = useId().replace(/:/g, '');
   const [opened, setOpened] = useState(reduced);
-  const count = items.length;
   const s = diameter / DESIGN;
 
   // A turned page (the desktop counts real turns in `turns`) lights each new petal once, in order, so the
@@ -84,6 +90,24 @@ export const IrisWheel = forwardRef(function IrisWheel(
     return () => clearTimeout(id);
   }, [turns]);
 
+  // The petals a switch or a page turn replaces stay underneath for the crossfade, as a picture only
+  const face = `${title}-${page}`;
+  const shown = useRef({ face, items });
+  const [old, setOld] = useState(null);
+  useClientLayoutEffect(() => {
+    if (shown.current.face === face) {
+      shown.current.items = items;
+      return;
+    }
+    setOld(shown.current);
+    shown.current = { face, items };
+  });
+  useEffect(() => {
+    if (!old) return undefined;
+    const id = setTimeout(() => setOld(null), SWAP_MS);
+    return () => clearTimeout(id);
+  }, [old]);
+
   // Springs open from a third of its size on the next frame
   useEffect(() => {
     if (reduced) return setOpened(true);
@@ -93,28 +117,84 @@ export const IrisWheel = forwardRef(function IrisWheel(
 
   // One text size for every label, so the longest still fits its petal on one line
   const base = Math.max(minLabel, 8.4 * s);
-  const chord =
-    (2 * ((INNER + OUTER) / 2) * Math.sin(Math.PI / Math.max(count, 2)) - GAP - 8) * s;
-  const longest = Math.max(...items.map(item => item.title.length), 1);
-  const fontScale = Math.min(1, Math.max(0.7, chord / (longest * CAPS_WIDTH * base)));
-  const labelSize = base * fontScale;
+  const labelSize = list => {
+    const chord = (2 * ((INNER + OUTER) / 2) * Math.sin(Math.PI / Math.max(list.length, 2)) - GAP - 8) * s;
+    const longest = Math.max(...list.map(item => item.title.length), 1);
+    return base * Math.min(1, Math.max(0.7, chord / (longest * CAPS_WIDTH * base)));
+  };
 
   const litItem = lit != null ? items[lit] : null;
+
+  // Not on the first face: that one comes in with the wheel's own spring
+  const firstFace = useRef(face);
+  if (firstFace.current !== face) firstFace.current = null;
+  const swapping = firstFace.current === null;
+
+  const petals = (list, litIndex) =>
+    list.map((item, index) => {
+      const hot = index === litIndex;
+      const anchor = labelPoint(index, list.length);
+      const pull = hot && !reduced ? lean(pointer, anchor) : { x: 0, y: 0 };
+      const rest = petalPath(index, list.length, {
+        inner: INNER,
+        outer: OUTER,
+        gap: GAP,
+        corner: CORNER,
+      });
+      // The lit petal keeps its concentric shape, widens a little and swells past the rim
+      const swollen = petalPath(index, list.length, {
+        inner: INNER,
+        outer: OUTER + SWELL,
+        gap: GAP,
+        corner: CORNER,
+        widen: WIDEN,
+      });
+      return (
+        <g
+          key={item.id}
+          className={styles.petal}
+          data-hot={hot || undefined}
+          data-glow={(!hot && list === items && glow === item.title) || undefined}
+          data-disabled={item.disabled ? true : undefined}
+          style={{ transform: `translate(${pull.x}px, ${pull.y}px)`, '--i': index }}
+        >
+          <g transform={`translate(${C} ${C})`}>
+            <path d={rest} className={styles.petalBase} fill={SURFACE.petal} />
+            <path
+              d={rest}
+              className={styles.sheen}
+              fill="none"
+              stroke={`url(#${uid}-sheen)`}
+              strokeWidth="1"
+            />
+            <path
+              d={swollen}
+              className={styles.petalHot}
+              fill={`url(#${uid}-lilac)`}
+            />
+          </g>
+        </g>
+      );
+    });
 
   return (
     <div
       ref={ref}
       className={styles.wheel}
-      data-coach="wheel"
+      data-coach={leaving ? undefined : 'wheel'}
       data-coach-shape="round"
       data-open={opened || undefined}
       data-reduced={reduced || undefined}
       data-fresh={fresh || undefined}
+      data-leaving={leaving || undefined}
+      aria-hidden={leaving || undefined}
+      // React 18 has no `inert` prop: as an attribute it needs a string
+      inert={leaving ? '' : undefined}
       style={{
         ...style,
         '--d': `${diameter}px`,
         '--box': `${(diameter * BOX) / DESIGN}px`,
-        '--label': `${labelSize}px`,
+        '--label': `${labelSize(items)}px`,
         '--symbol': `${Math.max(minLabel * 1.25, 13 * s * 1.1)}px`,
         '--pill': `${Math.max(minLabel, 9 * s)}px`,
         '--s': s,
@@ -163,51 +243,14 @@ export const IrisWheel = forwardRef(function IrisWheel(
             strokeWidth="0.8"
           />
         </g>
-        {items.map((item, index) => {
-          const hot = index === lit;
-          const anchor = labelPoint(index, count);
-          const pull = hot && !reduced ? lean(pointer, anchor) : { x: 0, y: 0 };
-          const rest = petalPath(index, count, {
-            inner: INNER,
-            outer: OUTER,
-            gap: GAP,
-            corner: CORNER,
-          });
-          // The lit petal keeps its concentric shape, widens a little and swells past the rim
-          const swollen = petalPath(index, count, {
-            inner: INNER,
-            outer: OUTER + SWELL,
-            gap: GAP,
-            corner: CORNER,
-            widen: WIDEN,
-          });
-          return (
-            <g
-              key={item.id}
-              className={styles.petal}
-              data-hot={hot || undefined}
-              data-glow={(!hot && glow === item.title) || undefined}
-              data-disabled={item.disabled ? true : undefined}
-              style={{ transform: `translate(${pull.x}px, ${pull.y}px)`, '--i': index }}
-            >
-              <g transform={`translate(${C} ${C})`}>
-                <path d={rest} className={styles.petalBase} fill={SURFACE.petal} />
-                <path
-                  d={rest}
-                  className={styles.sheen}
-                  fill="none"
-                  stroke={`url(#${uid}-sheen)`}
-                  strokeWidth="1"
-                />
-                <path
-                  d={swollen}
-                  className={styles.petalHot}
-                  fill={`url(#${uid}-lilac)`}
-                />
-              </g>
-            </g>
-          );
-        })}
+        {old && (
+          <g key={`out-${old.face}`} className={styles.faceOut}>
+            {petals(old.items, null)}
+          </g>
+        )}
+        <g key={face} className={styles.face} data-swap={swapping || undefined}>
+          {petals(items, lit)}
+        </g>
         <g transform={`translate(${C} ${C})`}>
           {/* A raised ring around a recessed well, then the pill */}
           <circle
@@ -249,10 +292,33 @@ export const IrisWheel = forwardRef(function IrisWheel(
       </svg>
 
       {/* Labels and their buttons, in HTML so the text is sharp and focusable */}
-      <div className={styles.labels}>
+      {old && (
+        <div
+          key={`out-${old.face}`}
+          className={`${styles.labels} ${styles.faceOut}`}
+          style={{ '--label': `${labelSize(old.items)}px` }}
+          aria-hidden
+        >
+          {old.items.map((item, index) => {
+            const at = labelPoint(index, old.items.length);
+            return (
+              <span
+                key={item.id}
+                className={styles.label}
+                aria-disabled={item.disabled ? true : undefined}
+                style={{ left: `${((C + at.x) / BOX) * 100}%`, top: `${((C + at.y) / BOX) * 100}%` }}
+              >
+                {item.icon && <Symbol name={item.icon} className={styles.symbol} />}
+                <span className={styles.text}>{item.title}</span>
+              </span>
+            );
+          })}
+        </div>
+      )}
+      <div key={face} className={styles.labels} data-swap={swapping || undefined}>
         {items.map((item, index) => {
           const hot = index === lit;
-          const anchor = labelPoint(index, count);
+          const anchor = labelPoint(index, items.length);
           const pull = hot && !reduced ? lean(pointer, anchor) : { x: 0, y: 0 };
           const x = (C + anchor.x + pull.x) / BOX;
           const y = (C + anchor.y + pull.y) / BOX;
@@ -262,8 +328,8 @@ export const IrisWheel = forwardRef(function IrisWheel(
               type="button"
               className={styles.label}
               data-hot={hot || undefined}
-              data-petal={index}
-              data-coach-item={item.title}
+              data-petal={leaving ? undefined : index}
+              data-coach-item={leaving ? undefined : item.title}
               data-glow={(!hot && glow === item.title) || undefined}
               aria-disabled={item.disabled ? true : undefined}
               aria-label={
@@ -282,7 +348,7 @@ export const IrisWheel = forwardRef(function IrisWheel(
                 ];
                 if (next == null) return;
                 event.preventDefault();
-                const target = (index + next + count) % count;
+                const target = (index + next + items.length) % items.length;
                 event.currentTarget.parentElement
                   .querySelector(`[data-petal="${target}"]`)
                   ?.focus();

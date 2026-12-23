@@ -105,6 +105,13 @@
   font-size: max(calc(var(--pt) * 17), 12.8px);
 }
 
+/* A small phone has no room for the word beside the name: the arrow alone */
+@container (max-width: 230px) {
+  .backText {
+    display: none;
+  }
+}
+
 .peer {
   display: flex;
   flex-direction: column;
@@ -174,7 +181,8 @@
 
 .video {
   position: relative;
-  height: calc(var(--pt) * 300);
+  /* Short enough that the request and its keys fit the chat together */
+  height: calc(var(--pt) * 230);
   overflow: hidden;
   background: #000;
 }

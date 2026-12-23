@@ -4,6 +4,7 @@ import { CASA_PRODUCT_PAGES } from '~/media-pages';
 import styles from './pdp-viewer.module.css';
 import { frameWidthWrong, frameZoomSupported } from '../frame-zoom';
 import { DeviceStatus, SafariBar } from '../device-status';
+import { matchPoints, matchTop, readSections } from './section-sync';
 import { useVideoInView } from '~/hooks/useVideoInView';
 import { useHydrated } from '~/hooks/useHydrated';
 
@@ -42,8 +43,16 @@ const QUIET_MS = 500;
 const PHONE_QUERY = '(max-width: 600px)';
 // How long the scroll cue stays if the visitor does nothing
 const CUE_MS = 9000;
-// Scrolled this far down a page, the visitor is offered the next product
+// Scrolled this far down a page, the visitor is pointed to the next product
 const END_SHARE = 0.8;
+// The live page fades in over its still (liveFrame in the CSS); the still goes after that
+const REVEAL_FADE_MS = 400;
+// A product switch: the new page pushes the old one out of each screen, the phone a moment
+// behind the laptop (the same times are in the CSS)
+const SLIDE_MS = 320;
+const SLIDE_LAG_MS = 40;
+// The old page stays until the new one's still is decoded, but no longer than this
+const SLIDE_WAIT_MS = 1500;
 
 // The screen's placeholder while its first picture is on the way (a cold open can take
 // several seconds): a pale skeleton and a label, so it never reads as a blank device
@@ -241,6 +250,7 @@ function LiveFrame({
   frameRef,
   onReady,
   start = true,
+  leaving = false,
   underlay,
   stillRef,
   onStillScroll,
@@ -254,6 +264,8 @@ function LiveFrame({
   const posterRef = useRef(null);
   const [fit, setFit] = useState(null);
   const [loaded, setLoaded] = useState(false);
+  // The live page has faded in: its still, opaque under it until then, can go
+  const [faded, setFaded] = useState(false);
   const [useZoom, setUseZoom] = useState(zoomSupported);
   // The poster is on screen or failed, or waiting longer for it would only hold the page back
   const [posterSettled, setPosterSettled] = useState(false);
@@ -265,7 +277,11 @@ function LiveFrame({
   readyRef.current = onReady;
   // The live page starts once its poster is on screen: started together, the two compete
   // for the connection and the poster loses
-  const hasFrame = fit != null && start && posterSettled;
+  // A page on its way out keeps what it had, and starts nothing
+  const startedRef = useRef(false);
+  const hasFrame =
+    fit != null && (leaving ? startedRef.current : start && posterSettled);
+  startedRef.current = hasFrame;
 
   // The framed page shares this page's main thread: parsing it and running its scripts
   // held WebKit off the screen for seconds, so the poster is decoded and painted first
@@ -306,6 +322,24 @@ function LiveFrame({
       // The frame's window is gone
     }
   }, []);
+
+  // A visitor who scrolls during the fade moves both pictures of the page, not one over
+  // the other
+  const fadingStill = useRef(null);
+  useEffect(() => {
+    if (!loaded) return;
+    const timer = setTimeout(() => setFaded(true), REVEAL_FADE_MS);
+    const win = iframeRef.current?.contentWindow;
+    const follow = () => {
+      if (fadingStill.current && fitRef.current)
+        fadingStill.current.scrollTop = win.scrollY * fitRef.current.scale;
+    };
+    win?.addEventListener('scroll', follow, { passive: true });
+    return () => {
+      clearTimeout(timer);
+      win?.removeEventListener('scroll', follow);
+    };
+  }, [loaded]);
 
   // Shown once the page is parsed and its first screen has drawn, not at its load event,
   // which the store's apps and videos can hold back for many seconds. A visitor who
@@ -390,6 +424,7 @@ function LiveFrame({
       <img
         ref={posterRef}
         className={styles.livePoster}
+        data-fold
         src={side.fold}
         alt=""
         aria-hidden
@@ -405,17 +440,20 @@ function LiveFrame({
         }}
       />
       {!posterIn && !showUnderlay && <Loading />}
-      {!loaded && fit != null && side.tiles?.length > 0 && (
+      {!faded && fit != null && side.tiles?.length > 0 && (
         <PageStill
           tiles={side.tiles}
           fold={side.fold}
           width={width}
           scale={fit.scale}
           onElement={el => {
-            ownStill.current = el;
-            if (stillRef) stillRef.current = el;
+            fadingStill.current = el;
+            // Once the live page shows, it is the one that scrolls
+            ownStill.current = loaded ? null : el;
+            if (stillRef) stillRef.current = ownStill.current;
           }}
           onScroll={el => {
+            if (loaded) return;
             followStill();
             onStillScroll?.(el);
           }}
@@ -457,14 +495,29 @@ function LiveFrame({
 // One side's recording, or a placeholder when neither file loads. A failed <source> fires
 // `error` on itself, not on the <video>: the last one failing means none could play.
 function Recording({ clip, videoRef, failed, onError, onPlaying, onTimeUpdate }) {
+  const own = useRef(null);
   // Plays only while on screen, resuming where it paused
-  useVideoInView(videoRef, { enabled: !failed });
+  useVideoInView(own, { enabled: !failed });
+  // Its poster or its first frame is in
   const [ready, setReady] = useState(false);
   if (failed) return <Unavailable />;
   return (
     <>
+      {/* The poster's own load has no event on the video: this copy of it reports it */}
+      <img
+        className={styles.livePoster}
+        data-fold
+        src={clip.fold}
+        alt=""
+        aria-hidden
+        draggable={false}
+        onLoad={() => setReady(true)}
+      />
       <video
-        ref={videoRef}
+        ref={el => {
+          own.current = el;
+          if (videoRef) videoRef.current = el;
+        }}
         className={styles.video}
         muted
         playsInline
@@ -525,6 +578,8 @@ export function PdpViewer({ active = true }) {
     () => typeof window !== 'undefined' && !!window.matchMedia?.(PHONE_QUERY).matches
   );
   const [device, setDevice] = useState('phone');
+  // The visitor has used the device switch: the device fades in (not when the demo opens)
+  const [turned, setTurned] = useState(false);
   useClientLayoutEffect(() => {
     const query = window.matchMedia?.(PHONE_QUERY);
     if (!query) return;
@@ -554,13 +609,50 @@ export function PdpViewer({ active = true }) {
 
   // Whether the visitor has moved to another product yet: until then the next arrow asks
   const [switched, setSwitched] = useState(false);
-  const select = useCallback((target, focus = false) => {
-    const count = casaPages.length;
-    const wrapped = (target + count) % count;
-    setIndex(wrapped);
-    setSwitched(true);
-    if (focus) tabRefs.current[wrapped]?.focus();
-  }, []);
+  // The page on its way out of the screens: { index, dir, moving }. It holds still until the
+  // new page's still is decoded, then the two slide by one screen (dir: 1 = to the left).
+  const [leaving, setLeaving] = useState(null);
+  const select = useCallback(
+    (target, focus = false) => {
+      const count = casaPages.length;
+      const wrapped = (target + count) % count;
+      if (wrapped !== index) {
+        const dir = Math.sign(target - index);
+        setLeaving(last => {
+          // Picked again while the old page still holds: that is the page on the screens
+          const from = last && !last.moving ? last.index : index;
+          return from === wrapped ? null : { index: from, dir, moving: false };
+        });
+      }
+      setIndex(wrapped);
+      setSwitched(true);
+      if (focus) tabRefs.current[wrapped]?.focus();
+    },
+    [index]
+  );
+  const stageRef = useRef(null);
+  useEffect(() => {
+    if (!leaving) return;
+    if (leaving.moving) {
+      const timer = setTimeout(() => setLeaving(null), SLIDE_MS + SLIDE_LAG_MS);
+      return () => clearTimeout(timer);
+    }
+    let gone = false;
+    const go = () => {
+      if (gone) return;
+      gone = true;
+      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      setLeaving(still ? null : { ...leaving, moving: true });
+    };
+    const folds = [...stageRef.current.querySelectorAll('[data-slide="in"] img[data-fold]')];
+    // A still that fails has nothing to wait for
+    Promise.all(folds.map(img => img.decode?.().catch(() => {}))).then(go);
+    const timer = setTimeout(go, SLIDE_WAIT_MS);
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+  }, [leaving, index]);
 
   const handleKeyDown = event => {
     if (event.key === 'ArrowRight') {
@@ -733,29 +825,58 @@ export function PdpViewer({ active = true }) {
     );
   }, [active, mode, peekReady, scrollerOf, lead]);
 
-  // Near the end of a page, the next product is offered on the screens
+  // Near the end of a page, the next arrow and the Next button ask, even if the visitor's
+  // own input was never seen
   const [endHandle, setEndHandle] = useState(null);
   const pageHandle = useRef(page.handle);
   pageHandle.current = page.handle;
 
-  // Keep the two pages at the same share of their length, still or live
+  // Keep the two pages at the same part of the same section, or, while either is still a
+  // picture, at the same share of their length
   const liveSync = useRef({ busy: null, frame: 0 });
+  // The sections' places on the two pages, read again only when either page's size changes
+  const matched = useRef({ key: '', points: null });
+  const matchedTop = useCallback((kind, from, to) => {
+    // A still is a picture: it has no sections
+    if (from.target === from.el || to.target === to.el) return null;
+    const key = [pageHandle.current, kind, from.el, to.el]
+      .map(item => (typeof item === 'string' ? item : `${item.scrollHeight}/${item.clientHeight}`))
+      .join(' ');
+    if (matched.current.key !== key) {
+      let points = null;
+      try {
+        points = matchPoints(readSections(from.target), readSections(to.target));
+      } catch {
+        // A frame's window is gone
+      }
+      matched.current = { key, points };
+    }
+    return matched.current.points && matchTop(matched.current.points, from.el.scrollTop);
+  }, []);
   const syncFrom = useCallback(
-    (kind, ratio) => {
+    kind => {
+      const from = scrollerOf(kind);
+      if (!from) return;
+      const ratio = ratioOf(from.el);
       if (ratio >= END_SHARE) setEndHandle(pageHandle.current);
       const other = scrollerOf(kind === 'laptop' ? 'phone' : 'laptop');
       if (!other) return;
-      const top = Math.round(ratio * (other.el.scrollHeight - other.el.clientHeight));
+      const top = Math.round(
+        matchedTop(kind, from, other) ??
+          ratio * (other.el.scrollHeight - other.el.clientHeight)
+      );
       if (Math.abs(other.el.scrollTop - top) < 2) return;
       liveSync.current.busy = { target: other.target, top };
       other.target.scrollTo({ top, behavior: 'instant' });
     },
-    [scrollerOf]
+    [matchedTop, scrollerOf]
   );
   // A scroll of `source` (a still or a live page's window) whose page is `el`
   const onScrolled = useCallback(
     (kind, source, el) => {
       const state = liveSync.current;
+      // A page on its way out leads nothing
+      if (scrollerOf(kind)?.target !== source) return;
       // The echo of our own write. Matched by place too: a write the page clamped fires no
       // scroll, and a stale mark swallowed the visitor's next real one.
       if (state.busy?.target === source) {
@@ -768,11 +889,10 @@ export function PdpViewer({ active = true }) {
       state.leader = kind;
       cancelAnimationFrame(state.frame);
       state.frame = requestAnimationFrame(() => {
-        const from = el();
-        if (from) syncFrom(kind, ratioOf(from));
+        syncFrom(kind);
       });
     },
-    [syncFrom]
+    [scrollerOf, syncFrom]
   );
 
   const attachLive = useCallback(iframe => {
@@ -816,6 +936,7 @@ export function PdpViewer({ active = true }) {
     const realign = () => {
       const from = doc();
       if (!from || from.scrollHeight === height) return;
+      if (scrollerOf(kind)?.target !== win) return;
       // Mid-dip: try again once it is over. Dropped instead, growth that stopped during the
       // dip was never matched, and the two pages stayed apart.
       const wait = (liveSync.current.holdUntil ?? 0) - performance.now();
@@ -830,18 +951,16 @@ export function PdpViewer({ active = true }) {
         // The page the visitor scrolled stays where they put it: the other one follows its
         // new share. Taking the other's share instead pulled it back while the other one
         // had not caught up yet.
-        if (liveSync.current.leader === kind) {
-          syncFrom(kind, ratioOf(from));
-          return;
-        }
-        const to = scrollerOf(kind === 'laptop' ? 'phone' : 'laptop')?.el;
-        if (!to || !(to.scrollHeight > to.clientHeight)) return;
-        const top = Math.round(ratioOf(to) * (from.scrollHeight - from.clientHeight));
-        if (Math.abs(from.scrollTop - top) < 2) return;
-        liveSync.current.busy = { target: win, top };
-        win.scrollTo({ top, behavior: 'instant' });
+        const other = kind === 'laptop' ? 'phone' : 'laptop';
+        syncFrom(liveSync.current.leader === kind ? kind : other);
       });
     };
+    // It takes over from its still at the same place, which the sync put at a share of the
+    // length: once it is the page that scrolls, it moves to the other page's section
+    requestAnimationFrame(() => {
+      const { leader } = liveSync.current;
+      if (leader && leader !== kind && scrollerOf(kind)?.target === win) syncFrom(leader);
+    });
     try {
       new win.ResizeObserver(realign).observe(win.document.body);
     } catch {
@@ -883,30 +1002,75 @@ export function PdpViewer({ active = true }) {
   const frames = [
     {
       kind: 'laptop',
-      side: page.desktop,
+      side: 'desktop',
       width: LAPTOP_WIDTH,
       liveRef: laptopLive,
       stillRef: laptopStill,
       videoRef: laptopVideo,
       peerVideo: phoneVideo,
-      label: `${page.name}, desktop`,
-      failKey: `${page.handle}-desktop`,
       onTimeUpdate: alignPhone,
     },
     {
       kind: 'phone',
-      side: page.mobile,
+      side: 'mobile',
       width: PHONE_WIDTH,
       liveRef: phoneLive,
       stillRef: phoneStill,
       videoRef: phoneVideo,
       peerVideo: laptopVideo,
-      label: `${page.name}, mobile`,
-      failKey: `${page.handle}-mobile`,
     },
   ];
 
   const shown = !hydrated ? [] : single ? frames.filter(item => item.kind === device) : frames;
+
+  // One page in one device's screen. On its way out it is only looked at: nothing follows
+  // it, and it no longer stands for the device
+  const pageScreen = (item, shownPage, out = false) => {
+    const side = shownPage[item.side];
+    const label = `${shownPage.name}, ${item.side}`;
+    const failKey = `${shownPage.handle}-${item.side}-video`;
+    if (mode !== 'live') {
+      return (
+        <Recording
+          clip={side}
+          videoRef={out ? undefined : item.videoRef}
+          failed={failed[failKey]}
+          onError={fail(failKey)}
+          onPlaying={out ? undefined : syncVideo(item.peerVideo)}
+          onTimeUpdate={out ? undefined : item.onTimeUpdate}
+        />
+      );
+    }
+    return (
+      <LiveFrame
+        side={side}
+        handle={shownPage.handle}
+        width={item.width}
+        title={label}
+        leaving={out}
+        frameRef={out ? undefined : item.liveRef}
+        onReady={out ? undefined : attachLive}
+        stillRef={out ? undefined : item.stillRef}
+        onStillScroll={el => {
+          // A visitor's fling keeps scrolling after the finger lifts
+          if (exploredRef.current && !laptopGo) startWhenQuiet();
+          onScrolled(item.kind, el, () => el);
+        }}
+        onInput={markExplored}
+        onStillReady={item.kind === lead ? requestPeek : undefined}
+        start={
+          active &&
+          // One store page at a time: the new one starts when the old one is gone
+          !leaving &&
+          (item.kind === 'laptop' || single ? laptopGo : phoneStart === shownPage.handle)
+        }
+        // The home page's devices open on the first page: their still is cached
+        underlay={
+          shownPage === casaPages[0] ? loops[`casa-${item.kind}`]?.poster : undefined
+        }
+      />
+    );
+  };
 
   return (
     <div className={styles.viewer} data-single={single || undefined}>
@@ -954,6 +1118,7 @@ export function PdpViewer({ active = true }) {
               title={hint}
               onClick={() => {
                 setMode(value);
+                setLeaving(null);
                 // Picking the live view (also when it is already the one shown) is
                 // asking for the real page: it starts loading now
                 if (value === 'live') goLaptop();
@@ -971,7 +1136,12 @@ export function PdpViewer({ active = true }) {
                 className={styles.mode}
                 type="button"
                 aria-pressed={device === value}
-                onClick={() => setDevice(value)}
+                onClick={() => {
+                  if (value === device) return;
+                  setDevice(value);
+                  setLeaving(null);
+                  setTurned(true);
+                }}
               >
                 {value === 'phone' ? 'Phone' : 'Laptop'}
               </button>
@@ -986,6 +1156,8 @@ export function PdpViewer({ active = true }) {
       <div
         className={styles.stage}
         id={stageId}
+        ref={stageRef}
+        data-turned={turned || undefined}
         onPointerMove={reached ? undefined : reachOnMove}
         onPointerDown={reached ? undefined : reach}
         onWheel={reached ? undefined : reach}
@@ -1004,60 +1176,29 @@ export function PdpViewer({ active = true }) {
                 data-frame-screen
                 data-mode={mode}
               >
-                {mode === 'live' ? (
-                  <LiveFrame
-                    key={`${page.handle}-${item.kind}`}
-                    side={item.side}
-                    handle={page.handle}
-                    width={item.width}
-                    title={item.label}
-                    frameRef={item.liveRef}
-                    onReady={attachLive}
-                    stillRef={item.stillRef}
-                    onStillScroll={el => {
-                      // A visitor's fling keeps scrolling after the finger lifts
-                      if (exploredRef.current && !laptopGo) startWhenQuiet();
-                      onScrolled(item.kind, el, () => el);
-                    }}
-                    onInput={markExplored}
-                    onStillReady={item.kind === lead ? requestPeek : undefined}
-                    start={
-                      active &&
-                      (item.kind === 'laptop' || single
-                        ? laptopGo
-                        : phoneStart === page.handle)
-                    }
-                    // The home page's devices open on the first page: their still is cached
-                    underlay={index === 0 ? loops[`casa-${item.kind}`]?.poster : undefined}
-                  />
-                ) : (
-                  <Recording
-                    key={item.side.webm}
-                    clip={item.side}
-                    videoRef={item.videoRef}
-                    failed={failed[`${item.failKey}-video`]}
-                    onError={fail(`${item.failKey}-video`)}
-                    onPlaying={syncVideo(item.peerVideo)}
-                    onTimeUpdate={item.onTimeUpdate}
-                  />
+                {leaving && (
+                  <div
+                    key={casaPages[leaving.index].handle}
+                    className={styles.layer}
+                    data-slide="out"
+                    data-moving={leaving.moving || undefined}
+                    style={{ '--dir': leaving.dir }}
+                    aria-hidden
+                  >
+                    {pageScreen(item, casaPages[leaving.index], true)}
+                  </div>
                 )}
+                <div
+                  key={page.handle}
+                  className={styles.layer}
+                  data-slide={leaving ? 'in' : undefined}
+                  data-moving={leaving?.moving || undefined}
+                  style={leaving ? { '--dir': leaving.dir } : undefined}
+                >
+                  {pageScreen(item, page)}
+                </div>
                 {mode === 'live' && active && !explored && !cueDone && (
                   <ScrollCue kind={item.kind} single={single} onDone={hideCue} />
-                )}
-                {mode === 'live' && endHandle === page.handle && casaPages.length > 1 && (
-                  <button
-                    className={styles.upNext}
-                    type="button"
-                    data-up-next
-                    // The caption's Next button says the same to assistive tech and the keyboard
-                    tabIndex={-1}
-                    aria-hidden
-                    onClick={() => select(index + 1)}
-                    onPointerEnter={() => warmUp(next)}
-                  >
-                    <span className={styles.upNextLabel}>Next product</span>
-                    {next.name}
-                  </button>
                 )}
               </div>
               {item.kind === 'phone' && <SafariBar host="casadilumo.com" />}

@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 // The device frame is Casa's, so this laptop matches the other demos and the 3D laptop
 import frames from '../casa/pdp-viewer.module.css';
 import { CaptionLinks, ResetButton } from '../caption';
-import { Coach, CoachDock, CoachPopover, CoachRing, useCoachLayout, useNarrow } from '../coach';
+import { Coach, CoachDock, CoachPopover, CoachRing, useCoachLayout, useLastTip, useNarrow } from '../coach';
 import { IrisDesktop } from './iris-desktop';
 import { KEYMAPS, useKeymap } from './keymap';
 import { KINDS } from './wheel-data';
@@ -91,6 +91,7 @@ export const TOUR_START = {
   selected: 0,
   busy: false,
   dragging: false,
+  moving: false,
 };
 
 // The steps about the wheels themselves: only on these does a wheel say "again for more" under its rim. Later the
@@ -141,6 +142,8 @@ export function tourReduce(tour, event) {
       return tour.busy === event.busy ? tour : { ...tour, busy: event.busy };
     case 'dragging':
       return tour.dragging === event.on ? tour : { ...tour, dragging: event.on };
+    case 'moving':
+      return tour.moving === event.on ? tour : { ...tour, moving: event.on };
     default:
       return tour;
   }
@@ -333,6 +336,9 @@ export default function IrisDemo({ project }) {
     return () => observer.disconnect();
   }, [view]);
   const layout = useCoachLayout({ on: Boolean(coach), coach, root, desktop: screenRef, card: tipRef, idleMs: 200 });
+  // The end has been read: the tips put themselves away, and the one-line hint comes back. Under a phone's screen the
+  // last tip covers nothing, and taking it out would move the page
+  useLastTip({ on: coach?.index === -1 && !narrow, area: screenRef, onGone: () => setTipsOff(true) });
   // `full`: 'api' when the browser's full screen holds the demo, 'css' when the browser refused it (a sheet or
   // frame that may not go full screen) and the demo fills the window itself instead
   const [full, setFull] = useState(null);
@@ -533,7 +539,7 @@ export default function IrisDemo({ project }) {
       {/* The ring round the thing to use next, and the tip beside it; both step aside while a
           window, preview or menu has the screen */}
       {coach && (
-        <CoachRing ring={layout?.ring} target={coach.target} busy={tour.busy || tour.dragging} reduced={reduced} testId="iris-coach-ring" />
+        <CoachRing ring={layout?.ring} target={coach.target} busy={tour.busy || tour.dragging || tour.moving} reduced={reduced} testId="iris-coach-ring" />
       )}
       {coach && !narrow && (
         <CoachPopover

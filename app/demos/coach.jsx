@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import styles from './coach.module.css';
 
 // The coach the demos share: for the step a visitor is on, a ring round the one thing to use next and a popover
@@ -317,8 +317,39 @@ export function useCoachLayout({ on, coach, root, desktop, card, keep = '', busy
 }
 
 
+// How long the last word of a tour stays before the demo puts its tips away by itself
+const LAST_TIP_MS = 5000;
+
+// The tour is over (`on`: its last tip is up): it goes after a while, or as soon as the visitor carries on in `area`
+export function useLastTip({ on, area, onGone }) {
+  const gone = useRef(onGone);
+  gone.current = onGone;
+  useEffect(() => {
+    if (!on) return undefined;
+    const el = area.current;
+    const go = () => gone.current();
+    const id = setTimeout(go, LAST_TIP_MS);
+    el?.addEventListener('pointerdown', go);
+    return () => {
+      clearTimeout(id);
+      el?.removeEventListener('pointerdown', go);
+    };
+  }, [on, area]);
+}
+
 // The popover, placed where useCoachLayout put it (hidden until it has been measured once)
 export function CoachPopover({ coach, total, layout, busy, cardRef, reduced, testId }) {
+  // Its first place is not a move: it fades in there, rather than slide over from the corner it was measured in
+  const placed = Boolean(layout?.pop);
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!placed) {
+      setSettled(false);
+      return undefined;
+    }
+    const id = requestAnimationFrame(() => setSettled(true));
+    return () => cancelAnimationFrame(id);
+  }, [placed]);
   return (
     <Coach
       coach={coach}
@@ -332,7 +363,8 @@ export function CoachPopover({ coach, total, layout, busy, cardRef, reduced, tes
       style={{
         transform: layout?.pop ? `translate(${layout.pop.x}px, ${layout.pop.y}px)` : undefined,
         visibility: layout?.pop ? undefined : 'hidden',
-        opacity: busy ? 0 : undefined,
+        opacity: busy || !settled ? 0 : undefined,
+        transition: settled ? undefined : 'none',
       }}
     />
   );

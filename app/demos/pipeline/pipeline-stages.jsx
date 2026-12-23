@@ -20,8 +20,16 @@ const labelOf = id => STAGES.find(stage => stage.id === id)?.label ?? id;
 export const APPROVAL_INDEX = STAGES.findIndex(stage => stage.id === 'approval');
 const PUBLISH_INDEX = APPROVAL_INDEX + 1;
 
+// The rail's one fill as the demo opens: when an ease-out over LANDING_MS passes each stage
+export const LANDING_MS = 700;
+const landingDelay = index =>
+  index < APPROVAL_INDEX
+    ? Math.round(LANDING_MS * (1 - Math.cbrt(1 - index / APPROVAL_INDEX)))
+    : LANDING_MS * 0.6;
+
 // Where the run stands for each phase of the phone's review
-function stateOf(index, { phase, reason, running, runStep }) {
+function stateOf(index, { phase, reason, running, runStep, landing }) {
+  if (landing === 'before') return 'todo';
   if (running) {
     if (index < runStep) return 'done';
     return index === runStep ? 'active' : 'todo';
@@ -43,7 +51,8 @@ function stateOf(index, { phase, reason, running, runStep }) {
 }
 
 // How far the accent fills the rail, in stages
-function reachOf({ phase, running, runStep }) {
+function reachOf({ phase, running, runStep, landing }) {
+  if (landing === 'before') return 0;
   if (running) return runStep;
   if (phase === 'publishing' || phase === 'failed') return APPROVAL_INDEX + 0.5;
   if (phase === 'published') return PUBLISH_INDEX;
@@ -86,27 +95,32 @@ function statusOf({ phase, step, reason, running, runStep }) {
 }
 
 // progress: { phase, step, reason } from the phone's TelegramChat, plus { running, runStep }
-// while the stages before Approval play
+// while the stages before Approval play, and { landing }: 'before' the demo is open (an empty
+// rail), 'filling' as the rail runs up to Approval, then null
 // onJump(index): the visitor picked a stage label
 export function PipelineStages({ progress, onJump }) {
   const routeIndex =
     !progress.running && progress.phase === 'rejected' && progress.reason?.route
       ? STAGES.findIndex(stage => stage.id === progress.reason.route)
       : -1;
-  const [lead, rest] = statusOf(progress);
+  // The last publish step is the Short being up: the line says so as it reaches the laptop
+  const up =
+    progress.phase === 'publishing' && PUBLISH_STEPS[progress.step]?.id === 'done';
+  const [lead, rest] = statusOf(up ? { ...progress, phase: 'published' } : progress);
   const tone =
     progress.phase === 'rejected' && !progress.running
       ? 'no'
       : progress.phase === 'failed' && !progress.running
-      ? 'safe'
-      : progress.phase === 'published' && !progress.running
-      ? 'ok'
-      : undefined;
+        ? 'safe'
+        : (up || progress.phase === 'published') && !progress.running
+          ? 'ok'
+          : undefined;
 
   return (
     <div
       className={styles.run}
       style={{ '--reach': reachOf(progress) }}
+      data-landing={progress.landing || undefined}
       data-pipeline-run
     >
       <div className={styles.track}>
@@ -134,7 +148,12 @@ export function PipelineStages({ progress, onJump }) {
           {STAGES.map((stage, index) => {
             const state = stateOf(index, progress);
             return (
-              <li key={stage.id} className={styles.stage} data-state={state}>
+              <li
+                key={stage.id}
+                className={styles.stage}
+                data-state={state}
+                style={{ '--landing-delay': `${landingDelay(index)}ms` }}
+              >
                 <button
                   type="button"
                   className={styles.jump}

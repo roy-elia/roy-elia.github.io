@@ -36,6 +36,8 @@
 .banner {
   display: block;
   width: 100%;
+  /* The image's own height attribute would win over the ratio */
+  height: auto;
   aspect-ratio: 6.04;
   object-fit: cover;
   border-radius: 1.4cqi;
@@ -196,15 +198,6 @@
   gap: 3.4cqi;
   padding: 0.6cqi 0 3.2cqi;
   border-bottom: 1px solid var(--line);
-
-  &[data-new] .player {
-    box-shadow: 0 0 0 2px #2b8a3e, 0 0 4cqi -0.5cqi #2b8a3e;
-    animation: pop 600ms cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
-  }
-
-  &[data-new] .featuredText {
-    animation: slide 500ms 120ms ease both;
-  }
 }
 
 .player {
@@ -224,6 +217,41 @@
   width: 100%;
   height: 100%;
   border: 0;
+}
+
+/* The thumbnail over a player that is still loading: clicks go through to the player */
+.still {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+
+  &[data-gone] {
+    opacity: 0;
+  }
+}
+
+/* A ring on a dark disc, once the wait is long enough to notice */
+.wait {
+  position: absolute;
+  top: calc(50% - 22px);
+  left: calc(50% - 22px);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.55);
+  animation: fade 200ms 600ms ease backwards;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 11px;
+    border: 2px solid rgb(255 255 255 / 0.35);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 800ms linear infinite;
+  }
 }
 
 .facade {
@@ -270,7 +298,8 @@
     translate: -50% -50%;
   }
 
-  .facade:hover & {
+  .facade:hover &,
+  .slotPlay:hover & {
     background: var(--red);
     scale: 1.06;
   }
@@ -505,6 +534,8 @@
   width: 100%;
   padding: 0;
   border: 0;
+  /* Some cards are links */
+  color: inherit;
   background: none;
   text-align: left;
   cursor: pointer;
@@ -545,7 +576,7 @@
   }
 
   .card[data-new] & {
-    box-shadow: 0 0 0 2px #2b8a3e, 0 0 2.4cqi -0.4cqi #2b8a3e;
+    box-shadow: 0 0 0 2px #2b8a3e;
   }
 }
 
@@ -1029,75 +1060,138 @@
   white-space: nowrap;
 }
 
-/* The pop-up when a Short is published from the phone; it rides the screen's bottom edge */
-.noticeRegion {
-  position: sticky;
-  bottom: 2.4cqi;
-  z-index: 4;
-  height: 0;
-  margin: 0;
+/* The Short on its way from the phone, under the pin: the pin stays the channel's most viewed
+   Short. The row opens at its full size, so nothing below moves as the Short arrives. */
+.slot {
+  display: grid;
+  grid-template-rows: 1fr;
+  border-bottom: 1px solid var(--line);
+  animation: fade 200ms ease both;
+
+  &[data-closing] {
+    grid-template-rows: 0fr;
+    border-color: transparent;
+    opacity: 0;
+    pointer-events: none;
+    transition: grid-template-rows 300ms ease, opacity 150ms ease;
+  }
 }
 
-.notice {
+.slotClip {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.slotRow {
+  display: flex;
+  align-items: center;
+  gap: 3cqi;
+  padding: 2.4cqi 2px;
+}
+
+.slotThumb {
+  position: relative;
+  flex-shrink: 0;
+  width: 12cqi;
+  aspect-ratio: 9 / 16;
+  border-radius: 1.2cqi;
+  background: rgb(255 255 255 / 0.05);
+  box-shadow: 0 0 0 1px var(--line);
+  transition: box-shadow 200ms ease;
+
+  .slot[data-state='published']:not([data-arriving]) & {
+    box-shadow: 0 0 0 2px #2b8a3e;
+  }
+}
+
+/* Uncovered from the bottom up, unless it came from the phone (then it is simply there) */
+.slotPicture {
+  display: block;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  clip-path: inset(100% 0 0);
+
+  .slot[data-state='published']:not([data-arriving]) & {
+    clip-path: inset(0);
+    transition: clip-path 350ms ease-out;
+  }
+
+  .slot[data-landed]:not([data-arriving]) & {
+    transition: none;
+  }
+}
+
+.slotPlay {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  cursor: pointer;
+  animation: fade 150ms 350ms ease backwards;
+
+  .slot[data-arriving] & {
+    visibility: hidden;
+  }
+}
+
+/* Out of the picture's way while it travels over the row */
+.slot[data-arriving] .badge {
+  visibility: hidden;
+}
+
+/* The badge stands from the start; the rest holds its place until the Short is there */
+.slotText {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: inherit;
+  opacity: 0;
+  visibility: hidden;
+
+  .slot[data-state='published']:not([data-arriving]) & {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 150ms 100ms ease;
+  }
+}
+
+.justTitle {
+  margin: 0;
+  font-size: 2cqi;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+/* The upload, along the row's bottom edge */
+.slotLine {
   position: absolute;
   right: 0;
   bottom: 0;
-  display: flex;
-  align-items: center;
-  gap: 1.4cqi;
-  width: min(46cqi, 100%);
-  padding: 1cqi 1.2cqi 1cqi 1cqi;
-  border: 1px solid var(--line);
-  border-radius: 1.4cqi;
-  background: rgb(33 33 33 / 0.94);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 2cqi 5cqi -1cqi rgb(0 0 0 / 0.8);
-  animation: notice 450ms cubic-bezier(0.2, 0.9, 0.25, 1.1) both;
-}
-
-.noticeThumb {
-  flex-shrink: 0;
-  width: 5cqi;
-  aspect-ratio: 9 / 16;
-  overflow: hidden;
-  border-radius: 0.6cqi;
-}
-
-.noticeText {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-
-  b {
-    color: #51cf66;
-    font-size: 0.85em;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-
-  span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-weight: 500;
-  }
-}
-
-.noticeButton {
-  flex-shrink: 0;
-  padding: 0.7cqi 1.4cqi;
-  border: 0;
-  border-radius: 999px;
-  color: #0f0f0f !important;
+  left: 0;
+  height: 2px;
   background: var(--text);
-  font-size: 0.9em;
-  font-weight: 600;
-  cursor: pointer;
+  transform: scaleX(0);
+  transform-origin: left;
 
-  &:hover {
-    background: #d9d9d9;
+  .slot[data-state='uploading'] & {
+    transform: none;
+    transition: transform 750ms linear;
+  }
+
+  .slot[data-state='published'] & {
+    transform: none;
+    opacity: 0;
+    transition: opacity 300ms ease;
+  }
+}
+
+@keyframes spin {
+  to {
+    rotate: 1turn;
   }
 }
 
@@ -1114,31 +1208,23 @@
   }
 }
 
-@keyframes slide {
-  from {
-    opacity: 0;
-    translate: -1.5cqi 0;
-  }
-}
-
-@keyframes notice {
-  from {
-    opacity: 0;
-    translate: 0 2cqi;
-    scale: 0.96;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .panel,
   .overlay,
   .stage,
-  .featured[data-new] .player,
-  .featured[data-new] .featuredText,
-  .notice {
+  .slot,
+  .slotPlay,
+  .wait,
+  .wait::after {
     animation: none;
   }
 
+  .slot .slotPicture.slotPicture.slotPicture,
+  .slot .slotThumb,
+  .slot .slotText.slotText.slotText,
+  .slot .slotLine.slotLine,
+  .slot[data-closing],
+  .still,
   .tab::after,
   .cardThumb .thumb,
   .stack .thumb {
@@ -1303,19 +1389,22 @@
     height: 24px;
   }
 
-  .notice {
-    gap: 6px;
-    width: 100%;
-    padding: 5px;
-    border-radius: 7px;
+  .slotRow {
+    gap: 10px;
+    padding-block: 8px;
   }
 
-  .noticeThumb {
-    width: 18px;
+  .slotThumb {
+    width: 58px;
+    border-radius: 5px;
   }
 
-  .noticeButton {
-    padding: 4px 8px;
+  .slotNote {
+    display: none;
+  }
+
+  .justTitle {
+    font-size: 12px;
   }
 
   .post {
@@ -1329,38 +1418,6 @@
   }
 }
 
-/* The Short the phone just published, under the pin: the pin stays the channel's most
-   viewed Short */
-.justPublished {
-  display: flex;
-  align-items: center;
-  gap: 3cqi;
-  padding: 2.4cqi 0;
-  border-bottom: 1px solid var(--line);
-  animation: pop 600ms cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
-}
-
-.justThumb {
-  position: relative;
-  flex-shrink: 0;
-  width: 12cqi;
-  aspect-ratio: 9 / 16;
-  overflow: hidden;
-  padding: 0;
-  border: 0;
-  border-radius: 1.2cqi;
-  background: #000;
-  box-shadow: 0 0 0 2px #2b8a3e, 0 0 4cqi -0.5cqi #2b8a3e;
-  cursor: pointer;
-}
-
-.justTitle {
-  margin: 0;
-  font-size: 2cqi;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
 /* Playlist cover: the whole 4:3 frame, not the crop a 9:16 card takes */
 .playlistCover .thumb[data-letterbox] {
   scale: 1;
@@ -1370,7 +1427,6 @@
    extension of the control, so the screen's small look stays */
 @media (pointer: coarse) {
   .chip,
-  .noticeButton,
   .backLink,
   .ghost,
   .youtubeOnlyLink,
@@ -1383,7 +1439,6 @@
   .step::before,
   .close::before,
   .arrow::before,
-  .noticeButton::before,
   .backLink::before,
   .ghost::before,
   .youtubeOnlyLink::before,

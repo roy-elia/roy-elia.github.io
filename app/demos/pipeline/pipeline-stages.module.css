@@ -53,6 +53,18 @@
   transition: width var(--durationL) var(--bezierFastoutSlowin), background var(--durationS) ease;
 }
 
+/* The demo opens: the rail fills once, up to Approval, and each node turns as it passes */
+.run[data-landing='filling'] {
+  & .fill {
+    transition: width 700ms cubic-bezier(0.33, 1, 0.68, 1);
+  }
+
+  & .dot,
+  & .label {
+    transition-delay: var(--landing-delay);
+  }
+}
+
 /* A rejection's route back: drawn from Approval to the stage that repairs it */
 .route {
   position: absolute;
@@ -283,11 +295,17 @@
   .label {
     overflow: visible;
   }
+
+  /* Two lines from the start, so the devices below hold still as the line changes */
+  .status {
+    min-height: 3em;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .fill,
-  .dot {
+  .dot,
+  .run[data-landing='filling'] :is(.fill, .dot, .label) {
     transition: none;
   }
 

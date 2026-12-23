@@ -1,82 +1,182 @@
 import { useEffect, useRef, useState } from 'react';
-import { predictYear } from './mais-api';
+import { predictYear, waitForYear } from './mais-api';
 import { MaisViewer, SAMPLE_COMMENT } from './mais-viewer';
 import styles from './mais-demo.module.css';
 
-// The same examples as the real site's demo box
+// The same examples as the real site's demo box, each with the year the model itself gave
+// for it (asked on 23 Dec 2026; the quarantine one earlier). A saved year belongs to its own
+// comment and is never shown for another.
 const EXAMPLES = [
-  'Just upgraded to Windows Vista, loving the new Aero look',
-  'Ron Paul 2008! The digg front page is all about it',
-  SAMPLE_COMMENT,
-  'This meme is fire fr fr no cap',
+  ['Just upgraded to Windows Vista, loving the new Aero look', 2014],
+  ['Ron Paul 2008! The digg front page is all about it', 2007],
+  [SAMPLE_COMMENT, 2020],
+  ['This meme is fire fr fr no cap', 2021],
 ];
-const SAMPLE_TEXT = SAMPLE_COMMENT;
-// What the model said for the sample (2020); shown when it is still asleep
-const SAVED_EXAMPLE = { text: SAMPLE_COMMENT, year: 2020 };
+const savedYear = text => EXAMPLES.find(([example]) => example === text.trim())?.[1];
+// An example's saved year stands in after this long; any other comment waits for the model
 const WAIT_MS = 8000;
+
+// The model's range, and the scale's ends
+const FIRST_YEAR = 2006;
+const LAST_YEAR = 2024;
+const COUNT_MS = 700;
+
+// What the server is known to be doing
+const SERVER = {
+  idle: 'Model server sleeps when idle',
+  saved: 'Model server sleeps when idle',
+  loading: 'Asking the model server…',
+  done: 'Model server answered',
+  fallback: 'Model server not answering yet',
+  failed: 'Model server not answering',
+  'too-long': 'Model server sleeps when idle',
+};
+
+const reducedMotion = () =>
+  !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+// The year on its way from the start of the scale to the answer: the digits and the marker
+// read the same value, so they travel together
+function useCountTo(year) {
+  const [at, setAt] = useState(() => (reducedMotion() ? year : FIRST_YEAR));
+  useEffect(() => {
+    if (reducedMotion()) return;
+    let frame = 0;
+    let start = 0;
+    const step = now => {
+      start ||= now;
+      const t = Math.min(1, (now - start) / COUNT_MS);
+      setAt(FIRST_YEAR + (year - FIRST_YEAR) * (1 - (1 - t) ** 3));
+      if (t < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [year]);
+  return at;
+}
+
+function Guess({ year, note }) {
+  const at = useCountTo(year);
+  const share = (Math.min(LAST_YEAR, Math.max(FIRST_YEAR, at)) - FIRST_YEAR) / (LAST_YEAR - FIRST_YEAR);
+  return (
+    <>
+      <span className={styles.resultLabel}>Predicted year</span>
+      <span className={styles.year} data-year aria-hidden>
+        {Math.round(at)}
+      </span>
+      <span className={styles.scale} aria-hidden>
+        <span className={styles.marker} data-marker style={{ left: `${share * 100}%` }} />
+      </span>
+      <span className={styles.ends} aria-hidden>
+        <span>{FIRST_YEAR}</span>
+        <span>{(FIRST_YEAR + LAST_YEAR) / 2}</span>
+        <span>{LAST_YEAR}</span>
+      </span>
+      <p className={styles.note}>{note}</p>
+    </>
+  );
+}
 
 // The in-page form, drawn like the real site's demo box: the fallback when the live site
 // won't load in the frame. It calls the same model.
 export function QuickTry() {
-  const [text, setText] = useState(SAMPLE_TEXT);
-  // idle | loading | done | fallback | too-long
+  const [text, setText] = useState(SAMPLE_COMMENT);
+  // idle | saved | loading | done | fallback | failed | too-long
   const [state, setState] = useState('idle');
   const [year, setYear] = useState(null);
+  // One per answer, so the same year twice in a row still travels
+  const [answer, setAnswer] = useState(0);
   const abort = useRef(null);
   const timer = useRef(null);
   const status = useRef(null);
   const resultRef = useRef(null);
+  const predictRef = useRef(null);
+  const cancelled = useRef(false);
   // Seconds since Predict, while the model server wakes (the free host can take a minute)
   const [elapsed, setElapsed] = useState(0);
 
-  useEffect(
-    () => () => {
-      abort.current?.abort();
-      clearTimeout(timer.current);
-    },
-    []
-  );
+  const stop = () => {
+    abort.current?.abort();
+    abort.current = null;
+    clearTimeout(timer.current);
+  };
+  useEffect(() => stop, []);
+
+  const show = (next, value) => {
+    setState(next);
+    setYear(value);
+    setAnswer(count => count + 1);
+  };
+
+  // Another comment: an answer to the last one, shown or on its way, is not this one's
+  const change = value => {
+    stop();
+    setText(value);
+    setYear(null);
+    setState('idle');
+  };
+
+  const pick = example => {
+    change(example);
+    show('saved', savedYear(example));
+  };
+
+  const cancel = () => {
+    stop();
+    cancelled.current = true;
+    setState('idle');
+  };
 
   const guess = async () => {
-    abort.current?.abort();
-    clearTimeout(timer.current);
+    stop();
     const controller = new AbortController();
     abort.current = controller;
+    const saved = savedYear(text);
     setState('loading');
     setYear(null);
     // The button disables itself while loading; keep focus in the demo, on the
     // status line that reports progress, instead of letting it drop to <body>.
-    status.current?.focus();
-    // The model sleeps on a free host; give up politely after 8 seconds.
-    timer.current = setTimeout(() => {
-      controller.abort();
-      setState('fallback');
-      setYear(SAVED_EXAMPLE.year);
-    }, WAIT_MS);
+    status.current?.focus({ preventScroll: true });
+    if (saved != null) {
+      timer.current = setTimeout(() => {
+        stop();
+        show('fallback', saved);
+      }, WAIT_MS);
+    }
 
     try {
-      const result = await predictYear(text, { signal: controller.signal });
-      clearTimeout(timer.current);
-      setYear(result.year);
-      setState('done');
+      const ask = saved != null ? predictYear : waitForYear;
+      const result = await ask(text, { signal: controller.signal });
+      if (abort.current !== controller) return;
+      stop();
+      show('done', result.year);
     } catch (error) {
-      if (controller.signal.aborted && abort.current !== controller) return;
-      clearTimeout(timer.current);
-      if (error.message === 'too-long') {
-        setState('too-long');
-      } else {
-        setYear(SAVED_EXAMPLE.year);
-        setState('fallback');
-      }
+      if (abort.current !== controller) return;
+      stop();
+      if (error.message === 'too-long') setState('too-long');
+      else if (saved != null) show('fallback', saved);
+      else setState('failed');
     }
   };
 
   const loading = state === 'loading';
 
-  // The site scrolls inside its window on short screens: bring a new answer into view
+  // Cancel goes with the wait: its focus returns to Predict, once that is enabled again
   useEffect(() => {
-    if (year != null) resultRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [year]);
+    if (loading || !cancelled.current) return;
+    cancelled.current = false;
+    predictRef.current?.focus({ preventScroll: true });
+  }, [loading]);
+
+  // The site scrolls inside its window on short screens: bring the wait, then the answer,
+  // into view
+  useEffect(() => {
+    if (!loading && year == null) return;
+    resultRef.current?.scrollIntoView({
+      block: 'nearest',
+      behavior: reducedMotion() ? 'auto' : 'smooth',
+    });
+  }, [loading, year]);
 
   useEffect(() => {
     if (!loading) return;
@@ -88,6 +188,12 @@ export function QuickTry() {
     );
     return () => clearInterval(tick);
   }, [loading]);
+
+  const note = {
+    saved: 'Saved example: the model’s own answer for this comment.',
+    fallback: 'The model is still waking up. This is its saved example for this comment.',
+    done: 'Live answer from the model.',
+  }[state];
 
   return (
     <div className={styles.page}>
@@ -105,7 +211,7 @@ export function QuickTry() {
           <div className={styles.card}>
             <p className={styles.server}>
               <span className={styles.dot} data-state={state} aria-hidden />
-              {loading ? 'Waking the model server…' : 'Model server ready'}
+              {SERVER[state]}
             </p>
             <label className={styles.label} htmlFor="mais-text">
               Enter a Reddit-style comment:
@@ -116,22 +222,23 @@ export function QuickTry() {
               value={text}
               rows={2}
               placeholder="Type a comment, or pick an example below"
-              onChange={event => setText(event.target.value)}
+              onChange={event => change(event.target.value)}
             />
             <div className={styles.examples}>
-              {EXAMPLES.map(example => (
+              {EXAMPLES.map(([example]) => (
                 <button
                   key={example}
                   type="button"
                   className={styles.example}
                   aria-pressed={text === example}
-                  onClick={() => setText(example)}
+                  onClick={() => pick(example)}
                 >
                   {example}
                 </button>
               ))}
             </div>
             <button
+              ref={predictRef}
               type="button"
               className={styles.predict}
               onClick={guess}
@@ -139,46 +246,42 @@ export function QuickTry() {
             >
               Predict Year
             </button>
-            <span ref={status} className={styles.status} role="status" tabIndex={-1}>
+            {/* Always here at its full height, so an answer moves nothing */}
+            <div ref={resultRef} className={styles.result} data-state={state}>
+              <span
+                ref={status}
+                className={styles.status}
+                data-spoken={year != null || undefined}
+                role="status"
+                tabIndex={-1}
+              >
+                {state === 'idle' ? 'The year appears here.' : null}
+                {loading ? (
+                  <>
+                    Waking the model… the first guess can take up to a minute.{' '}
+                    <span className={styles.elapsed} aria-hidden>
+                      {elapsed}s
+                    </span>
+                  </>
+                ) : null}
+                {state === 'too-long' ? 'Keep it under 2,000 characters.' : null}
+                {state === 'failed'
+                  ? 'The model didn’t answer, so there is no year for this comment. Try again in a moment.'
+                  : null}
+                {year != null
+                  ? `Predicted year: ${year}${state === 'done' ? '' : ', saved earlier'}.`
+                  : null}
+              </span>
               {loading ? (
                 <>
-                  Waking the model… the first guess can take up to a minute.{' '}
-                  <span className={styles.elapsed} aria-hidden>
-                    {elapsed}s
-                  </span>
+                  <span className={styles.wait} aria-hidden />
+                  <button type="button" className={styles.cancel} onClick={cancel}>
+                    Cancel
+                  </button>
                 </>
               ) : null}
-              {state === 'too-long' ? 'Keep it under 2,000 characters.' : null}
-            </span>
-            {loading ? (
-              <span className={styles.wait} aria-hidden />
-            ) : null}
-
-            {year != null ? (
-              <div ref={resultRef} className={styles.result} data-state={state}>
-                <span className={styles.resultLabel}>Predicted year</span>
-                <span className={styles.year} aria-live="polite">
-                  {year}
-                </span>
-                <span className={styles.scale} aria-hidden>
-                  <span
-                    className={styles.marker}
-                    style={{ left: `${Math.min(100, Math.max(0, ((year - 2006) / 18) * 100))}%` }}
-                  />
-                </span>
-                <span className={styles.ends} aria-hidden>
-                  <span>2006</span>
-                  <span>2015</span>
-                  <span>2024</span>
-                </span>
-                {state === 'fallback' ? (
-                  <p className={styles.note}>
-                    The model is waking up. Here&apos;s a saved example
-                    <span className={styles.exampleText}>“{SAVED_EXAMPLE.text}”</span>
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
+              {year != null ? <Guess key={answer} year={year} note={note} /> : null}
+            </div>
           </div>
         </div>
       </div>

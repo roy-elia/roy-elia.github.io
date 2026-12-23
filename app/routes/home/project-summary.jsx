@@ -56,6 +56,7 @@ export function ProjectSummary({
   buttonLink,
   demoId,
   onTryDemo,
+  modelRef,
   alternate,
   ...rest
 }) {
@@ -65,7 +66,6 @@ export function ProjectSummary({
   // time: creating its WebGL context and compiling its shaders then happens between
   // frames, not on the frame the section scrolls in
   const [sceneMounted, setSceneMounted] = useState(false);
-  const modelRef = useRef();
   const { theme } = useTheme();
   const { width, height } = useWindowSize();
   const isHydrated = useHydrated();

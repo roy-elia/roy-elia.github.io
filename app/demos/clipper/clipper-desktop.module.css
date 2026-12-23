@@ -175,6 +175,8 @@
   aspect-ratio: 16 / 10;
   min-height: 440px;
   overflow: hidden;
+  /* Never scrolled either: typing into the shelf's search while it is still below the edge would do that */
+  overflow: clip;
   font-size: 13px;
   color: var(--d-ink);
   background:
@@ -504,13 +506,13 @@
     inset 0 0 0 0.5px rgb(255 255 255 / 0.8),
     0 0 0 0.5px rgb(0 0 0 / 0.1),
     0 20px 50px -12px rgb(30 34 80 / 0.38);
-  animation: shelfIn 0.38s var(--d-ease) both;
+  /* As the app does it: up from under the screen's edge, its full height, and gone at once when closed */
+  animation: shelfIn 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) both;
 }
 
 @keyframes shelfIn {
   from {
-    opacity: 0;
-    translate: 0 28px;
+    translate: 0 calc(100% + 8px);
   }
 }
 
@@ -1456,6 +1458,11 @@
     border-color: color-mix(in lab, var(--text) 32%, transparent);
   }
 
+  /* The fill changes at once, so the words must too: fading, they were lost on it */
+  &[aria-pressed] {
+    transition: none;
+  }
+
   &[aria-pressed='true'] {
     color: var(--background);
     background: var(--primary);
@@ -2057,6 +2064,11 @@
   .topCenter {
     overflow-x: auto;
     scrollbar-width: none;
+  }
+
+  /* Keep their width and scroll: squeezed, "Clipboard" ran under the + */
+  .tabs {
+    flex: none;
   }
 
   .wideOnly {

@@ -22,6 +22,7 @@ import {
   splitName,
   strippedName,
 } from './wheel-data';
+import { useSlide, zoomFrom, zoomTo } from './iris-motion';
 import styles from './iris-desktop.module.css';
 
 const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -67,8 +68,14 @@ const OPEN_AFTER = 26;
 const REST_MS = 520;
 // A finger held still on a file opens the wheel after this long; a ring fills round the finger meanwhile
 const HOLD_MS = 650;
+// Then its petals wait until the finger has moved this far: near an edge the wheel opens beside the finger, not under it,
+// and a finger that only held and let go picked nothing
+const ARM_AFTER = 12;
 // Letting go of the wheel's key closes it after this grace, unless the pointer is over it
 const GRACE_MS = 180;
+// The closed wheel's fade (WheelOverlay.swift, hide) and a cancelled drag's way back to its file, as in Finder
+const WHEEL_OUT_MS = 140;
+const GLIDE_MS = 220;
 const JOB_MS = 900;
 const TOAST_MS = 3500;
 const UNDO_TOAST_MS = 8000;
@@ -166,7 +173,9 @@ export function IrisDesktop({
   const [selected, setSelected] = useState([]);
   const [ghost, setGhost] = useState(null); // { ids, x, y, mouse }
   const [band, setBand] = useState(null); // marquee rectangle, screen px
-  const [wheel, setWheel] = useState(null); // { ids, x, y, mode, via, page }
+  const [wheel, setWheel] = useState(null); // { ids, x, y, mode, via, page, guard }
+  const [leaving, setLeaving] = useState(0); // the closed wheel's fade: its number, 0 when none is on screen
+  const [gliding, setGliding] = useState(null); // { ids, x, y, fromX, fromY, key }: a cancelled drag going back
   const [pointer, setPointer] = useState(null); // screen px
   const [focused, setFocused] = useState(null);
   const [job, setJob] = useState(null); // { op, name, running }
@@ -174,6 +183,7 @@ export function IrisDesktop({
   const [meta, setMeta] = useState(null); // { fileId, values, removeLocation, removeAll, showAll }
   const [panel, setPanel] = useState(null); // { type, ids }: a tool window, sheet or Terminal
   const [look, setLook] = useState(null); // a file id: the Quick Look preview
+  const [lookOut, setLookOut] = useState(null); // the file id whose closed preview is still shrinking back
   const [renaming, setRenaming] = useState(null); // { id, value }
   const [floats, setFloats] = useState([]); // { key, fileId, x, y }
   const clip = useRef(null); // ids Copy put on the demo's pasteboard
@@ -282,7 +292,7 @@ export function IrisDesktop({
     wheel && pointer
       ? { x: (pointer.x - wheel.x) / s, y: (pointer.y - wheel.y) / s }
       : null;
-  const pointed = local ? segmentAt(local.x, local.y, items.length) : null;
+  const pointed = local && !wheel.guard ? segmentAt(local.x, local.y, items.length) : null;
   const pointerLit = pointed != null && !items[pointed]?.disabled ? pointed : null;
   const lit =
     pointerLit ??
@@ -300,17 +310,26 @@ export function IrisDesktop({
   );
 
   const openWheel = useCallback(
-    (ids, at, mode, via = 'auto') => {
+    (ids, at, mode, via = 'auto', guard = null) => {
       const center = clampCenter(at.x, at.y);
       setMenuOpen(false);
       setFocused(null);
-      setWheel({ ids, ...center, mode, via, page: 0 });
+      setLeaving(0);
+      setWheel({ ids, ...center, mode, via, page: 0, guard });
       onFirstUse?.();
     },
     [clampCenter, onFirstUse]
   );
 
+  // Closed at once for everything on the page; its picture fades where it stood, unless another opens meanwhile
+  const leaveCount = useRef(0);
   const closeWheel = useCallback(({ refocus } = {}) => {
+    if (live.current.wheel) {
+      leaveCount.current += 1;
+      const n = leaveCount.current;
+      setLeaving(n);
+      timers.current.push(setTimeout(() => setLeaving(current => (current === n ? 0 : current)), WHEEL_OUT_MS));
+    }
     setWheel(current => {
       if (refocus && current) {
         const id = current.ids[0];
@@ -331,6 +350,15 @@ export function IrisDesktop({
     );
     return () => cancelAnimationFrame(id);
   }, [wheel?.mode, wheel?.ids, wheelKind, page]);
+
+  const iconOf = id => screenRef.current?.querySelector(`[data-file="${id}"] [data-coach-icon]`);
+
+  // Files make room before a new one arrives, and close up after one goes. The tour's ring waits it out
+  useSlide(contentRef, `${sorted.map(file => file.id).join()} ${size.w}x${size.h}`, {
+    reduced,
+    resized: `${size.w}x${size.h}`,
+    onMove: on => tour.current?.({ type: 'moving', on }),
+  });
 
   const toScreen = event => {
     const rect = screenRef.current.getBoundingClientRect();
@@ -779,12 +807,14 @@ export function IrisDesktop({
   useEffect(() => {
     if (!dragging) return;
     const cancel = () => {
-      if (!drag.current) return;
-      clearTimeout(drag.current.rest);
-      clearTimeout(drag.current.hold);
+      const state = drag.current;
+      if (!state) return;
+      clearTimeout(state.rest);
+      clearTimeout(state.hold);
       setHold(null);
       drag.current = null;
       setGhost(null);
+      if (state.active) live.current.glideBack(state);
       live.current.closeWheel();
     };
     window.addEventListener('blur', cancel);
@@ -813,7 +843,7 @@ export function IrisDesktop({
       state.hold = setTimeout(() => {
         if (drag.current !== state || state.escaped || live.current.wheel) return;
         live.current.activate(state, state.last);
-        live.current.openWheel(state.ids, state.last, 'drag', 'auto');
+        live.current.openWheel(state.ids, state.last, 'drag', 'auto', state.last);
         setHold(null);
       }, HOLD_MS);
     }
@@ -830,12 +860,25 @@ export function IrisDesktop({
     setSelected(state.ids);
     setDragged(true);
     keys.current = { held: new Set(), released: false, grace: null };
-    if (wheel) setWheel(null);
+    if (wheel) closeWheel();
+    setGliding(null);
     setGhost({ ids: state.ids, x: point.x, y: point.y, mouse: !state.touch });
     setPointer(point);
   };
   // The hold timer reads this render's selection, not the one its press started in
   live.current.activate = activate;
+
+  // Nothing was picked: the drag image goes back to the file it came from, as Finder's does
+  const glideBack = state => {
+    const icon = iconOf(state.id);
+    if (reduced || !icon) return;
+    const rect = icon.getBoundingClientRect();
+    const home = toScreen({ clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 });
+    const key = nextId.current++;
+    setGliding({ ids: state.ids, x: home.x, y: home.y, fromX: state.last.x, fromY: state.last.y, key });
+    later(() => setGliding(current => (current?.key === key ? null : current)), GLIDE_MS);
+  };
+  live.current.glideBack = glideBack;
 
   const onFilePointerMove = event => {
     const state = drag.current;
@@ -847,6 +890,10 @@ export function IrisDesktop({
     if (!state.active) return;
     setGhost({ ids: state.ids, x: point.x, y: point.y, mouse: !state.touch });
     setPointer(point);
+    const guard = live.current.wheel?.guard;
+    if (guard && Math.hypot(point.x - guard.x, point.y - guard.y) > ARM_AFTER) {
+      setWheel(current => current && { ...current, guard: null });
+    }
     if (state.escaped || live.current.wheel) return;
     if (state.touch) {
       // The hold ring follows the finger; a longer move opens the wheel at once
@@ -854,7 +901,7 @@ export function IrisDesktop({
       if (distance > OPEN_AFTER) {
         clearTimeout(state.hold);
         setHold(null);
-        openWheel(state.ids, point, 'drag', 'auto');
+        openWheel(state.ids, point, 'drag', 'auto', point);
       }
       return;
     }
@@ -879,7 +926,7 @@ export function IrisDesktop({
     suppressClick.current = true;
     setGhost(null);
     const open = live.current.wheel;
-    if (drop && open && !state.escaped) {
+    if (drop && open && !open.guard && !state.escaped) {
       const point = toScreen(event);
       const index = segmentAt(
         (point.x - open.x) / s,
@@ -891,6 +938,7 @@ export function IrisDesktop({
         return;
       }
     }
+    glideBack(state);
     closeWheel();
   };
 
@@ -934,12 +982,14 @@ export function IrisDesktop({
     if (job || modal || drag.current?.active) return;
     if (wheel) closeWheel();
     setSelected([file.id]);
+    setLookOut(null);
     setLook(file.id);
     tour.current?.({ type: 'look' });
   };
   const closeLook = () => {
     const id = look;
     setLook(null);
+    if (!reduced) setLookOut(id);
     refocus(id);
   };
   const onFileKeyDown = (event, file) => {
@@ -1221,8 +1271,43 @@ export function IrisDesktop({
 
   const panelFiles = panel ? panel.ids.map(fileById).filter(Boolean) : [];
   const busy = Boolean(job);
-  const ghostFiles = ghost ? ghost.ids.map(fileById).filter(Boolean) : [];
+  const image = ghost ?? gliding;
+  const ghostFiles = image ? image.ids.map(fileById).filter(Boolean) : [];
   const hubFile = wheel?.mode === 'click' ? wheelFiles[0] : null;
+
+  const lastWheel = useRef(null);
+  const wheelProps =
+    wheel && wheelFiles.length > 0
+      ? {
+          wheelKey: `${wheel.ids.join()}-${wheel.mode}-${wheel.x}`,
+          title: kindTitle,
+          glow: glowItem,
+          turns: pageTurns,
+          more: moreHint && !moreAt.hide ? moreText : null,
+          moreAbove: moreAt.above,
+          moreShift: moreAt.shift,
+          items,
+          page,
+          pageCount: wheelPages.length,
+          lit,
+          pointer: pointerLit != null ? local : null,
+          centerText: formatSize(wheelFiles.reduce((sum, file) => sum + file.size, 0)),
+          hubThumb: hubFile && (
+            <>
+              <Icon file={hubFile} uid={`hub-${hubFile.id}`} />
+              {wheelFiles.length > 1 && <span className={styles.badge}>{wheelFiles.length}</span>}
+            </>
+          ),
+          diameter,
+          minLabel,
+          reduced,
+          style: { left: wheel.x, top: wheel.y },
+          onSelect: index => run(items[index]),
+          onFocusPetal: setFocused,
+          onTurnPage: turnPage,
+        }
+      : null;
+  if (wheelProps) lastWheel.current = wheelProps;
 
   // Example spreadsheet, data, subtitle, link and archive files, made on the spot
   const addExamples = async () => {
@@ -1487,7 +1572,7 @@ export function IrisDesktop({
                   className={styles.file}
                   data-file={file.id}
                   data-selected={isSelected || undefined}
-                  data-dragging={ghost?.ids.includes(file.id) || undefined}
+                  data-dragging={image?.ids.includes(file.id) || undefined}
                   data-fresh={file.fresh || undefined}
                   data-nudge={(nudge && !dragged && !ghost && !wheel && !modal && file.id === 'aurora') || undefined}
                   aria-label={`${file.name}, ${formatSize(file.size)}`}
@@ -1510,6 +1595,8 @@ export function IrisDesktop({
                     <Icon file={file} uid={file.id} />
                   </span>
                   <span className={styles.name}>{file.name}</span>
+                  {/* Finder's "Show item info". A preview has no real size to show */}
+                  {!compact && !file.preview && <span className={styles.info}>{formatSize(file.size)}</span>}
                 </button>
               );
             })}
@@ -1540,39 +1627,12 @@ export function IrisDesktop({
         <div className={styles.scrim} aria-hidden onClick={onScrimClick} />
       )}
 
-      {wheel && wheelFiles.length > 0 && (
+      {/* The closed wheel keeps its element, so the fade starts from wherever its opening had got to */}
+      {(wheelProps || (leaving > 0 && lastWheel.current)) && (
         <IrisWheel
-          key={`${wheel.ids.join()}-${wheel.mode}-${wheel.x}`}
+          {...(wheelProps ?? { ...lastWheel.current, lit: null, pointer: null, leaving: true })}
+          key={(wheelProps ?? lastWheel.current).wheelKey}
           ref={wheelRef}
-          title={kindTitle}
-          glow={glowItem}
-          turns={pageTurns}
-          more={moreHint && !moreAt.hide ? moreText : null}
-          moreAbove={moreAt.above}
-          moreShift={moreAt.shift}
-          items={items}
-          page={page}
-          pageCount={wheelPages.length}
-          lit={lit}
-          pointer={pointerLit != null ? local : null}
-          centerText={formatSize(wheelFiles.reduce((sum, file) => sum + file.size, 0))}
-          hubThumb={
-            hubFile && (
-              <>
-                <Icon file={hubFile} uid={`hub-${hubFile.id}`} />
-                {wheelFiles.length > 1 && (
-                  <span className={styles.badge}>{wheelFiles.length}</span>
-                )}
-              </>
-            )
-          }
-          diameter={diameter}
-          minLabel={minLabel}
-          reduced={reduced}
-          style={{ left: wheel.x, top: wheel.y }}
-          onSelect={index => run(items[index])}
-          onFocusPetal={setFocused}
-          onTurnPage={turnPage}
         />
       )}
 
@@ -1591,11 +1651,16 @@ export function IrisDesktop({
         </svg>
       )}
 
-      {ghost && ghostFiles.length > 0 && (
+      {image && ghostFiles.length > 0 && (
         // The drag image: the file under the pointer, the rest stacked behind, a count badge
         <div
+          key={ghost ? 'drag' : gliding.key}
           className={styles.ghost}
-          style={{ transform: `translate3d(${ghost.x}px, ${ghost.y}px, 0)` }}
+          data-gliding={ghost ? undefined : true}
+          style={{
+            transform: `translate3d(${image.x}px, ${image.y}px, 0)`,
+            ...(ghost ? null : { '--from-x': `${gliding.fromX}px`, '--from-y': `${gliding.fromY}px`, '--glide': `${GLIDE_MS}ms` }),
+          }}
           aria-hidden
         >
           {ghostFiles
@@ -1614,7 +1679,7 @@ export function IrisDesktop({
             <span className={styles.badge}>{ghostFiles.length}</span>
           )}
           <span className={styles.ghostName}>{ghostFiles[0].name}</span>
-          {ghost.mouse && !wheel && !tipsOn && (
+          {ghost?.mouse && !wheel && !tipsOn && (
             <span className={styles.keyHint}>
               Hold <kbd>{keymap.convert.label}</kbd> <kbd>{keymap.tools.label}</kbd> or{' '}
               <kbd>{keymap.actions.label}</kbd>
@@ -1636,8 +1701,16 @@ export function IrisDesktop({
         />
       )}
 
-      {look && fileById(look) && (
-        <QuickLook file={fileById(look)} reduced={reduced} onClose={closeLook} />
+      {(look || lookOut) && fileById(look ?? lookOut) && (
+        <QuickLook
+          key={look ?? lookOut}
+          file={fileById(look ?? lookOut)}
+          reduced={reduced}
+          leaving={!look}
+          iconOf={iconOf}
+          onClose={closeLook}
+          onGone={() => setLookOut(null)}
+        />
       )}
 
       {panel && panelFiles.length > 0 && (
@@ -2029,8 +2102,8 @@ const WAVE = Array.from({ length: 56 }, (_, i) =>
 );
 
 // Quick Look, as Space or a double-click opens it in Finder: the file at full size in a
-// window of its own. Clips and recordings play; nothing is read from the file itself.
-function QuickLook({ file, reduced, onClose }) {
+// window of its own, grown out of the file's icon and back into it. `leaving`: closed already, on its way back.
+function QuickLook({ file, reduced, leaving, iconOf, onClose, onGone }) {
   const uid = useId();
   const ref = useRef(null);
   const kind = AUDIO_NAME.test(file.name) ? 'audio' : file.kind;
@@ -2039,8 +2112,20 @@ function QuickLook({ file, reduced, onClose }) {
   const app = LOOK_APP[kind];
 
   useEffect(() => {
-    ref.current?.querySelector('[data-autofocus]')?.focus({ preventScroll: true });
-  }, []);
+    // Opened again before it had gone, too
+    if (!leaving) ref.current?.querySelector('[data-autofocus]')?.focus({ preventScroll: true });
+  }, [leaving]);
+
+  const gone = useRef(onGone);
+  gone.current = onGone;
+  const icon = useRef(iconOf);
+  icon.current = iconOf;
+  useClientLayoutEffect(() => {
+    if (reduced) return undefined;
+    if (!leaving) return zoomFrom(ref.current, icon.current(file.id));
+    ref.current.querySelectorAll('video, audio').forEach(clip => clip.pause());
+    return zoomTo(ref.current, icon.current(file.id), () => gone.current());
+  }, [leaving, reduced, file.id]);
 
   const onKeyDown = event => {
     event.stopPropagation();
@@ -2051,7 +2136,7 @@ function QuickLook({ file, reduced, onClose }) {
       return;
     }
     if (event.key !== 'Tab') return;
-    const focusable = [...ref.current.querySelectorAll('button:not([disabled])')];
+    const focusable = [...ref.current.querySelectorAll('button:not([disabled]), a[href], [tabindex="0"]')];
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
     if (event.shiftKey && document.activeElement === first) {
@@ -2078,7 +2163,7 @@ function QuickLook({ file, reduced, onClose }) {
   else if (link && kind === 'video') body = <video className={styles.lookReal} src={link} controls playsInline />;
   else if (link && kind === 'audio') body = <audio className={styles.lookReal} src={link} controls />;
   /* eslint-enable jsx-a11y/media-has-caption */
-  else if (link && kind === 'pdf') body = <iframe className={styles.lookReal} src={link} title={file.name} />;
+  else if (link && kind === 'pdf') body = <PdfPages file={file} />;
   else if (text !== null) body = <pre className={styles.lookText}>{text}</pre>;
   else if (kind === 'image' || kind === 'video')
     body = (
@@ -2117,21 +2202,26 @@ function QuickLook({ file, reduced, onClose }) {
   return (
     <>
       {/* A click outside closes it; Esc and the close button are the keyboard's way out */}
-      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
-      <div
-        className={styles.lookScrim}
-        aria-hidden
-        onClick={event => {
-          event.stopPropagation();
-          onClose();
-        }}
-        onPointerDown={event => event.stopPropagation()}
-      />
+      {!leaving && (
+        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+        <div
+          className={styles.lookScrim}
+          aria-hidden
+          onClick={event => {
+            event.stopPropagation();
+            onClose();
+          }}
+          onPointerDown={event => event.stopPropagation()}
+        />
+      )}
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
       <div
         ref={ref}
         className={styles.look}
         data-kind={kind}
+        data-leaving={leaving || undefined}
+        aria-hidden={leaving || undefined}
+        inert={leaving ? '' : undefined}
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${uid}-title`}
@@ -2184,6 +2274,42 @@ function QuickLook({ file, reduced, onClose }) {
         )}
       </div>
     </>
+  );
+}
+
+// A PDF's pages on white sheets, drawn here: the browser's own PDF viewer would bring its toolbar and sidebar along
+const LOOK_PAGES = 10;
+function PdfPages({ file }) {
+  const [sheets, setSheets] = useState([]); // picture addresses, page by page
+  const [failed, setFailed] = useState(false);
+  const source = useRef(file);
+  useEffect(() => {
+    let live = true;
+    const made = [];
+    const onPage = blob => {
+      if (!live) return;
+      made.push(URL.createObjectURL(blob));
+      setSheets([...made]);
+    };
+    withBytes([source.current])
+      .then(async ([real]) => (await import('./engines/pdf')).drawPages(real, LOOK_PAGES, onPage, () => live))
+      .catch(() => live && !made.length && setFailed(true));
+    return () => {
+      live = false;
+      made.forEach(url => URL.revokeObjectURL(url));
+    };
+  }, []);
+  if (failed) return <p className={styles.lookPlain}>This PDF can’t be shown here</p>;
+  return (
+    // Scrolls, so the keyboard has to reach it
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+    <div className={styles.lookPages} role="group" aria-label={`Pages of ${file.name}`} aria-busy={!sheets.length} tabIndex={0}>
+      {sheets.length ? (
+        sheets.map((url, i) => <img key={url} className={styles.lookSheet} src={url} alt={`Page ${i + 1}`} />)
+      ) : (
+        <span className={styles.lookSheet} data-blank />
+      )}
+    </div>
   );
 }
 

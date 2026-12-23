@@ -100,7 +100,17 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #10b981;
+  /* Asleep, as far as anyone knows; green only once it has answered */
+  background: #a3a3a3;
+
+  &[data-state='done'] {
+    background: #10b981;
+  }
+
+  &[data-state='fallback'],
+  &[data-state='failed'] {
+    background: #f59e0b;
+  }
 
   &[data-state='loading'] {
     background: #f59e0b;
@@ -197,10 +207,20 @@
 }
 
 .status {
-  min-height: 1.2em;
   font-size: 13px;
   color: var(--muted);
   text-align: center;
+  text-wrap: balance;
+
+  /* The answer in words, for a screen reader: the digits beside it count */
+  &[data-spoken] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 
   /* Focused only to keep focus in the demo while the button is disabled */
   &:focus {
@@ -209,15 +229,26 @@
 }
 
 .result {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 18px 24px 16px;
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  /* The tallest it gets, the answer with its note */
+  min-height: 186px;
+  padding: 14px 24px;
+  border: 1px solid var(--line);
   border-radius: 8px;
   text-align: center;
-  background: linear-gradient(to bottom, #fdecec, #fff6f6);
+  background: #fafafa;
+
+  &[data-state='saved'],
+  &[data-state='fallback'],
+  &[data-state='done'] {
+    border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+    background: #fff3f3;
+  }
 }
 
 .resultLabel {
@@ -268,14 +299,29 @@
   margin: 6px 0 0;
   font-size: 13px;
   color: var(--ink);
+  text-wrap: balance;
 }
 
-.exampleText {
-  display: block;
-  margin-top: 4px;
-  font-size: 12px;
-  font-style: italic;
-  color: var(--muted);
+.cancel {
+  position: relative;
+  margin-top: 8px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: #fff;
+  cursor: pointer;
+
+  &:hover {
+    border-color: #a3a3a3;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 }
 
 .wait {
@@ -335,6 +381,12 @@
     display: inline-flex;
     align-items: center;
     min-height: 44px;
+  }
+
+  .cancel::before {
+    content: '';
+    position: absolute;
+    inset: -8px;
   }
 
   .examples {

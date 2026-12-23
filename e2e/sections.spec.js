@@ -76,3 +76,35 @@ test('hovering a device preloads its demo', async ({ page }) => {
   await device.hover();
   await expect.poll(() => requested.some(url => /iris-demo/.test(url))).toBe(true);
 });
+
+test('the side nav marks the section in view', async ({ page }) => {
+  await page.goto('/');
+  const marked = page.locator('header nav').first().locator('a[aria-current="page"]');
+  await expect(marked).toHaveCount(0);
+  for (const [id, label] of [
+    ['project-1', 'Projects'],
+    ['project-4', 'Projects'],
+    ['experience', 'Experience'],
+    ['about', 'About'],
+    ['contact', 'Contact'],
+    ['project-2', 'Projects'],
+  ]) {
+    await page.evaluate(target => document.getElementById(target).scrollIntoView(), id);
+    await expect(marked).toHaveText([label]);
+  }
+  // A clicked link is marked at once and stays marked; scrolling away moves on
+  await page.locator('header nav a', { hasText: 'About' }).first().click();
+  await expect(marked).toHaveText(['About']);
+  await expect(page).toHaveURL('/#about');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(marked).toHaveCount(0);
+});
+
+test('a tall window still marks Contact at the end of the page', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1700 });
+  await page.goto('/');
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(
+    page.locator('header nav').first().locator('a[aria-current="page"]')
+  ).toHaveText(['Contact']);
+});

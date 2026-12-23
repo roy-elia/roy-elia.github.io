@@ -9,12 +9,14 @@ import {
   useState,
 } from 'react';
 import { Button } from '~/components/button';
+import { DecoderText } from '~/components/decoder-text';
 import { Heading } from '~/components/heading';
 import { Icon } from '~/components/icon';
 import { Loader } from '~/components/loader';
 import { Text } from '~/components/text';
 import { DemoErrorBoundary } from './demo-error-boundary';
 import { releaseGateIfHeld } from './gate';
+import { nextProject } from './next-project';
 import { chooseTransition } from '~/components/dive/choose-transition';
 import { createFrameMonitor } from '~/components/dive/frame-monitor';
 import { setActiveScene } from '~/components/model/render-gate';
@@ -56,6 +58,12 @@ const FADE_WAIT_MS = 100;
 // An Esc pressed after the click that opens a demo, but before the demo has rendered
 // (a slow device), cancels that open. Only within this long of the click.
 const EARLY_ESC_MS = 2000;
+// Next: how long the old demo takes to fade out (.takeover[data-swap='out'] in the CSS), and
+// how long the new one has the page to itself before its device is readied behind it
+const SWAP_OUT_MS = 160;
+const SWAP_SETTLE_MS = 500;
+const DEVICE_POLL_MS = 150;
+const DEVICE_POLL_MAX = 100;
 const ease = cubicBezier(...DIVE_EASE);
 const durations = { dive: DIVE_MS, expand: EXPAND_MS, fade: FADE_MS };
 // The device frames a demo draws, for the dive to land on: Casa's and the pipeline's laptop
@@ -326,7 +334,7 @@ function screenRect(element) {
   };
 }
 
-export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose }) {
+export function DemoTakeover({ demoId, trigger = null, modelRef = null, onNext, onClose }) {
   const project = projects.find(item => item.id === demoId) ?? null;
   const [shownId, setShownId] = useState(null);
   const [phase, setPhase] = useState('closed');
@@ -335,6 +343,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   // The demo itself mounts once the opening has finished: its first render, and the work
   // it starts (Casa's live pages), would otherwise land in the middle of the move
   const [contentShown, setContentShown] = useState(false);
+  // Moving to the next demo: 'out' while the old one fades, 'in' from then on
+  const [swap, setSwap] = useState(null);
   const layerRef = useRef();
   const closeRef = useRef();
   const bodyRef = useRef();
@@ -816,6 +826,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         resized: false,
         closeRequested: false,
         frozenDive: false,
+        moved: false,
         landing: null,
         viewport: measureViewport(),
         dropToFade,
@@ -847,6 +858,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
 
       setRunPath(next);
       setShowReal(false);
+      setSwap(null);
       setContentShown(false);
       setShownId(id);
       setPhaseBoth('opening');
@@ -965,6 +977,84 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   );
   run.current.startOpen = startOpen;
 
+  // The page behind, on the section the open demo belongs to
+  const scrollToDevice = useCallback(() => {
+    run.current.trigger?.closest('section')?.scrollIntoView();
+  }, []);
+
+  // Another demo in the place of the open one. The first demo's device lands at rest, and
+  // the new demo gets its own device to close into.
+  const swapTo = useCallback(
+    id => {
+      const state = run.current;
+      // Asked for mid-opening (never by the Next link): land that first
+      if (state.phase === 'opening') finishOpen();
+      if (state.diving && state.handle?.isMounted()) {
+        state.handle.setHidden(false);
+        state.handle.endDive({ holdGate: TAKEOVER_SCENE });
+      }
+      setActiveScene(TAKEOVER_SCENE);
+      const seq = (state.seq ?? 0) + 1;
+      const project = projects.find(item => item.id === id);
+      Object.assign(state, {
+        seq,
+        id,
+        trigger: latest.current.trigger,
+        modelRef: latest.current.modelRef,
+        twoScreens: project?.device === 'laptop-phone',
+        frameKinds: kindsFor(project),
+        frames: null,
+        diving: false,
+        frozenDive: false,
+        moved: true,
+      });
+      syncHandle();
+      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      setRunPath(still ? 'fade' : 'expand');
+      setShowReal(false);
+      setShownId(id);
+      setSwap('in');
+      bodyRef.current?.scrollTo(0, 0);
+
+      // Once the new demo is in, bring its section behind it and let that one scene draw
+      // until its device stands: the demo then closes into a device, not an empty stage
+      let polls = 0;
+      const ready = () => {
+        const live = run.current;
+        if (live.seq !== seq || live.phase !== 'open') return;
+        if (polls === 0) scrollToDevice();
+        syncHandle();
+        const done = live.handle?.isReady() || polls >= DEVICE_POLL_MAX;
+        setActiveScene(done || !live.handle ? TAKEOVER_SCENE : live.handle.sceneId);
+        polls += 1;
+        if (!done) setTimeout(ready, DEVICE_POLL_MS);
+      };
+      setTimeout(ready, SWAP_SETTLE_MS);
+    },
+    [finishOpen, scrollToDevice, setRunPath, syncHandle]
+  );
+
+  const requestNext = event => {
+    // A new tab or window is the browser's to open
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const state = run.current;
+    if (state.phase !== 'open' || state.closeRequested || swap === 'out') return;
+    const { seq } = state;
+    const { id } = nextProject(state.id);
+    setSwap('out');
+    // The new demo's code gets the length of the fade, and a little more, to arrive
+    Promise.all([
+      new Promise(resolve => setTimeout(resolve, SWAP_OUT_MS)),
+      Promise.race([
+        preloadDemo(id),
+        new Promise(resolve => setTimeout(resolve, READY_WAIT_MS)),
+      ]),
+    ]).then(() => {
+      if (state.seq === seq && !state.closeRequested) onNext(id);
+    });
+  };
+
   const startClose = useCallback(() => {
     const state = run.current;
     const wasOpen = state.phase === 'open';
@@ -973,6 +1063,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
     state.monitor = null;
     // Back and the router reach here without requestClose
     stopEmbeddedPages(layerRef.current);
+    // A Next cut short: its demo is whole again, for the close and for a Forward after it
+    setSwap(current => (current === 'out' ? null : current));
     setPhaseBoth('closing');
 
     // Not moving yet (still waiting on the demo's code): nothing to reverse
@@ -997,6 +1089,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   run.current.reverse = wasOpen => {
     const state = run.current;
     syncHandle();
+    // Back restores the scroll of the device first opened: the demo closes into its own
+    if (wasOpen && state.moved) scrollToDevice();
     // The window may have changed size: put the device on screen before measuring it
     if (wasOpen && state.resized && state.trigger) {
       if (!visibleRect(elementRect(state.trigger), getViewport())) {
@@ -1070,9 +1164,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         tween(1, finishOpen);
       } else if (state.phase !== 'closing' && state.id !== project.id) {
         // While closing, another id waits for finishClose, which opens it next
-        state.id = project.id;
-        setShowReal(false);
-        setShownId(project.id);
+        swapTo(project.id);
       }
     } else if (state.phase === 'opening' || state.phase === 'open') {
       const pending = window.__takeoverProbe?.deferClose && layerRef.current?.__takeover;
@@ -1178,7 +1270,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       }
       // Also covers a release still pending from finishClose (the seq bump cancels it).
       // Only a gate the takeover holds: never one another owner has taken since.
-      releaseGateIfHeld([TAKEOVER_SCENE, state.diving ? state.handle?.sceneId : null]);
+      const drawing = state.diving || state.moved;
+      releaseGateIfHeld([TAKEOVER_SCENE, drawing ? state.handle?.sceneId : null]);
       if (state.phase !== 'closed') {
         delete document.documentElement.dataset.diveFallback;
         window.removeEventListener('resize', state.onResize);
@@ -1295,9 +1388,11 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   const framesEarly = Boolean(kindsFor(shown)) && phase !== 'closed';
   // A laptop demo's screen shows its device's still while it moves, the same image the 3D
   // laptop shows: the live demo under it is not drawn until it lands, then fades in
-  const still = LAPTOP_DEMOS.has(shown.id) ? screenStillFor(shown) : null;
+  // (not after a swap: nothing moved, and the whole demo fades in)
+  const still = !swap && LAPTOP_DEMOS.has(shown.id) ? screenStillFor(shown) : null;
   const homeStill = LAPTOP_DEMOS.has(shown.id) ? homeStillFor(shown) : null;
   const posterSources = posterFor(shown);
+  const next = nextProject(shown.id);
   // The poster stands in while the demo's code loads (a cold Casa took 3-14 s on a slow
   // line): once the move has landed, a quiet loading bar over it says the demo is coming
   const poster = posterSources ? (
@@ -1328,6 +1423,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       aria-labelledby={titleId}
       data-phase={phase}
       data-path={path}
+      data-swap={swap ?? undefined}
       data-still={still ? true : undefined}
       style={
         still
@@ -1348,7 +1444,9 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
               decoding="async"
             />
           )}
-          <span className={styles.titleText}>{shown.title}</span>
+          <span className={styles.titleText} aria-live="polite">
+            {swap === 'in' ? <DecoderText key={shown.id} text={shown.title} /> : shown.title}
+          </span>
         </Heading>
         <div className={styles.actions}>
           {realClip && (
@@ -1356,6 +1454,16 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
               {showReal ? 'Back to the demo' : realLabel}
             </Button>
           )}
+          <Button
+            secondary
+            href={`/?demo=${next.id}`}
+            className={styles.next}
+            aria-label={`Next: ${next.title}`}
+            onClick={requestNext}
+            onPointerEnter={() => preloadDemo(next.id)}
+          >
+            Next<span className={styles.nextName}>: {next.title}</span>
+          </Button>
           <Button
             iconOnly
             ref={closeRef}

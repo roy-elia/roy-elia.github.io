@@ -92,6 +92,8 @@ export const Home = () => {
   const [scrollIndicatorHidden, setScrollIndicatorHidden] = useState(false);
   const intro = useRef();
   const projectRefs = useMemo(() => projects.map(() => createRef()), []);
+  // Each project's Model: the takeover's dive handle
+  const modelRefs = useMemo(() => projects.map(() => createRef()), []);
   const experience = useRef();
   const about = useRef();
   const contact = useRef();
@@ -128,6 +130,17 @@ export const Home = () => {
     setSearchParams(
       { demo: id },
       { state: { takeover: true }, preventScrollReset: true }
+    );
+  }
+
+  // From one open demo straight to another. It takes over the history entry, so Back still
+  // leaves in one step, and it closes into its own device, as if opened from there.
+  function showDemo(id) {
+    const index = projects.findIndex(project => project.id === id);
+    opener.current = { id, trigger: null, modelRef: modelRefs[index] };
+    setSearchParams(
+      { demo: id },
+      { replace: true, state: location.state, preventScrollReset: true }
     );
   }
 
@@ -205,6 +218,7 @@ export const Home = () => {
             buttonLink={link?.href}
             demoId={project.id}
             onTryDemo={openDemo}
+            modelRef={modelRefs[index]}
             model={getModel(project)}
           />
         );
@@ -229,6 +243,7 @@ export const Home = () => {
         demoId={demoId}
         trigger={fromClick ? opener.current.trigger : null}
         modelRef={fromClick ? opener.current.modelRef : null}
+        onNext={showDemo}
         onClose={closeDemo}
       />
     </div>

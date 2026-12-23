@@ -1,0 +1,14 @@
+/* The theme switch (root.jsx): everything changes at once, then the old page fades into
+   the new one as one picture */
+:global([data-theme-fade]),
+:global([data-theme-fade] *),
+:global([data-theme-fade] *::before),
+:global([data-theme-fade] *::after) {
+  transition: none !important;
+}
+
+:global([data-theme-fade]::view-transition-old(root)),
+:global([data-theme-fade]::view-transition-new(root)) {
+  animation-duration: 250ms;
+  animation-timing-function: ease-out;
+}
