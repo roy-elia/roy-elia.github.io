@@ -7,7 +7,7 @@ import { useTheme } from '~/components/theme-provider';
 import { Transition } from '~/components/transition';
 import { VisuallyHidden } from '~/components/visually-hidden';
 import { Link as RouterLink } from 'react-router';
-import { useInViewport, useInterval, useScrollToHash } from '~/hooks';
+import { useScrollToHash } from '~/hooks';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import config from '~/config.json';
 import { useHydrated } from '~/hooks/useHydrated';
@@ -40,22 +40,6 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
     return [...delays, previous];
   }, []);
   const [nameDelay, roleDelay, disciplineDelay] = lineDelays;
-  // The last line cycles through the disciplines once the heading has typed in
-  const [disciplineIndex, setDisciplineIndex] = useState(0);
-  const currentDiscipline = disciplines[disciplineIndex];
-
-  const [hasCycled, setHasCycled] = useState(false);
-  // Each swap remounts the decoder, which repaints every frame: rotate only while
-  // the intro is on screen
-  const introInView = useInViewport(sectionRef);
-
-  useInterval(
-    () => {
-      setHasCycled(true);
-      setDisciplineIndex(index => (index + 1) % disciplines.length);
-    },
-    introInView ? 4500 : null
-  );
 
   const titleId = `${id}-title`;
   const scrollToHash = useScrollToHash();
@@ -85,7 +69,7 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
       tabIndex={-1}
       {...rest}
     >
-      <Transition in key={theme} timeout={3000}>
+      <Transition in timeout={3000}>
         {({ visible, status }) => (
           <>
             {isHydrated && sphereReady && (
@@ -127,14 +111,7 @@ export function Intro({ id, sectionRef, scrollIndicatorHidden, ...rest }) {
                     data-plus={true}
                     data-status={status}
                   >
-                    {/* A new key remounts the decoder, so each swap clears the old
-                        title and types the next one in its place */}
-                    <DecoderText
-                      key={currentDiscipline}
-                      text={currentDiscipline}
-                      delay={disciplineIndex === 0 && !hasCycled ? disciplineDelay : 0}
-                      slow
-                    />
+                    <DecoderText text={disciplines[0]} delay={disciplineDelay} slow />
                   </span>
                 </span>
               </Heading>

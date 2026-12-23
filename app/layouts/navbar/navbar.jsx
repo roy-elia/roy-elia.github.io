@@ -1,11 +1,10 @@
 import { Icon } from '~/components/icon';
 import { Monogram } from '~/components/monogram';
-import { useTheme } from '~/components/theme-provider';
 import { tokens } from '~/components/theme-provider/theme';
 import { Transition } from '~/components/transition';
 import { useScrollToHash, useWindowSize } from '~/hooks';
 import { Link as RouterLink, useLocation } from 'react-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { cssProps, media, msToNum, numToMs } from '~/utils/style';
 import { NavToggle } from './nav-toggle';
 import { ThemeToggle } from './theme-toggle';
@@ -14,13 +13,13 @@ import config from '~/config.json';
 import styles from './navbar.module.css';
 
 export const Navbar = () => {
-  const [current, setCurrent] = useState();
+  // The section across the middle of the window, as its nav link's hash
+  const [section, setSection] = useState();
+  const [atEnd, setAtEnd] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [target, setTarget] = useState();
-  const { theme } = useTheme();
   const location = useLocation();
   const windowSize = useWindowSize();
-  const headerRef = useRef();
   const isMobile = windowSize.width <= media.mobile || windowSize.height <= 696;
   const scrollToHash = useScrollToHash();
   // Scrolled off the top: on phones the logo and menu button get a band behind them, so
@@ -32,6 +31,9 @@ export const Navbar = () => {
     const read = () => {
       frame = undefined;
       setScrolled(window.scrollY > 24);
+      // On a tall window the last section never gets as high as the middle
+      const { innerHeight, scrollY } = window;
+      setAtEnd(scrollY > 0 && innerHeight + scrollY >= document.documentElement.scrollHeight - 2);
     };
     const onScroll = () => {
       if (frame === undefined) frame = requestAnimationFrame(read);
@@ -44,127 +46,35 @@ export const Navbar = () => {
     };
   }, []);
 
+  // The marker follows the reader, not only the last click
   useEffect(() => {
-    // Prevent ssr mismatch by storing this in state
-    setCurrent(`${location.pathname}${location.hash}`);
-  }, [location]);
+    if (location.pathname !== '/') return;
+    const observer = new IntersectionObserver(
+      entries => {
+        const entry = entries.find(item => item.isIntersecting);
+        // Every project is under the one Projects link
+        if (entry) setSection(`#${entry.target.id.replace(/^project-\d+$/, 'project-1')}`);
+      },
+      { rootMargin: '-50% 0px -50% 0px' }
+    );
+    document.querySelectorAll('main section[id]').forEach(item => observer.observe(item));
+    return () => {
+      observer.disconnect();
+      setSection(undefined);
+    };
+  }, [location.pathname]);
 
   // Handle smooth scroll nav items
   useEffect(() => {
     if (!target || location.pathname !== '/') return;
-    setCurrent(`${location.pathname}${target}`);
     scrollToHash(target, () => setTarget(null));
   }, [location.pathname, scrollToHash, target]);
 
-  // Handle swapping the theme when intersecting with inverse themed elements
-  useEffect(() => {
-    const navItems = document.querySelectorAll('[data-navbar-item]');
-    const inverseTheme = theme === 'dark' ? 'light' : 'dark';
-    const { innerHeight } = window;
-
-    let inverseMeasurements = [];
-    let navItemMeasurements = [];
-
-    const isOverlap = (rect1, rect2, scrollY) => {
-      return !(rect1.bottom - scrollY < rect2.top || rect1.top - scrollY > rect2.bottom);
-    };
-
-    const resetNavTheme = () => {
-      for (const measurement of navItemMeasurements) {
-        measurement.element.dataset.theme = '';
-      }
-    };
-
-    // Section bounds only change on layout (resize, load, content growing), so
-    // measure them then, never inside the scroll handler
-    const measureInverse = () => {
-      const invertedElements = document.querySelectorAll(
-        `[data-theme='${inverseTheme}'][data-invert]`
-      );
-
-      inverseMeasurements = Array.from(invertedElements).map(item => ({
-        element: item,
-        top: item.offsetTop,
-        bottom: item.offsetTop + item.offsetHeight,
-      }));
-    };
-
-    // Writes a nav item's theme only when it changes: rewriting every item's data-theme
-    // each scroll frame restyled the nav on every frame
-    const handleInversion = () => {
-      const { scrollY } = window;
-
-      for (const measurement of navItemMeasurements) {
-        const inverted = inverseMeasurements.some(
-          inverse =>
-            inverse.top - scrollY <= innerHeight &&
-            inverse.bottom - scrollY >= 0 &&
-            isOverlap(inverse, measurement, scrollY)
-        );
-        const next = inverted ? inverseTheme : '';
-        if (measurement.element.dataset.theme !== next) {
-          measurement.element.dataset.theme = next;
-        }
-      }
-    };
-
-    // One update per frame however many scroll events arrive
-    let frame;
-    const onScroll = () => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = null;
-        handleInversion();
-      });
-    };
-
-    const remeasure = () => {
-      measureInverse();
-      handleInversion();
-    };
-
-    let resizeObserver;
-
-    // Currently only the light theme has dark full-width elements
-    if (theme === 'light') {
-      navItemMeasurements = Array.from(navItems).map(item => {
-        const rect = item.getBoundingClientRect();
-
-        return {
-          element: item,
-          top: rect.top,
-          bottom: rect.bottom,
-        };
-      });
-
-      document.addEventListener('scroll', onScroll, { passive: true });
-      window.addEventListener('load', remeasure);
-      // Page height changes as images and lazy sections load: remeasure then
-      if (typeof ResizeObserver !== 'undefined') {
-        resizeObserver = new ResizeObserver(remeasure);
-        resizeObserver.observe(document.body);
-      }
-      remeasure();
-    }
-
-    return () => {
-      document.removeEventListener('scroll', onScroll);
-      window.removeEventListener('load', remeasure);
-      resizeObserver?.disconnect();
-      cancelAnimationFrame(frame);
-      resetNavTheme();
-    };
-  }, [theme, windowSize, location.key]);
-
   // Check if a nav item should be active
-  const getCurrent = (url = '') => {
-    const nonTrailing = current?.endsWith('/') ? current?.slice(0, -1) : current;
-
-    if (url === nonTrailing) {
-      return 'page';
-    }
-
-    return '';
+  const getCurrent = url => {
+    // A clicked link is marked at once, not after the sections scrolled past on the way
+    const current = target || (section && atEnd ? '#contact' : section);
+    return url === `/${current}` ? 'page' : '';
   };
 
   // Store the current hash to scroll to
@@ -184,12 +94,11 @@ export const Navbar = () => {
   };
 
   return (
-    <header className={styles.navbar} ref={headerRef} data-scrolled={scrolled}>
+    <header className={styles.navbar} data-scrolled={scrolled}>
       <RouterLink
         viewTransition
         prefetch="intent"
         to={location.pathname === '/' ? '/#intro' : '/'}
-        data-navbar-item
         className={styles.logo}
         aria-label={`${config.name}, ${config.role}`}
         onClick={handleMobileNavClick}
@@ -206,7 +115,6 @@ export const Navbar = () => {
                 target="_blank"
                 rel="noreferrer"
                 key={label}
-                data-navbar-item
                 className={styles.navLink}
               >
                 {label}
@@ -217,7 +125,6 @@ export const Navbar = () => {
                 prefetch="intent"
                 to={pathname}
                 key={label}
-                data-navbar-item
                 className={styles.navLink}
                 aria-current={getCurrent(pathname)}
                 onClick={handleNavItemClick}
@@ -227,7 +134,7 @@ export const Navbar = () => {
             )
           )}
         </div>
-        <NavbarIcons desktop />
+        <NavbarIcons />
       </nav>
       <Transition unmount in={menuOpen} timeout={msToNum(tokens.base.durationL)}>
         {({ visible, nodeRef }) => (
@@ -270,17 +177,16 @@ export const Navbar = () => {
           </nav>
         )}
       </Transition>
-      {!isMobile && <ThemeToggle data-navbar-item />}
+      {!isMobile && <ThemeToggle />}
     </header>
   );
 };
 
-const NavbarIcons = ({ desktop }) => (
+const NavbarIcons = () => (
   <div className={styles.navIcons}>
     {socialLinks.map(({ label, url, icon }) => (
       <a
         key={label}
-        data-navbar-item={desktop || undefined}
         className={styles.navIconLink}
         aria-label={label}
         href={url}

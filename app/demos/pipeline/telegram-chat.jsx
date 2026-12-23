@@ -17,6 +17,7 @@ import {
   STATUS,
   TOAST,
 } from './pipeline-data';
+import { useEmbedState } from './youtube-embed';
 import styles from './telegram-chat.module.css';
 
 const STEP_MS = 750;
@@ -27,7 +28,6 @@ const TOAST_MS = 1400;
 // The review waits for the visitor: the keys show at once and nothing is tapped for them.
 // Only a visitor who has not touched the demo at all gets the run played for them, after a
 // long idle (the demo's caption says it plays on its own); any touch cancels that for good.
-const AUTO_SHOW_KEYS_MS = 2600;
 const AUTO_START_MS = 30000;
 const AUTO_PRESS_MS = 450;
 const AUTO_REASON_MS = 1500;
@@ -63,7 +63,13 @@ export function TelegramChat({
   // The banner Telegram shows when the approval arrives, and the Short playing in it
   const [banner, setBanner] = useState(false);
   const [videoOn, setVideoOn] = useState(false);
-  const [videoReady, setVideoReady] = useState(false);
+  // The Short shows once YouTube says it is playing, and a beat later, when the player's
+  // start-up overlay (title, play state) has cleared; the still stays up until then
+  const {
+    ref: videoRef,
+    ready: videoReady,
+    listen,
+  } = useEmbedState(videoOn, { delay: 1600, timeout: 9000 });
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
   const runs = useRef(0);
   // Autoplay never moves focus: only a visitor's own tap does
@@ -73,8 +79,7 @@ export function TelegramChat({
   const chatRef = useRef(null);
   const approveRef = useRef(null);
   const keyboardRef = useRef(null);
-  const videoRef = useRef(null);
-  const requestRef = useRef(null);
+  const toastTimer = useRef(null);
   const reasonRef = useRef(null);
   const endRef = useRef(null);
   const statusRef = useRef(null);
@@ -83,24 +88,31 @@ export function TelegramChat({
     timers.current.forEach(clearTimeout);
     timers.current = [];
   };
-  useEffect(() => clear, []);
+  useEffect(
+    () => () => {
+      clear();
+      clearTimeout(toastTimer.current);
+    },
+    []
+  );
 
   const later = (ms, fn) => timers.current.push(setTimeout(fn, ms));
 
   const showToast = useCallback(text => {
     setToast({ text, key: Date.now() });
-    timers.current.push(setTimeout(() => setToast(null), TOAST_MS));
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
   }, []);
 
   // Scroll the chat only, never the page. Layout offsets, not on-screen boxes: the bubbles
   // may still be rising into place.
-  const scrollChat = top =>
-    chatRef.current?.scrollTo({ top, behavior: reducedMotion() ? 'auto' : 'smooth' });
-  const keysInView = () => {
+  const scrollChat = (top, behavior = reducedMotion() ? 'auto' : 'smooth') =>
+    chatRef.current?.scrollTo({ top, behavior });
+  const keysInView = behavior => {
     const chat = chatRef.current;
     const keys = keyboardRef.current;
     if (chat && keys)
-      scrollChat(keys.offsetTop + keys.offsetHeight + 12 - chat.clientHeight);
+      scrollChat(keys.offsetTop + keys.offsetHeight + 12 - chat.clientHeight, behavior);
   };
 
   // On a phone the devices stack and the page scrolls: bring the review keys into view of the
@@ -140,18 +152,14 @@ export function TelegramChat({
       root.scrollBy({ top: delta, behavior: reducedMotion() ? 'auto' : 'smooth' });
   }, []);
 
-  // Keep the newest message in view. In review the request and its keys don't fit on screen
-  // together: autoplay opens on the Short playing and scrolls to the keys before it taps;
-  // a visitor gets the keys straight away.
+  // Keep the newest message in view. In review that is the request with its keys: the demo
+  // opens with them already in place, so nothing scrolls until it is open.
   useEffect(() => {
     const chat = chatRef.current;
     if (!chat) return undefined;
     if (phase === 'review' && keyboardRef.current) {
-      if (autoRef.current && requestRef.current) {
-        scrollChat(requestRef.current.offsetTop - 8);
-        return undefined;
-      }
-      keysInView();
+      keysInView(active ? undefined : 'auto');
+      if (!active) return undefined;
       // Once the chat has settled (and the keys have risen into place)
       const timer = setTimeout(revealKeys, 700);
       return () => clearTimeout(timer);
@@ -159,7 +167,7 @@ export function TelegramChat({
     scrollChat(chat.scrollHeight);
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, step, arrived]);
+  }, [phase, step, arrived, active]);
 
   // tampered: the file changed after approval, so the SHA-256 check stops the run there
   const approve = ({ tampered = false } = {}) => {
@@ -174,16 +182,17 @@ export function TelegramChat({
       : PUBLISH_STEPS.length;
     PUBLISH_STEPS.forEach((_, index) => {
       if (index === 0 || index > stopAt) return;
-      later(ms * index, () => setStep(index));
+      later(ms * index, () => {
+        setStep(index);
+        // The upload is through: the Short arrives on the laptop as the run records it
+        if (PUBLISH_STEPS[index].id === 'done') onPublished?.(REVIEW.id);
+      });
     });
     if (tampered) {
       later(ms * (stopAt + 1), () => setPhase('failed'));
       return;
     }
-    later(ms * PUBLISH_STEPS.length, () => {
-      setPhase('published');
-      onPublished?.(REVIEW.id);
-    });
+    later(ms * PUBLISH_STEPS.length, () => setPhase('published'));
   };
 
   const reject = () => {
@@ -229,11 +238,14 @@ export function TelegramChat({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, step, reason]);
 
-  // The approval lands: a notification while autoplay runs. The Short itself is a still with a
+  // The approval lands: a notification while autoplay runs, unless the demo opened with the
+  // approval already there. The Short itself is a still with a
   // play key until the visitor presses it: YouTube's player (and its scripts) load then, once,
   // and it keeps playing, muted, through later runs.
+  const waited = useRef(false);
   useEffect(() => {
-    if (!arrived || !active) return undefined;
+    if (!arrived) waited.current = true;
+    if (!arrived || !active || !waited.current) return undefined;
     if (!autoRef.current || reducedMotion()) return undefined;
     setBanner(true);
     const timer = setTimeout(() => setBanner(false), 2600);
@@ -242,44 +254,6 @@ export function TelegramChat({
       setBanner(false);
     };
   }, [arrived, active]);
-
-  // Show the Short only once YouTube says it is playing, and a beat later, when the player's
-  // start-up overlay (title, play state) has cleared; the still stays up until then. The
-  // embed's postMessage API reports the state without loading YouTube's script here.
-  useEffect(() => {
-    if (!videoOn) return undefined;
-    let shown;
-    const reveal = delay => {
-      clearTimeout(shown);
-      shown = setTimeout(() => setVideoReady(true), delay);
-    };
-    const onMessage = event => {
-      if (event.source !== videoRef.current?.contentWindow) return;
-      let data;
-      try {
-        data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
-      } catch {
-        return;
-      }
-      const state =
-        data?.info?.playerState ?? (data?.event === 'onStateChange' ? data.info : null);
-      if (state === 1) reveal(1600);
-    };
-    window.addEventListener('message', onMessage);
-    // If the player never reports (blocked autoplay, an extension), the still stays
-    const fallback = setTimeout(() => reveal(0), 9000);
-    return () => {
-      window.removeEventListener('message', onMessage);
-      clearTimeout(fallback);
-      clearTimeout(shown);
-    };
-  }, [videoOn]);
-
-  const listen = () =>
-    videoRef.current?.contentWindow?.postMessage(
-      JSON.stringify({ event: 'listening', id: 'review', channel: 'widget' }),
-      '*'
-    );
 
   // Autoplay: tap through one review, wait on the outcome, start the next run
   useEffect(() => {
@@ -295,10 +269,6 @@ export function TelegramChat({
     };
     if (phase === 'review') {
       const turn = runs.current % 3;
-      at(AUTO_SHOW_KEYS_MS, () => {
-        keysInView();
-        at(700, revealKeys);
-      });
       if (turn === 1) tap(AUTO_START_MS, 'reject', reject);
       else tap(AUTO_START_MS, 'approve', () => approve({ tampered: turn === 2 }));
     } else if (phase === 'why') {
@@ -332,14 +302,14 @@ export function TelegramChat({
     phase === 'publishing'
       ? STATUS.publishing
       : phase === 'published'
-      ? STATUS.published
-      : phase === 'failed'
-      ? STATUS.stopped
-      : phase === 'rejected'
-      ? reason?.route
-        ? STATUS.revising
-        : STATUS.rejected
-      : null;
+        ? STATUS.published
+        : phase === 'failed'
+          ? STATUS.stopped
+          : phase === 'rejected'
+            ? reason?.route
+              ? STATUS.revising
+              : STATUS.rejected
+            : null;
 
   return (
     <div className={styles.tg} data-phase={phase}>
@@ -353,7 +323,7 @@ export function TelegramChat({
 
       <header className={styles.header}>
         <span className={styles.back} aria-hidden>
-          ‹ Chats
+          ‹<span className={styles.backText}> Chats</span>
         </span>
         <span className={styles.peer}>
           <span className={styles.peerName}>AlcarazAttack</span>
@@ -373,7 +343,6 @@ export function TelegramChat({
 
         {/* The review: the render as a video, the approval caption, its keyboard */}
         <article
-          ref={requestRef}
           className={styles.bubble}
           aria-label="Approval request"
           hidden={!arrived}
@@ -523,7 +492,11 @@ export function TelegramChat({
         >
           <div className={styles.text}>
             <blockquote className={styles.quote}>
-              <img src={`https://i.ytimg.com/vi/${REVIEW.id}/default.jpg`} alt="" />
+              <img
+                src={`https://i.ytimg.com/vi/${REVIEW.id}/default.jpg`}
+                alt=""
+                data-flight-from
+              />
               <span>
                 <b>AlcarazAttack</b>
                 <span>{APPROVAL_TITLE}</span>
@@ -565,10 +538,10 @@ export function TelegramChat({
                     index < step || phase === 'published'
                       ? 'done'
                       : index === step
-                      ? phase === 'failed'
-                        ? 'failed'
-                        : 'active'
-                      : 'todo'
+                        ? phase === 'failed'
+                          ? 'failed'
+                          : 'active'
+                        : 'todo'
                   }
                 >
                   <span className={styles.dot} aria-hidden />

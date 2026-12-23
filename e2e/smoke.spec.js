@@ -34,6 +34,118 @@ test('theme persists', async ({ page }) => {
   await expect(page.locator('html')).toHaveClass(/light/);
 });
 
+test('a theme switch keeps the orb and the heading as they are', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#intro canvas')).toBeVisible();
+  // The intro's own decode is over
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => {
+    window.__kept = [...document.querySelectorAll('#intro canvas, #intro h2')];
+    window.__glyphs = 0;
+    new MutationObserver(records => (window.__glyphs += records.length)).observe(
+      document.querySelector('#intro h2'),
+      { subtree: true, childList: true, attributes: true, attributeFilter: ['data-glyph'] }
+    );
+  });
+  await page.getByRole('button', { name: 'Toggle theme' }).first().click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme-fade');
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => window.__kept.every(node => node.isConnected))).toBe(true);
+  expect(await page.evaluate(() => window.__glyphs)).toBe(0);
+});
+
+for (const how of ['a fade', 'no view transitions', 'reduced motion']) {
+  test(`quick theme toggles end on the right theme (${how})`, async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error));
+    if (how === 'reduced motion') await page.emulateMedia({ reducedMotion: 'reduce' });
+    if (how === 'no view transitions') {
+      await page.addInitScript(() => delete Document.prototype.startViewTransition);
+    }
+    await page.goto('/');
+    const html = page.locator('html');
+    const toggle = page.getByRole('button', { name: 'Toggle theme' }).first();
+    const { x, y, width, height } = await toggle.boundingBox();
+    let dark = false;
+    // By hand, on the spot: a locator's click would wait for the fade to be over
+    for (const gaps of [[0], [60], [120], [30, 30], [100, 60, 20]]) {
+      for (const gap of [...gaps, 0]) {
+        await page.mouse.click(x + width / 2, y + height / 2);
+        dark = !dark;
+        await page.waitForTimeout(gap);
+      }
+      await expect(html).not.toHaveAttribute('data-theme-fade');
+      await expect(html).toHaveClass(dark ? 'dark' : 'light');
+      expect(await page.evaluate(() => localStorage.getItem('theme-choice'))).toBe(
+        dark ? 'dark' : 'light'
+      );
+    }
+    expect(errors).toEqual([]);
+  });
+}
+
+test('the heading keeps its words after the intro', async ({ page }) => {
+  await page.goto('/');
+  const heading = page.locator('#intro h2');
+  const line = heading.locator('[aria-hidden]').getByText('AI agent engineer').first();
+  await expect(line).toBeAttached();
+  // It used to swap to another title every 4.5 s
+  await page.waitForTimeout(6000);
+  // Counted once: a retry would wait for the title to come round again
+  expect(await line.count()).toBe(1);
+  await expect(heading).toHaveAccessibleName(
+    'Developer + AI agent engineer, and Shopify developer'
+  );
+});
+
+const everyPage = ['/', ...['casa', 'pipeline', 'iris', 'mais', 'clipper'].map(id => `/demo/${id}/`)];
+
+for (const reducedMotion of ['reduce', 'no-preference']) {
+  test(`every page hydrates without errors (motion: ${reducedMotion})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    const errors = [];
+    page.on('pageerror', error => {
+      if (/Minified React error|[Hh]ydrat/.test(error.message)) errors.push(error.message);
+    });
+    for (const path of everyPage) {
+      await page.goto(path);
+      await page.waitForTimeout(1000);
+    }
+    expect(errors).toEqual([]);
+  });
+}
+
+// Cloudflare adds its analytics script and a line break before </body>. React's stream then
+// wrote its "$" marker into that line break, and it showed at the foot of every page
+test('a script added at the end of the body leaves no stray text', async ({
+  page,
+  baseURL,
+}) => {
+  await page.route(
+    // Our own pages, not the live site inside the Chronolex demo
+    url => url.origin === new URL(baseURL).origin && everyPage.includes(url.pathname),
+    async route => {
+      const response = await route.fetch();
+      const html = await response.text();
+      const body = html.replace('</body></html>', '<script type="module"></script>\n</body></html>');
+      expect(body).not.toBe(html);
+      await route.fulfill({ response, body });
+    }
+  );
+  for (const path of everyPage) {
+    await page.goto(path);
+    await page.waitForTimeout(500);
+    const stray = await page.evaluate(() =>
+      [...document.body.childNodes]
+        .filter(node => node.nodeType === Node.TEXT_NODE)
+        .map(node => node.data.trim())
+        .join('')
+    );
+    expect(stray, path).toBe('');
+  }
+});
+
 test('theme without storage', async ({ page }) => {
   await page.addInitScript(() => {
     const fail = () => {
@@ -97,4 +209,15 @@ test('standalone demo is noindex and links home', async ({ page }) => {
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
   await page.getByRole('link', { name: 'Roy Elia' }).click();
   await expect(page.locator('#intro')).toBeVisible();
+});
+
+test('standalone demos lead on to the next one', async ({ page }) => {
+  await page.goto('/demo/iris/');
+  await page.getByRole('link', { name: 'Next: Chronolex' }).click();
+  await expect(page).toHaveURL(/\/demo\/mais\/$/);
+  await page.goto('/demo/clipper/');
+  await expect(page.getByRole('link', { name: 'Next: Casa Di Lumo' })).toHaveAttribute(
+    'href',
+    '/demo/casa/'
+  );
 });

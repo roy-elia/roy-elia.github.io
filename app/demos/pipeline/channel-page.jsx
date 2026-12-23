@@ -15,7 +15,8 @@ import {
   POSTS,
   VIDEOS,
 } from './channel-data';
-import { TOP_PIPELINE_SHORT, TOP_SHORT } from './pipeline-data';
+import { PUBLISH_STEPS, REVIEW, TOP_PIPELINE_SHORT, TOP_SHORT } from './pipeline-data';
+import { useEmbedState } from './youtube-embed';
 import styles from './channel-page.module.css';
 
 const TABS = ['Home', 'Videos', 'Shorts', 'Playlists', 'Posts'];
@@ -25,13 +26,18 @@ const SORTS = [
   ['oldest', 'Oldest', OLDEST],
 ];
 const PAGE = 36; // Shorts grid cards added per scroll
+const UPLOAD_STEP = PUBLISH_STEPS.findIndex(step => step.id === 'upload');
+const SLOT_SCROLL_MS = 450;
+const SLOT_CLOSE_MS = 300;
 
 const reducedMotion = () =>
   typeof window !== 'undefined' &&
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 const embed = id =>
-  `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0&modestbranding=1`;
+  `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1&origin=${encodeURIComponent(
+    window.location.origin
+  )}`;
 const watchUrl = ({ id, kind }) =>
   kind === 'video'
     ? `https://www.youtube.com/watch?v=${id}`
@@ -283,6 +289,92 @@ function YouTubeOnly({ item }) {
   );
 }
 
+// A YouTube player under its own thumbnail, which stays until the video plays. If the player
+// waits for a click or never reports, the thumbnail goes anyway, so YouTube's own play button
+// is never hidden for long.
+function Embed({ item }) {
+  const { ref, ready, blocked, listen } = useEmbedState(true, {
+    delay: 150,
+    timeout: 6000,
+  });
+  if (item.embeddable === false || blocked) return <YouTubeOnly item={item} />;
+  return (
+    <>
+      <iframe
+        ref={ref}
+        className={styles.frame}
+        src={embed(item.id)}
+        title={item.title}
+        allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+        onLoad={listen}
+      />
+      <span className={styles.still} data-gone={ready || undefined} aria-hidden>
+        <Thumb id={item.id} wide={item.kind === 'video'} size="large" eager />
+        <span className={styles.wait} />
+      </span>
+    </>
+  );
+}
+
+// The Short on its way from the phone, in its own row under the pin: an empty slot while the
+// run checks the file, a line that fills as it uploads, then the Short itself.
+// state: 'waiting' | 'uploading' | 'published'  ·  closing: the run stopped or starts again
+// arriving: its picture is still travelling from the phone (short-flight.jsx); landed: it came that way
+function PublishSlot({ short, state, closing, arriving, landed, onPlay, onFind }) {
+  const published = state === 'published';
+  return (
+    <section
+      className={styles.slot}
+      data-publish-slot
+      data-state={state}
+      data-closing={closing || undefined}
+      data-arriving={arriving || undefined}
+      data-landed={landed || undefined}
+      aria-label={published ? 'Just published' : 'Publishing'}
+    >
+      <div className={styles.slotClip}>
+        <div className={styles.slotRow}>
+          <div className={styles.slotThumb} data-flight-to>
+            <span className={styles.slotPicture}>
+              <Thumb id={short.id} size="large" eager />
+            </span>
+            {published && (
+              <button
+                type="button"
+                className={styles.slotPlay}
+                onClick={onPlay}
+                aria-label={`Play "${short.title}"`}
+              >
+                <span className={styles.bigPlay} aria-hidden />
+              </button>
+            )}
+          </div>
+          <div className={styles.featuredText}>
+            <p className={styles.badge} data-tone={published ? 'new' : undefined}>
+              {published ? 'Just published from Telegram' : 'Publishing'}
+            </p>
+            <div className={styles.slotText}>
+              <p className={styles.justTitle}>{short.title}</p>
+              <p className={styles.featuredMeta}>
+                <b className={styles.bigViews}>{short.views}</b> views · as of{' '}
+                {CHANNEL.asOf}
+              </p>
+              <p className={`${styles.featuredMeta} ${styles.slotNote}`}>
+                The Short you just approved, as it stands on the channel today. The
+                pipeline uploaded it after this same Telegram review.
+              </p>
+              <button type="button" className={styles.chip} onClick={onFind}>
+                Find in Shorts
+              </button>
+            </div>
+          </div>
+        </div>
+        <span className={styles.slotLine} aria-hidden />
+      </div>
+    </section>
+  );
+}
+
 // The Shorts player that opens over the screen: the list it came from plays in order, up and
 // down step through it like the Shorts feed
 function Player({ queue, index, label, frame, onStep, onClose }) {
@@ -322,17 +414,7 @@ function Player({ queue, index, label, frame, onStep, onClose }) {
       </button>
       <div className={styles.stage} data-wide={wide || undefined}>
         <div className={styles.viewer}>
-          {item.embeddable === false ? (
-            <YouTubeOnly key={item.id} item={item} />
-          ) : (
-            <iframe
-              key={item.id}
-              className={styles.frame}
-              src={embed(item.id)}
-              title={item.title}
-              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-            />
-          )}
+          <Embed key={item.id} item={item} />
         </div>
         <div className={styles.viewerText}>
           <p className={styles.viewerRank}>
@@ -422,30 +504,56 @@ function PollPost({ post }) {
 // Videos, Shorts, Playlists and Posts, every list ranked by views and every item playable.
 // The most viewed Short is pinned at the top of Home. Nothing but thumbnails loads until
 // the visitor presses play.
-// published: { id, key } once the phone approves a Short; the page pins it on Home, flags
-// it in the Shorts grid and shows a pop-up.
-export function ChannelPage({ active = true, published = null }) {
+// phase, step: where the phone's review stands; while it publishes, Home opens a slot under
+// the pin for the Short.
+// published: { id, key, arriving, landed } once it is up; the slot shows it and the grids flag it.
+export function ChannelPage({
+  active = true,
+  phase = 'review',
+  step = -1,
+  published = null,
+}) {
   const [tab, setTab] = useState('Home');
   const [sort, setSort] = useState('popular');
   const [shown, setShown] = useState(PAGE);
   const [playlistId, setPlaylistId] = useState(null);
-  const [featured, setFeatured] = useState(POPULAR[0]);
+  const featured = POPULAR[0];
   const [featuredPlaying, setFeaturedPlaying] = useState(false);
   const [player, setPlayer] = useState(null); // { queue, index, label, frame }
-  const [notice, setNotice] = useState(false);
   const rootRef = useRef(null);
   const moreRef = useRef(null);
 
   const newId = published?.id ?? null;
-  const newShort = newId ? POPULAR.find(short => short.id === newId) : null;
   const isTop = featured.id === TOP_SHORT.id;
-  const isNew = newId !== null && featured.id === newId;
   const shorts = SORTS.find(([id]) => id === sort)[2];
   const playlist = PLAYLISTS.find(list => list.id === playlistId) ?? null;
 
   const screen = () => rootRef.current?.closest('[data-frame-screen]');
   const scrollScreen = top =>
     screen()?.scrollTo({ top, behavior: reducedMotion() ? 'auto' : 'smooth' });
+
+  // The slot under the pin: open while the phone publishes and after, null otherwise. Once
+  // it has no state left it closes in the one it had.
+  const slotState = published
+    ? 'published'
+    : phase !== 'publishing'
+      ? null
+      : step >= UPLOAD_STEP
+        ? 'uploading'
+        : 'waiting';
+  const [lastSlot, setLastSlot] = useState(null);
+  useLayoutEffect(() => {
+    if (slotState) {
+      setLastSlot(slotState);
+      return undefined;
+    }
+    const timer = setTimeout(
+      () => setLastSlot(null),
+      reducedMotion() ? 0 : SLOT_CLOSE_MS
+    );
+    return () => clearTimeout(timer);
+  }, [slotState]);
+  const slotShort = POPULAR.find(short => short.id === (newId ?? REVIEW.id));
 
   const play = (queue, index, label) => {
     const host = screen();
@@ -499,43 +607,54 @@ export function ChannelPage({ active = true, published = null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, sort, shown >= shorts.length]);
 
-  // A Short published from the phone: the most viewed Short stays pinned; the new one shows
-  // in its own card under the pin, is flagged in the grids and gets the pop-up
+  // The phone starts publishing: back to Home, with the slot in the middle of the screen
+  // before anything lands in it. A new review starts from the top of the channel.
+  const reviewing = phase === 'review';
+  const publishing = phase === 'publishing';
   useEffect(() => {
-    if (!published) {
-      setFeatured(POPULAR[0]);
-      setFeaturedPlaying(false);
-      setNotice(false);
-      // A new run starts from the top of the channel, where the last one may have scrolled
-      scrollScreen(0);
-      return undefined;
-    }
-    const short = POPULAR.find(item => item.id === published.id);
-    if (!short) return undefined;
+    if (reviewing) scrollScreen(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reviewing]);
+  useEffect(() => {
+    if (!publishing) return undefined;
     setPlayer(null);
     setTab('Home');
     setPlaylistId(null);
-    setFeatured(POPULAR[0]);
     setFeaturedPlaying(false);
-    setNotice(true);
-    // Bring the new card into view under the pin, once it has rendered
-    requestAnimationFrame(() => {
-      const card = rootRef.current?.querySelector('[data-just-published]');
-      const host = screen();
-      if (!card || !host) return;
+    const host = screen();
+    let frame = requestAnimationFrame(() => {
+      const slot = rootRef.current?.querySelector('[data-publish-slot]');
+      if (!slot || !host) return;
+      const from = host.scrollTop;
       const top =
-        card.getBoundingClientRect().top -
-        host.getBoundingClientRect().top +
-        host.scrollTop;
-      scrollScreen(Math.max(0, top - host.clientHeight * 0.45));
+        slot.getBoundingClientRect().top - host.getBoundingClientRect().top + from;
+      const to = Math.max(0, top - (host.clientHeight - slot.offsetHeight) / 2);
+      if (reducedMotion()) {
+        host.scrollTop = to;
+        return;
+      }
+      const start = performance.now();
+      const move = now => {
+        const t = Math.min(1, Math.max(0, (now - start) / SLOT_SCROLL_MS));
+        const eased = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+        host.scrollTop = from + (to - from) * eased;
+        if (t < 1) frame = requestAnimationFrame(move);
+      };
+      frame = requestAnimationFrame(move);
     });
-    const timer = setTimeout(() => setNotice(false), 7000);
-    return () => clearTimeout(timer);
+    // The visitor's own scroll wins
+    const stop = () => cancelAnimationFrame(frame);
+    host?.addEventListener('wheel', stop, { passive: true });
+    host?.addEventListener('pointerdown', stop);
+    return () => {
+      stop();
+      host?.removeEventListener('wheel', stop);
+      host?.removeEventListener('pointerdown', stop);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [published?.key]);
+  }, [publishing]);
 
   const showInGrid = () => {
-    setNotice(false);
     setTab('Shorts');
     setSort('popular');
     const rank = POPULAR.findIndex(short => short.id === newId);
@@ -629,23 +748,10 @@ export function ChannelPage({ active = true, published = null }) {
       <div className={styles.panel} role="tabpanel" aria-label={tab}>
         {tab === 'Home' && (
           <>
-            <section
-              key={isNew ? published.key : 'pinned'}
-              className={styles.featured}
-              data-new={isNew || undefined}
-              aria-label="Pinned"
-            >
+            <section className={styles.featured} aria-label="Pinned">
               <div className={styles.player}>
-                {featuredPlaying && active && featured.embeddable === false ? (
-                  <YouTubeOnly key={featured.id} item={featured} />
-                ) : featuredPlaying && active ? (
-                  <iframe
-                    key={featured.id}
-                    className={styles.frame}
-                    src={embed(featured.id)}
-                    title={featured.title}
-                    allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-                  />
+                {featuredPlaying && active ? (
+                  <Embed item={featured} />
                 ) : (
                   <button
                     type="button"
@@ -664,11 +770,6 @@ export function ChannelPage({ active = true, published = null }) {
                     <span aria-hidden>📌</span> Pinned · Most viewed on the channel
                   </p>
                 )}
-                {isNew && (
-                  <p className={styles.badge} data-tone="new">
-                    Just published from Telegram
-                  </p>
-                )}
                 <p className={styles.featuredTitle}>{featured.title}</p>
                 <p className={styles.featuredMeta}>
                   <b className={styles.bigViews}>
@@ -676,12 +777,6 @@ export function ChannelPage({ active = true, published = null }) {
                   </b>{' '}
                   views · as of {CHANNEL.asOf}
                 </p>
-                {isNew && (
-                  <p className={styles.featuredMeta}>
-                    The Short you just approved, as it stands on the channel today. The
-                    pipeline uploaded it after this same Telegram review.
-                  </p>
-                )}
                 {isTop && (
                   <p className={styles.featuredMeta}>
                     Posted in June 2025, before the pipeline ran. The pipeline’s own most
@@ -713,37 +808,16 @@ export function ChannelPage({ active = true, published = null }) {
               </div>
             </section>
 
-            {newShort && (
-              <section
-                key={published.key}
-                className={styles.justPublished}
-                data-just-published
-                aria-label="Just published"
-              >
-                <button
-                  type="button"
-                  className={styles.justThumb}
-                  onClick={() => play([newShort], 0, 'Just published')}
-                  aria-label={`Play "${newShort.title}"`}
-                >
-                  <Thumb id={newShort.id} size="large" eager />
-                  <span className={styles.bigPlay} aria-hidden />
-                </button>
-                <div className={styles.featuredText}>
-                  <p className={styles.badge} data-tone="new">
-                    Just published from Telegram
-                  </p>
-                  <p className={styles.justTitle}>{newShort.title}</p>
-                  <p className={styles.featuredMeta}>
-                    <b className={styles.bigViews}>{newShort.views}</b> views · as of{' '}
-                    {CHANNEL.asOf}
-                  </p>
-                  <p className={styles.featuredMeta}>
-                    The Short you just approved, as it stands on the channel today. The
-                    pipeline uploaded it after this same Telegram review.
-                  </p>
-                </div>
-              </section>
+            {(slotState ?? lastSlot) && slotShort && (
+              <PublishSlot
+                short={slotShort}
+                state={slotState ?? lastSlot}
+                closing={!slotState}
+                arriving={published?.arriving}
+                landed={published?.landed}
+                onPlay={() => play([slotShort], 0, 'Just published')}
+                onFind={showInGrid}
+              />
             )}
 
             <Shelf
@@ -835,8 +909,8 @@ export function ChannelPage({ active = true, published = null }) {
                 {sort === 'popular'
                   ? 'most to least viewed'
                   : sort === 'latest'
-                  ? 'newest first'
-                  : 'oldest first'}
+                    ? 'newest first'
+                    : 'oldest first'}
               </p>
             </div>
             <RovingList className={styles.grid}>
@@ -964,24 +1038,6 @@ export function ChannelPage({ active = true, published = null }) {
           onClose={closePlayer}
         />
       )}
-
-      {/* The pop-up when the phone publishes: the cause on one device, the effect here */}
-      <div className={styles.noticeRegion} role="status">
-        {notice && newShort && (
-          <div key={published.key} className={styles.notice}>
-            <span className={styles.noticeThumb}>
-              <Thumb id={newId} eager />
-            </span>
-            <span className={styles.noticeText}>
-              <b>Published</b>
-              <span>{newShort.title}</span>
-            </span>
-            <button type="button" className={styles.noticeButton} onClick={showInGrid}>
-              Find in Shorts
-            </button>
-          </div>
-        )}
-      </div>
     </div>
   );
 }

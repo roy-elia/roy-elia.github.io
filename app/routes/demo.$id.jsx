@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useRef } from 'react';
 import { Link, useParams, useRouteError } from 'react-router';
+import { nextProject } from '~/components/demo-takeover/next-project';
 import { Loader } from '~/components/loader';
 import { projects } from '~/content';
 import { demos } from '~/demos';
@@ -7,6 +8,7 @@ import { casaPages } from '~/media';
 import { Error } from '~/layouts/error';
 import { baseMeta } from '~/utils/meta';
 import styles from '~/demos/demo-page.module.css';
+import linkStyles from './demo-links.module.css';
 
 // The Casa devices are drawn only after hydration, so their first picture is asked for
 // here: the phone's on phones, the laptop's elsewhere (the viewer's PHONE_QUERY)
@@ -44,15 +46,15 @@ export default function Demo() {
   const pageRef = useRef();
 
   // The stage a demo may fill, as in the takeover (--stage-w, --stage-h in px): the page
-  // less the home link where that sits in the flow above the demo (phones)
+  // less the links where those sit in the flow above the demo (phones)
   useEffect(() => {
     const page = pageRef.current;
     if (!page || typeof ResizeObserver === 'undefined') return;
     const set = () => {
-      const home = page.querySelector('[data-demo-home]');
-      const inFlow = home && getComputedStyle(home).position !== 'fixed';
+      const links = page.querySelector('[data-demo-links]');
+      const inFlow = links && getComputedStyle(links).position !== 'fixed';
       const used = inFlow
-        ? home.offsetHeight + parseFloat(getComputedStyle(home).marginTop || '0')
+        ? links.offsetHeight + parseFloat(getComputedStyle(links).marginTop || '0')
         : 0;
       page.style.setProperty('--stage-w', `${page.clientWidth}px`);
       page.style.setProperty('--stage-h', `${Math.max(0, page.clientHeight - used)}px`);
@@ -67,6 +69,8 @@ export default function Demo() {
     throw new Response(null, { status: 404, statusText: 'Not found' });
   }
 
+  const next = nextProject(id);
+
   return (
     <div
       ref={pageRef}
@@ -77,9 +81,14 @@ export default function Demo() {
         flexDirection: 'column',
       }}
     >
-      <Link to="/" className={styles.home} data-demo-home>
-        Roy Elia
-      </Link>
+      <div className={linkStyles.links} data-demo-links>
+        <Link to="/" className={styles.home} data-demo-home>
+          Roy Elia
+        </Link>
+        <Link to={`/demo/${next.id}/`} className={styles.home}>
+          Next: {next.title}
+        </Link>
+      </div>
       <Suspense fallback={<Loader center />}>
         <Component project={project} />
       </Suspense>

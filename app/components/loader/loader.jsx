@@ -1,5 +1,6 @@
 import { Text } from '~/components/text';
 import { useReducedMotion } from 'framer-motion';
+import { useHydrated } from '~/hooks/useHydrated';
 import { classes, cssProps } from '~/utils/style';
 import { forwardRef } from 'react';
 import styles from './loader.module.css';
@@ -10,8 +11,11 @@ export const Loader = forwardRef(
     ref
   ) => {
     const reduceMotion = useReducedMotion();
+    // The prerendered HTML holds the bar for everyone. Text on the first client render did
+    // not match it, and React threw the whole page's HTML away and built it again (#418, #423)
+    const isHydrated = useHydrated();
 
-    if (reduceMotion) {
+    if (reduceMotion && isHydrated) {
       return (
         <Text className={classes(styles.text, className)} weight="medium" {...rest}>
           {text}

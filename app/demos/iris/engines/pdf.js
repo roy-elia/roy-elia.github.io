@@ -57,6 +57,15 @@ async function draw(page) {
 
 const encode = (canvas, type) => new Promise(resolve => canvas.toBlob(resolve, type, 0.92));
 
+// The first pages as pictures, handed over one by one as they are drawn; stops when nobody `wanted` them any more
+export async function drawPages(source, count, onPage, wanted) {
+  const { doc, task } = await open(source);
+  for (let n = 1; n <= Math.min(doc.numPages, count) && wanted(); n++) {
+    onPage(await encode(await draw(await doc.getPage(n)), 'image/png'));
+  }
+  await task.destroy();
+}
+
 // One picture per page, named "report p2.png" (just "report.png" for a single page)
 export async function pageImages(source, ext) {
   const pictures = await eachPage(source, async page => {

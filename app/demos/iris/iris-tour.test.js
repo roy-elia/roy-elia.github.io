@@ -118,6 +118,13 @@ describe('Iris tour', () => {
     expect(detectOs(undefined)).toBe('mac');
   });
 
+  it('knows when files are moving, so the ring can wait, and changes nothing else', () => {
+    const moving = tourReduce(TOUR_START, { type: 'moving', on: true });
+    expect(moving).toEqual({ ...TOUR_START, moving: true });
+    expect(tourReduce(moving, { type: 'moving', on: true })).toBe(moving);
+    expect(tourReduce(moving, { type: 'moving', on: false })).toEqual(TOUR_START);
+  });
+
   it('has a label for every step', () => {
     expect(TOUR.map(step => step.key)).toEqual(['drag', 'wheels', 'page', 'convert', 'tools', 'look', 'actions']);
   });

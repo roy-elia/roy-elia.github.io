@@ -1,0 +1,20 @@
+/* The two links share one place: the corner the home link had (demo-page.module.css) */
+.links {
+  position: fixed;
+  z-index: 10;
+  bottom: var(--spaceM);
+  left: var(--spaceM);
+  display: flex;
+  gap: var(--spaceXS);
+
+  & > a {
+    position: static;
+    margin: 0;
+  }
+
+  @media (max-width: 767px) {
+    position: static;
+    flex-shrink: 0;
+    margin: var(--spaceS) var(--spaceM) 0;
+  }
+}

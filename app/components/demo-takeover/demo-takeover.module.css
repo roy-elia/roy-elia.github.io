@@ -74,6 +74,48 @@
   flex-shrink: 0;
 }
 
+.next {
+  flex: none;
+  white-space: nowrap;
+
+  @media (pointer: coarse) {
+    height: 44px;
+  }
+}
+
+/* A phone's header has room for the demo's name and the close button: the word alone */
+.nextName {
+  @media (--mediaMobile) {
+    display: none;
+  }
+}
+
+/* On to the next demo: the old one fades out, the new one in. The header stays */
+.takeover[data-phase='open'][data-swap='out'] > :is(.body, .footer) {
+  animation: swapOut 160ms ease-in both;
+}
+
+.takeover[data-phase='open'][data-swap='in'] > :is(.body, .footer) {
+  animation: swapIn 240ms ease-out both;
+}
+
+/* Its code is most often here already: no flash of the poster for the frame that takes */
+.takeover[data-swap='in'] .poster {
+  animation: loadingIn var(--durationS) ease 300ms both;
+}
+
+@keyframes swapOut {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes swapIn {
+  from {
+    opacity: 0;
+  }
+}
+
 .body {
   /* The stage a demo may fill: set to the body's own size in px by demo-takeover.jsx.
      Until then, the window less the header (56 px) */

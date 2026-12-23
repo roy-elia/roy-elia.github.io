@@ -39,6 +39,20 @@ const ratio = frame =>
     return max > 0 ? el.scrollTop / max : -1;
   });
 
+// The store section at a live frame's reading line, and how far through it the line is
+const reading = frame =>
+  frame.evaluate(iframe => {
+    const win = iframe.contentWindow;
+    const line = win.document.scrollingElement.clientHeight * 0.4;
+    const el = [...win.document.querySelectorAll('[id^="shopify-section"]')].find(item => {
+      const box = item.getBoundingClientRect();
+      return win.getComputedStyle(item).position !== 'sticky' && box.top <= line && box.bottom > line;
+    });
+    if (!el) return {};
+    const box = el.getBoundingClientRect();
+    return { id: el.id, share: (line - box.top) / box.height };
+  });
+
 test('five chips with exact names', async ({ page }) => {
   await page.goto('/demo/casa');
   const tabs = page.getByRole('tablist').getByRole('tab');
@@ -74,16 +88,17 @@ test('the live pages scroll in sync', async ({ page }) => {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, 200);
   await expect(page.locator('[data-scroll-cue]')).toHaveCount(0);
+  // To the middle of a section (with the store's styles off, the header alone is half the page)
   await laptop.evaluate(iframe => {
-    const el = iframe.contentDocument.scrollingElement;
-    iframe.contentWindow.scrollTo({ top: (el.scrollHeight - el.clientHeight) * 0.5, behavior: 'instant' });
+    const box = iframe.contentDocument.querySelector('[id*="casa_pdp_arms"]').getBoundingClientRect();
+    iframe.contentWindow.scrollBy({ top: box.top + box.height / 2 - 360, behavior: 'instant' });
   });
-  // The phone keeps the laptop's share of the page, also while either page is still
-  // growing as its images arrive (the laptop's share then moves off 0.5 by itself)
+  // The phone shows the laptop's section, as far through it, also while either page is
+  // still growing as its images arrive (0.4: section-sync.js READING_LINE)
   await expect
     .poll(async () => {
-      const [l, p] = [await ratio(laptop), await ratio(phone)];
-      return l < 0.3 ? 1 : Math.abs(p - l);
+      const [l, p] = [await reading(laptop), await reading(phone)];
+      return l.id?.includes('casa_pdp_arms') && l.id === p.id ? Math.abs(p.share - l.share) : 1;
     })
     .toBeLessThanOrEqual(0.03);
 });
@@ -283,6 +298,26 @@ test.describe('on a phone', () => {
     const laptop = await page.locator('[data-frame="laptop"]').boundingBox();
     expect(laptop.x + laptop.width).toBeLessThanOrEqual(375);
   });
+
+  test('the controls and the caption stay put when the device changes', async ({ page }) => {
+    await page.goto('/demo/casa');
+    await expect(page.locator('[data-frame="phone"]')).toHaveCount(1);
+    const places = async () => {
+      const tops = [];
+      for (const item of [
+        page.getByRole('tab').first(),
+        page.getByRole('group', { name: 'Device' }),
+        page.getByRole('link', { name: LINK }),
+      ])
+        tops.push((await item.boundingBox()).y);
+      return tops;
+    };
+    const before = await places();
+    await page.getByRole('group', { name: 'Device' }).getByRole('button', { name: 'Laptop' }).click();
+    await expect(page.locator('[data-frame="laptop"]')).toHaveCount(1);
+    const after = await places();
+    after.forEach((top, i) => expect(Math.abs(top - before[i])).toBeLessThan(1));
+  });
 });
 
 test('watch mode pulls a drifting phone clip back in line', async ({ page }) => {
@@ -421,21 +456,128 @@ test("a visitor's scroll starts the laptop's live page once it rests", async ({ 
   await expect(page.locator('[data-frame="laptop"] iframe')).toHaveCount(1, { timeout: 3_000 });
 });
 
-test('near the end of a page, the next product is offered on the screens', async ({ page }) => {
+test('near the end of a page the next arrow asks, and nothing covers the page', async ({ page }) => {
   await page.route(/\/casa-live\/.*\.html$/, () => {});
   await page.goto('/demo/casa');
   const still = page.locator('[data-frame="laptop"] [data-page-still]');
-  await expect(page.locator('[data-up-next]')).toHaveCount(0);
   await still.evaluate(el => el.scrollTo({ top: el.scrollHeight, behavior: 'instant' }));
-  const offer = page.locator('[data-frame="laptop"] [data-up-next]');
-  await expect(offer).toContainText('Apōllō Floor Lamp');
-  // The next arrow asks too, until the visitor moves on
-  await expect(page.locator('[data-side="next"]')).toHaveAttribute('data-attention', 'true');
-  await offer.click();
+  // The next arrow and the Next button ask, until the visitor moves on
+  const next = page.locator('[data-side="next"]');
+  await expect(next).toHaveAttribute('data-attention', 'true');
+  await expect(page.locator('button', { hasText: /^Next:/ })).toHaveAttribute('data-attention', 'true');
+  await expect(page.locator('[data-frame-screen] button')).toHaveCount(0);
+  await next.click();
   await expect(page.getByRole('tab', { name: 'Apōllō Floor Lamp' })).toHaveAttribute(
     'aria-selected',
     'true'
   );
-  await expect(page.locator('[data-up-next]')).toHaveCount(0);
   await expect(page.locator('[data-attention]')).toHaveCount(0);
+});
+
+test('a live page fades in over its still, which stays opaque', async ({ page }) => {
+  await page.goto('/demo/casa');
+  await expect(page.locator('[data-frame="laptop"] [data-page-still]')).toHaveCount(1);
+  // Each frame of the change: how much of the dark glass shows through the two pictures
+  await page.evaluate(() => {
+    window.through = [];
+    const box = document.querySelector('[data-frame="laptop"] [data-loaded]');
+    const step = () => {
+      const live = box.querySelector('iframe');
+      const fold = box.querySelector('img[data-fold]');
+      if (live && box.dataset.loaded === 'true') {
+        const [a, b] = [live, fold].map(el => Number(getComputedStyle(el).opacity));
+        window.through.push((1 - a) * (1 - b));
+      }
+      requestAnimationFrame(step);
+    };
+    step();
+  });
+  await page.getByRole('button', { name: 'Scroll it yourself' }).click();
+  await expect(page.locator('[data-frame="laptop"] [data-loaded="true"]')).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.locator('[data-frame="laptop"] iframe')).toHaveCSS('opacity', '1');
+  // The still goes once it is covered
+  await expect(page.locator('[data-frame="laptop"] [data-page-still]')).toHaveCount(0);
+  const through = await page.evaluate(() => window.through);
+  expect(through.length).toBeGreaterThan(0);
+  expect(Math.max(...through)).toBeLessThan(0.02);
+});
+
+test.describe('a product switch', () => {
+  const layers = page => page.locator('[data-frame="laptop"] [data-slide]');
+
+  test('the old page stays until the new still is in, then the two slide', async ({ page }) => {
+    let release;
+    const held = new Promise(resolve => (release = resolve));
+    await page.route(/infinity-cube-desktop-fold\.webp/, async route => {
+      await held;
+      await route.continue();
+    });
+    await page.goto('/demo/casa');
+    await expect(page.locator('[data-page-still]')).toHaveCount(2);
+    await page.evaluate(() => {
+      window.moved = [];
+      new MutationObserver(() => {
+        for (const el of document.querySelectorAll('[data-slide][data-moving]'))
+          window.moved.push(`${el.closest('[data-frame]').dataset.frame} ${el.dataset.slide}`);
+      }).observe(document.body, { subtree: true, childList: true, attributes: true });
+    });
+    await page.getByRole('tab', { name: 'Infinity Cube' }).click();
+    const screen = await page.locator('[data-frame="laptop"] [data-frame-screen]').boundingBox();
+    const [old, fresh] = [layers(page).first(), layers(page).last()];
+    await expect(old).toHaveAttribute('data-slide', 'out');
+    expect((await old.boundingBox()).x).toBeCloseTo(screen.x, 0);
+    expect((await fresh.boundingBox()).x).toBeGreaterThanOrEqual(screen.x + screen.width - 1);
+    release();
+    await expect(layers(page)).toHaveCount(0);
+    expect([...new Set(await page.evaluate(() => window.moved))].sort()).toEqual([
+      'laptop in',
+      'laptop out',
+      'phone in',
+      'phone out',
+    ]);
+    await expect(page.locator('[data-frame="laptop"] img[data-fold]')).toHaveAttribute(
+      'src',
+      /infinity-cube-desktop-fold/
+    );
+  });
+
+  test('a still that never comes holds the old page for a moment only', async ({ page }) => {
+    await page.route(/infinity-cube-desktop-fold\.webp/, () => {});
+    await page.goto('/demo/casa');
+    await expect(page.locator('[data-page-still]')).toHaveCount(2);
+    await page.getByRole('tab', { name: 'Infinity Cube' }).click();
+    await expect(layers(page)).toHaveCount(2);
+    await expect(layers(page)).toHaveCount(0, { timeout: 5000 });
+  });
+
+  test('quick switches end on the last page picked, with one page in each screen', async ({ page }) => {
+    await page.goto('/demo/casa');
+    const next = page.locator('[data-side="next"]');
+    for (let i = 0; i < 3; i++) await next.click();
+    await expect(page.locator('[data-slide]')).toHaveCount(0);
+    const folds = page.locator('img[data-fold]');
+    await expect(folds).toHaveCount(2);
+    await expect(folds.first()).toHaveAttribute('src', /infinity-octamirror/);
+  });
+
+  test('reduced motion swaps the pages without moving them', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/demo/casa');
+    await expect(page.locator('[data-page-still]')).toHaveCount(2);
+    await page.evaluate(() => {
+      window.moved = 0;
+      new MutationObserver(() => {
+        window.moved += document.querySelectorAll('[data-moving]').length;
+      }).observe(document.body, { subtree: true, childList: true, attributes: true });
+    });
+    await page.getByRole('tab', { name: 'Infinity Cube' }).click();
+    await expect(page.locator('[data-frame="laptop"] img[data-fold]')).toHaveCount(1);
+    await expect(page.locator('[data-frame="laptop"] img[data-fold]')).toHaveAttribute(
+      'src',
+      /infinity-cube/
+    );
+    expect(await page.evaluate(() => window.moved)).toBe(0);
+  });
 });

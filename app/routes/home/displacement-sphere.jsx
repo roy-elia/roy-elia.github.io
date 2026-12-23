@@ -148,10 +148,15 @@ export const DisplacementSphere = props => {
     lights.current = [dirLight, ambientLight];
     lights.current.forEach(light => scene.current.add(light));
 
+    // Nothing else redraws a still sphere when the theme changes
+    if (reduceMotion) {
+      renderer.current.render(scene.current, camera.current);
+    }
+
     return () => {
       removeLights(lights.current);
     };
-  }, [theme]);
+  }, [reduceMotion, theme]);
 
   useEffect(() => {
     const { width, height } = windowSize;

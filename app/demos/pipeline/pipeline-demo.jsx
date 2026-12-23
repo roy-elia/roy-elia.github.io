@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 // The device frames are Casa's, so the two laptop + phone demos match each other and the
 // 3D devices they grow out of
 import frames from '../casa/pdp-viewer.module.css';
 import { ChannelPage } from './channel-page';
 import { CHANNEL } from './channel-data';
-import { APPROVAL_INDEX, PipelineStages } from './pipeline-stages';
+import { APPROVAL_INDEX, LANDING_MS, PipelineStages } from './pipeline-stages';
+import { useFlight } from './short-flight';
 import { TelegramChat } from './telegram-chat';
 import styles from './pipeline-demo.module.css';
 
@@ -14,11 +15,12 @@ const reducedMotion = () =>
   typeof window !== 'undefined' &&
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-// The phone holds the pipeline's Telegram review; approving it publishes the Short, and
-// the laptop's channel page shows it arrive.
+// The phone holds the pipeline's Telegram review; approving it publishes the Short, which
+// travels from the chat to its slot on the laptop's channel page.
 // active: false while the demo is still opening (nothing plays or loads until it lands)
 export default function PipelineDemo({ active = true }) {
-  // { id, key }: the Short the phone just published; key restarts the laptop's pop-up
+  // { id, key, arriving }: the Short the phone just published; arriving while its picture is
+  // on the way from the phone to the laptop
   const [published, setPublished] = useState(null);
   // The phone reviews Shorts by itself until the visitor touches either device; from then
   // on every tap is theirs
@@ -26,21 +28,49 @@ export default function PipelineDemo({ active = true }) {
   // Any touch on the devices hands the demo to the visitor; the Pause / Play pill is the
   // explicit control for the same thing (and the only way to start autoplay again)
   const takeOver = event => {
+    // A scroll or a tap would leave the picture landing beside its slot: land it now
+    flight.land();
     if (event.target.closest?.('[data-autoplay-toggle]')) return;
     setAutoplay(false);
   };
   // Where the phone's review stands, for the stage row
   const [progress, setProgress] = useState({ phase: 'review', step: -1, reason: null });
-  // Before the review: the stages up to Approval run one by one, then the approval reaches
-  // the phone. Only autoplay runs them; a visitor who takes over gets the approval at once.
-  const [arrived, setArrived] = useState(false);
+  // The demo opens with the approval on the phone. Autoplay's later runs, and a visitor who
+  // picks an earlier stage, first run the stages up to Approval one by one.
+  const [arrived, setArrived] = useState(true);
   const [runStep, setRunStep] = useState(0);
+  // As the demo opens the rail fills once, up to Approval: 'before' -> 'filling' -> null
+  const [landing, setLanding] = useState('before');
   // A visitor who jumped to an earlier stage watches the run walk on from there to Approval
   const [stepping, setStepping] = useState(false);
   // Remounts the phone when a jump leaves a finished review behind
   const [chatKey, setChatKey] = useState(0);
   // Counts taps on the Publish stage before anything is approved: the phone answers
   const [nudge, setNudge] = useState(0);
+
+  const viewerRef = useRef(null);
+  const flight = useFlight(viewerRef);
+
+  useEffect(() => {
+    if (!active) return undefined;
+    // A frame with the rail empty first, or there is nothing to fill from
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setLanding('filling'));
+    });
+    const timer = setTimeout(() => setLanding(null), LANDING_MS + 300);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [active]);
+
+  const publish = id => {
+    const key = Date.now();
+    const flying = flight.start(id, () =>
+      setPublished(now => (now?.key === key ? { ...now, arriving: false } : now))
+    );
+    setPublished({ id, key, arriving: flying, landed: flying });
+  };
 
   useEffect(() => {
     if (!active || arrived) return undefined;
@@ -94,6 +124,7 @@ export default function PipelineDemo({ active = true }) {
 
   return (
     <div
+      ref={viewerRef}
       className={frames.viewer}
       data-pipeline-viewer
       onPointerDownCapture={takeOver}
@@ -101,14 +132,19 @@ export default function PipelineDemo({ active = true }) {
       onWheelCapture={takeOver}
     >
       <PipelineStages
-        progress={{ ...progress, running: !arrived, runStep }}
+        progress={{ ...progress, running: !arrived, runStep, landing }}
         onJump={jump}
       />
       <div className={`${frames.stage} ${styles.devices}`}>
         <figure className={frames.device} data-frame="laptop">
           <div className={frames.bezel}>
             <div className={`${frames.screen} ${styles.laptopScreen}`} data-frame-screen>
-              <ChannelPage active={active} published={published} />
+              <ChannelPage
+                active={active}
+                phase={progress.phase}
+                step={progress.step}
+                published={published}
+              />
             </div>
           </div>
           <div className={frames.base} aria-hidden />
@@ -122,7 +158,7 @@ export default function PipelineDemo({ active = true }) {
                 active={active}
                 autoplay={autoplay}
                 arrived={arrived}
-                onPublished={id => setPublished({ id, key: Date.now() })}
+                onPublished={publish}
                 onReset={reset}
                 onProgress={setProgress}
               />
@@ -130,6 +166,7 @@ export default function PipelineDemo({ active = true }) {
           </div>
         </figure>
       </div>
+      {flight.picture}
       <div className={frames.caption}>
         <h3 className={frames.name}>Approve in Telegram, publish to YouTube</h3>
         <button

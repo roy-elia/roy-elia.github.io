@@ -82,3 +82,125 @@ test('first paint text', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Roy');
   await expect(page.getByRole('heading', { name: 'Casa Di Lumo' }).first()).toBeVisible();
 });
+
+// Chronolex's quick try: a year on screen always belongs to the comment above it
+test.describe('Chronolex quick try', () => {
+  const OWN = 'Watching the moon landing with my grandkids';
+
+  const openQuickTry = async page => {
+    await page.route('https://mais-frontend-psi.vercel.app/**', route => route.abort());
+    await page.goto('/demo/mais');
+    await expect(async () => {
+      await page.getByRole('button', { name: 'Quick try', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Predict Year' })).toBeVisible({ timeout: 500 });
+    }).toPass();
+  };
+  const year = page => page.locator('[data-year]');
+  const model = (page, handler) => page.route('**/maisproject.onrender.com/predict', handler);
+  const answer = (route, value) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify({ predicted_year: value }),
+    });
+
+  test('a typed comment waits for the model, then says it did not answer', async ({ page }) => {
+    await page.clock.install();
+    await model(page, () => {}); // never answers
+    await openQuickTry(page);
+    await page.getByRole('textbox').fill(OWN);
+    await page.getByRole('button', { name: 'Predict Year' }).click();
+    await page.clock.runFor(30_000);
+    await expect(page.getByText(/Waking the model…/)).toBeVisible();
+    await expect(page.getByText('Asking the model server…')).toBeVisible();
+    await expect(year(page)).toHaveCount(0);
+    await page.clock.runFor(32_000);
+    await expect(page.getByRole('status')).toContainText('no year for this comment');
+    await expect(page.getByText('Model server not answering')).toBeVisible();
+    await expect(year(page)).toHaveCount(0);
+  });
+
+  test('the wait can be cancelled, and a late answer is dropped', async ({ page }) => {
+    let release;
+    await model(page, async route => {
+      await new Promise(resolve => (release = resolve));
+      await answer(route, 1999).catch(() => {});
+    });
+    await openQuickTry(page);
+    await page.getByRole('textbox').fill(OWN);
+    await page.getByRole('button', { name: 'Predict Year' }).click();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByRole('button', { name: 'Predict Year' })).toBeFocused();
+    await expect.poll(() => typeof release).toBe('function');
+    release();
+    await page.waitForTimeout(500);
+    await expect(year(page)).toHaveCount(0);
+    await expect(page.getByText(/Waking the model…/)).toHaveCount(0);
+  });
+
+  test('each sample shows its own saved year, and typing clears it', async ({ page }) => {
+    let asked = 0;
+    await model(page, route => {
+      asked += 1;
+      return route.abort();
+    });
+    await openQuickTry(page);
+    for (const [name, saved] of [
+      [/^Just upgraded/, '2014'],
+      [/^Ron Paul/, '2007'],
+      [/^Anyone else stuck/, '2020'],
+      [/^This meme/, '2021'],
+    ]) {
+      await page.getByRole('button', { name }).click();
+      await expect(year(page)).toHaveText(saved);
+      await expect(page.getByText('Saved example')).toBeVisible();
+    }
+    expect(asked).toBe(0);
+    await page.getByRole('textbox').fill(OWN);
+    await expect(year(page)).toHaveCount(0);
+  });
+
+  test('a typed comment gets the model’s year, and nothing moves for it', async ({ page }) => {
+    await model(page, route => answer(route, 2011));
+    await openQuickTry(page);
+    await page.getByRole('textbox').fill(OWN);
+    const card = page.locator('[data-year], [role="status"]').first().locator('..');
+    const before = await card.boundingBox();
+    await page.getByRole('button', { name: 'Predict Year' }).click();
+    await expect(year(page)).toHaveText('2011');
+    await expect(page.getByText('Model server answered')).toBeVisible();
+    const after = await card.boundingBox();
+    expect(Math.abs(after.height - before.height)).toBeLessThan(1);
+    // The marker ends where the year is on the 2006 to 2024 scale
+    await expect
+      .poll(() => page.locator('[data-marker]').evaluate(el => parseFloat(el.style.left)))
+      .toBeCloseTo((5 / 18) * 100, 1);
+  });
+
+  test('with reduced motion the year is there at once', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openQuickTry(page);
+    // Every value the digits ever show
+    await page.evaluate(() => {
+      window.seen = [];
+      new MutationObserver(() => {
+        const text = document.querySelector('[data-year]')?.textContent;
+        if (text) window.seen.push(text);
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
+    await page.getByRole('button', { name: /^This meme/ }).click();
+    await expect(year(page)).toHaveText('2021');
+    await page.waitForTimeout(300);
+    expect([...new Set(await page.evaluate(() => window.seen))]).toEqual(['2021']);
+  });
+
+  test('no notch is left over the live site', async ({ page }) => {
+    await page.route('https://mais-frontend-psi.vercel.app/**', route => route.abort());
+    await page.goto('/demo/mais');
+    const bezel = page.locator('[data-frame-screen]').locator('..');
+    for (const part of ['::before', '::after']) {
+      expect(await bezel.evaluate((el, name) => getComputedStyle(el, name).display, part)).toBe('none');
+    }
+  });
+});

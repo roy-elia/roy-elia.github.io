@@ -532,8 +532,13 @@
     background: transparent;
     box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08), 0 24px 60px -24px rgb(0 0 0 / 0.45);
 
+    /* Two rules: grouped with the nested selector, the build dropped ::before, and the
+       notch stayed as a black line across the site */
     &::before,
-    &::after,
+    &::after {
+      display: none;
+    }
+
     > :not(.screen) {
       display: none;
     }

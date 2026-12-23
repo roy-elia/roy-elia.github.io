@@ -276,3 +276,101 @@ test('an empty Paste Stack opened early: the tour says to close it, not to press
   await page.getByRole('button', { name: 'Close Paste Stack' }).click();
   await expect(page.getByText(/open Clipper’s shelf/)).toBeVisible();
 });
+
+test('the shelf rises its full height from the screen’s edge, tips wait for it, and it closes at once', async ({ page }) => {
+  const desktop = await openClipper(page);
+  const panel = page.getByTestId('clipper-panel');
+  const coach = page.getByTestId('clipper-coach');
+  await desktop.getByRole('button', { name: 'Copy the text' }).click();
+  await expect(coach).toContainText('Press ⇧⌘V');
+  // Notes each frame from the first one with the shelf in it
+  await page.evaluate(() => {
+    window.rise = [];
+    const note = () => {
+      const shelf = document.querySelector('[data-testid="clipper-panel"]');
+      const tip = document.querySelector('[data-testid="clipper-coach"]');
+      const screen = document.querySelector('[data-testid="clipper-desktop"]').getBoundingClientRect();
+      if (shelf)
+        window.rise.push({
+          top: shelf.getBoundingClientRect().top - screen.bottom,
+          tip: getComputedStyle(tip).visibility === 'visible' && Number(getComputedStyle(tip).opacity) > 0,
+          ring: Boolean(document.querySelector('[data-testid="clipper-coach-ring"]')),
+        });
+      requestAnimationFrame(note);
+    };
+    note();
+  });
+  await page.keyboard.press('ControlOrMeta+Shift+KeyV');
+  // Typed while it is still coming up: the words land in the search and the screen does not scroll to them
+  await page.waitForFunction(() => document.activeElement?.type === 'search');
+  await page.keyboard.type('ship');
+  await expect(panel.getByRole('searchbox', { name: 'Search clips' })).toHaveValue('ship');
+  await expect(coach).toHaveCSS('opacity', '1');
+  await expect(coach).toContainText('Click this card');
+  const rise = await page.evaluate(() => window.rise);
+  const rest = rise.at(-1).top;
+  expect(rise[0].top).toBeGreaterThan(rest * 0.6);
+  for (const frame of rise.filter(({ top }) => top > rest + 1)) expect(frame).toMatchObject({ tip: false, ring: false });
+  expect(await desktop.evaluate(el => el.scrollTop)).toBe(0);
+
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0, { timeout: 200 });
+});
+
+test('the tour ends with its Paste Stack window open: the last tip is right, and then goes', async ({ page }) => {
+  const desktop = await openClipper(page);
+  const coach = page.getByTestId('clipper-coach');
+  const notes = page.getByTestId('clipper-notes');
+  const panel = page.getByTestId('clipper-panel');
+  const card = sample => panel.locator(`[data-coach-sample="${sample}"] [data-card-index]`);
+  const shelf = () => page.keyboard.press('ControlOrMeta+Shift+KeyV');
+  await desktop.locator('[data-coach-copy="text"]').click();
+  await shelf();
+  await card('text').click();
+  await desktop.locator('[data-coach-copy="link"]').click();
+  await desktop.locator('[data-coach-copy="color"]').click();
+  await notes.locator('[data-field="1"]').click();
+  await shelf();
+  await card('link').click();
+  await notes.locator('[data-field="2"]').click();
+  await shelf();
+  await card('color').click();
+  await desktop.locator('[data-coach-copy="secret"]').click();
+  await shelf();
+  await panel.locator('[data-add-board]').click();
+  await expect(panel.getByLabel('New pinboard name')).toBeFocused();
+  await page.keyboard.type('Keys');
+  await page.keyboard.press('Enter');
+  await panel.locator('[data-coach-card="0"] [data-card-index]').click({ button: 'right' });
+  await page.locator('[data-menu-key="pin:Keys"]').click();
+  await panel.locator('[data-coach-card="0"] [data-card-index]').click({ button: 'right' });
+  await page.locator('[data-menu-key="stack"]').click();
+  await panel.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('menuitem', { name: 'Show Paste Stack' }).click();
+  await page.getByTestId('clipper-stack').getByRole('button', { name: 'Paste Next' }).click();
+  await page.getByRole('button', { name: 'What’s my API key?' }).click();
+
+  await expect(coach).toContainText('That’s the tour');
+  await expect(coach).not.toContainText('Close this window');
+  await expect(coach).toHaveCount(0, { timeout: 8000 });
+  await expect(page.getByTestId('clipper-coach-ring')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Show tips' })).toBeVisible();
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('the shelf’s Clipboard tab and + do not overlap', async ({ page }) => {
+    await page.goto('/demo/clipper', { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: /^Open shelf/ }).click();
+    const panel = page.getByTestId('clipper-panel');
+    // The first card has the focus, not the search: no keyboard comes up, and the pinboards keep their room
+    await expect(panel.locator('[data-card-index="0"]')).toBeFocused();
+    await page.waitForTimeout(700);
+    const tab = await panel.locator('[data-board-tab="__clipboard"]').boundingBox();
+    const plus = await panel.locator('[data-add-board]').boundingBox();
+    const count = await panel.getByText(/^\d+ clips?$/).boundingBox();
+    expect(plus.x).toBeGreaterThanOrEqual(tab.x + tab.width);
+    expect(plus.x + plus.width).toBeLessThanOrEqual(count.x);
+  });
+});
