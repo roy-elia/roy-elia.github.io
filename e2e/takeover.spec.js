@@ -1184,3 +1184,94 @@ test('a phone header keeps Next clear of the close button', async ({ page }) => 
   expect(next.x + next.width).toBeLessThanOrEqual(close.x);
   expect(close.x + close.width).toBeLessThanOrEqual(360);
 });
+
+test.describe('a laptop demo fills the window', () => {
+  for (const [id, name] of [
+    ['iris', 'Iris'],
+    ['clipper', 'Clipper'],
+    ['mais', 'Chronolex'],
+  ]) {
+    test(`${name}: the laptop's screen becomes the window, and Esc pulls back out`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.addInitScript(() => {
+        window.__takeoverProbe = { hold: true, holdClose: true, noDrop: true };
+        window.__diveProbe = true;
+      });
+      await page.goto('/');
+      const button = page.locator(`[data-device-button="${id}"]`);
+      await button.scrollIntoViewIfNeeded();
+      const section = page.locator('section').filter({ has: button });
+      await expect(section.locator('[data-loaded="true"]')).toBeVisible();
+      await expect
+        .poll(() =>
+          section.locator('canvas').evaluate(node => !!node.parentElement.__diveHandle?.isReady())
+        )
+        .toBe(true);
+      await button.click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toHaveAttribute('data-path', 'dive');
+      await expect(dialog).toHaveAttribute('data-fills', 'true');
+      await expect.poll(() => dialog.evaluate(node => !!node.__takeover)).toBe(true);
+
+      const screens = () =>
+        page.evaluate(id => {
+          const box = ({ x, y, width, height }) => ({ x, y, width, height });
+          const device = document.querySelector(`[data-device-button="${id}"]`).closest('section');
+          const layer = document.querySelector('[role="dialog"]');
+          return {
+            laptop: device.querySelector('canvas').parentElement.__diveHandle.getScreenRect(0),
+            demo: box(layer.querySelector('[data-frame-screen]').getBoundingClientRect()),
+            header: layer.querySelector('header').getBoundingClientRect().bottom,
+          };
+        }, id);
+
+      // The camera ends with the 3D screen across the whole window, where the demo's screen is
+      await dialog.evaluate(node => node.__takeover.seek(1));
+      const end = await screens();
+      expect(end.demo).toEqual({ x: 0, y: end.header, width: 1440, height: 900 - end.header });
+      for (const key of ['x', 'y', 'width'])
+        expect(Math.abs(end.laptop[key] - end.demo[key]), key).toBeLessThanOrEqual(2);
+      expect(end.laptop.height).toBeGreaterThanOrEqual(end.demo.height);
+
+      await dialog.evaluate(node => node.__takeover.finish());
+      await expect(dialog).toHaveAttribute('data-phase', 'open');
+      // Every control in the header is clear of its neighbours, at the narrowest window that fills
+      await page.setViewportSize({ width: 1280, height: 720 });
+      const boxes = await dialog.evaluate(node => {
+        const bottom = node.querySelector('header').getBoundingClientRect().bottom;
+        return [...node.querySelectorAll('button, a')]
+          .map(el => ({ name: el.textContent || el.ariaLabel, ...el.getBoundingClientRect().toJSON() }))
+          .filter(box => box.width > 0 && box.bottom <= bottom + 1)
+          .sort((a, b) => a.left - b.left);
+      });
+      expect(boxes.length).toBeGreaterThan(4);
+      boxes.slice(1).forEach((box, index) => {
+        expect(box.left, `${box.name} over ${boxes[index].name}`).toBeGreaterThanOrEqual(boxes[index].right - 1);
+      });
+
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveAttribute('data-probe-held', 'close');
+      // The way out is the same flight: the laptop round the demo, at the demo's place
+      await expect(dialog).toHaveAttribute('data-path', 'dive');
+      await dialog.evaluate(node => node.__takeover.seek(0.6));
+      const mid = await screens();
+      expect(mid.laptop.width).toBeLessThan(1440);
+      for (const key of ['x', 'y', 'width'])
+        expect(Math.abs(mid.laptop[key] - mid.demo[key]), key).toBeLessThanOrEqual(2);
+      await dialog.evaluate(node => node.__takeover.close());
+      await expect(dialog).toHaveCount(0);
+      await expect(button).toBeFocused();
+    });
+  }
+
+  test('a smaller window keeps the framed demo', async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await page.goto('/?demo=iris');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toHaveAttribute('data-phase', 'open');
+    await expect(dialog).not.toHaveAttribute('data-fills');
+    const screen = await dialog.locator('[data-frame-screen]').boundingBox();
+    expect(screen.width).toBeLessThan(1000);
+  });
+});

@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 // The device frame is Casa's, so this laptop matches the other demos and the 3D laptop
 import frames from '../casa/pdp-viewer.module.css';
+import fills from '../fills.module.css';
 import { CaptionLinks, ResetButton } from '../caption';
 import { Coach, CoachDock, CoachPopover, CoachRing, useCoachLayout, useLastTip, useNarrow } from '../coach';
 import { IrisDesktop } from './iris-desktop';
@@ -396,11 +397,11 @@ export default function IrisDemo({ project }) {
   return (
     <div
       ref={root}
-      className={`${frames.viewer} ${styles.viewer}`}
+      className={`${frames.viewer} ${styles.viewer} ${fills.viewer}`}
       data-full={full || undefined}
       style={coachScale > 1 ? { '--coach-scale': coachScale } : undefined}
     >
-      <div className={frames.controls}>
+      <div className={`${frames.controls} ${fills.controls}`}>
         {view === 'try' && (
           <div className={frames.modes} role="group" aria-label="Wheel" data-coach="kinds">
             {KINDS.map(item => (
@@ -457,13 +458,13 @@ export default function IrisDemo({ project }) {
                 d={full ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'}
               />
             </svg>
-            {full ? 'Exit full screen' : 'Full screen'}
+            <span className={styles.fullLabel}>{full ? 'Exit full screen' : 'Full screen'}</span>
           </button>
         )}
       </div>
 
       {view === 'real' ? (
-        <div className={styles.real}>
+        <div className={`${styles.real} ${fills.other}`}>
           <Suspense fallback={null}>
             <LazyPlayer
               title="Iris"
@@ -477,8 +478,8 @@ export default function IrisDemo({ project }) {
         </div>
       ) : (
         <>
-          <div className={`${frames.stage} ${styles.stage}`}>
-            <figure className={frames.device} data-frame="laptop" data-fill>
+          <div className={`${frames.stage} ${styles.stage} ${fills.stage}`}>
+            <figure className={`${frames.device} ${fills.frame}`} data-frame="laptop" data-fill>
               <div className={frames.bezel}>
                 <div ref={screenRef} className={`${frames.screen} ${styles.screen}`} data-frame-screen>
                   <IrisDesktop
@@ -524,7 +525,7 @@ export default function IrisDemo({ project }) {
               </p>
             )
           )}
-          <div className={frames.caption}>
+          <div className={`${frames.caption} ${fills.actions}`}>
             <h3 className={frames.name}>{project?.title ?? 'Iris'}</h3>
             {/* The tip takes no clicks (it never covers a file or a petal), so it is put away from here */}
             <button type="button" className={frames.reset} onClick={() => setTipsOff(off => !off)}>

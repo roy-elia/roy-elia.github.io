@@ -23,6 +23,7 @@ import {
   strippedName,
 } from './wheel-data';
 import { useSlide, zoomFrom, zoomTo } from './iris-motion';
+import { screenPoints } from '../screen-points';
 import styles from './iris-desktop.module.css';
 
 const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -62,6 +63,8 @@ function Icon({ file, uid }) {
 // text readable in the laptop frame), and a phone's screen shows a closer crop
 const SCREEN_PT = 600;
 const COMPACT_PT = 340;
+// The least height the Finder window and its shadow need, when the desktop fills the window
+const WINDOW_PT = 510;
 // A touch drag opens the wheel after this far; a mouse drag opens it on a modifier key, or
 // after the pointer rests this long
 const OPEN_AFTER = 26;
@@ -204,7 +207,7 @@ export function IrisDesktop({
     const el = screenRef.current;
     if (!el) return;
     const measure = () =>
-      setSize({ w: el.clientWidth || 800, h: el.clientHeight || 500 });
+      setSize({ w: el.clientWidth || 800, h: el.clientHeight || 500, pt: screenPoints(el) });
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
@@ -218,7 +221,10 @@ export function IrisDesktop({
   // A portrait screen (phones, upright iPads) is taller than the 16:10 laptop: there the scale follows its
   // width, down to this narrowest shape the layout keeps, and the extra height is room for the wheel
   const PT = compact ? COMPACT_PT : SCREEN_PT;
-  const u = Math.min(size.h / PT, size.w / (PT * (compact ? 1.2 : 1.15)));
+  // Filling the window, its width sets the scale: more of the desktop shows on a taller one
+  const u = size.pt
+    ? Math.min(size.w / size.pt, size.h / WINDOW_PT)
+    : Math.min(size.h / PT, size.w / (PT * (compact ? 1.2 : 1.15)));
   const minLabel = compact ? 8.5 : 10;
   const diameter = wheelDiameter(u, size.w, size.h - 24 * u, minLabel);
   const s = diameter / DESIGN;

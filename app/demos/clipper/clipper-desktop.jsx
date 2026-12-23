@@ -25,6 +25,8 @@ import {
 import { ClipperGlyph, Icon } from './icons';
 import { useKeymap } from '../iris/keymap';
 import { Coach, CoachDock, CoachPopover, CoachRing, useCoachLayout, useLastTip, useNarrow } from '../coach';
+import fills from '../fills.module.css';
+import { useFillsWindow } from '../screen-points';
 import styles from './clipper-desktop.module.css';
 
 export function useReducedMotion() {
@@ -826,6 +828,8 @@ export function ClipperDesktop({ active = true, footer = null }) {
   const reduced = useReducedMotion();
   const root = useRef();
   const desktopRef = useRef();
+  // Filling the window, Claude is a window on the desktop, under the shelf and its menus
+  const fillsWindow = useFillsWindow(desktopRef);
   const iconRef = useRef();
   const searchRef = useRef();
   const stackRef = useRef();
@@ -1217,10 +1221,12 @@ export function ClipperDesktop({ active = true, footer = null }) {
   // (unless the coach is pointing into that menu)
   const coachBusy = Boolean((menuFor && !coach?.focus) || drag);
 
+  const claude = <McpPanel state={state} dispatch={dispatch} reduced={reduced} />;
+
   return (
     <div className={styles.wrap} ref={root} data-reduced={reduced || undefined}>
       <div className={styles.main}>
-        <figure className={styles.figure} data-frame="laptop" data-fill>
+        <figure className={`${styles.figure} ${fills.frame}`} data-frame="laptop" data-fill>
           {/* The laptop is the other demos' (casa/pdp-viewer.module.css): bezel, camera and base */}
           <div className={styles.bezel}>
           <div className={styles.screen} data-frame-screen>
@@ -1262,6 +1268,8 @@ export function ClipperDesktop({ active = true, footer = null }) {
                   </span>
                 </span>
               </div>
+
+              {fillsWindow && claude}
 
               <div className={styles.windows}>
                 {/* Lines to copy */}
@@ -1805,7 +1813,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
           {footer}
         </figure>
 
-        <McpPanel state={state} dispatch={dispatch} reduced={reduced} />
+        {!fillsWindow && claude}
       </div>
 
       {/* The ring round the thing to use next, and the popover attached to it */}

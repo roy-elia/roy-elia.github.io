@@ -22,7 +22,7 @@ import { createFrameMonitor } from '~/components/dive/frame-monitor';
 import { setActiveScene } from '~/components/model/render-gate';
 import { projects } from '~/content';
 import { decodePoster, demos, posterFor, preloadDemo } from '~/demos';
-import { homeStillFor, screenStillFor } from '~/demos/posters';
+import { screenStillFor } from '~/demos/posters';
 import { logos } from '~/demos/logos';
 import { useFocusTrap } from '~/hooks/useFocusTrap';
 import { real } from '~/media';
@@ -71,6 +71,13 @@ const durations = { dive: DIVE_MS, expand: EXPAND_MS, fade: FADE_MS };
 // no frame and grows from the device instead)
 const LAPTOP_DEMOS = new Set(['iris', 'clipper', 'mais']);
 const LANDING_WAIT_MS = 1500;
+// Room for these demos to fill the window, all but the header: the laptop's screen becomes the
+// visitor's own (data-fills, app/demos/fills.module.css). Smaller windows show it as a frame
+const FILL_QUERY = '(min-width: 1280px) and (min-height: 600px)';
+const fillsWindow = id => LAPTOP_DEMOS.has(id) && window.matchMedia(FILL_QUERY).matches;
+// Leaving one runs the camera back out: quicker than going in, and off at once
+const FILL_CLOSE_MS = 420;
+const leaveEase = cubicBezier(0.4, 0, 0.2, 1);
 const kindsFor = project => {
   if (project?.device === 'laptop-phone') return ['laptop', 'phone'];
   return LAPTOP_DEMOS.has(project?.id) ? ['laptop'] : null;
@@ -219,59 +226,13 @@ function returnFocus(element) {
   element.focus({ preventScroll: true, focusVisible: false });
 }
 
-// The home laptop plays a screen recording loop, so no fixed still matches its 3D screen at
-// the moment a dive hands over. While a laptop demo opens by a dive, its screen draws that
-// same <video> (data-screen, see home.jsx), framed as the 3D screen frames it (cover), so the
-// two show the very same frame; it removes itself once the live demo has faded in over it,
-// or as soon as the demo closes
-function mirrorScreenVideo(layer, id) {
-  const video = document.querySelector(`video[data-screen="${id}"]`);
-  const screen = layer?.querySelector('[data-frame="laptop"] [data-frame-screen]');
-  if (!video || !screen || video.readyState < 2 || !video.videoWidth) return;
-  const canvas = document.createElement('canvas');
-  canvas.dataset.screenMirror = '';
-  canvas.setAttribute('aria-hidden', 'true');
-  const context = canvas.getContext('2d');
-  if (!context) return;
-  screen.prepend(canvas);
-  let openSince = 0;
-  const draw = now => {
-    const phase = layer.dataset.phase;
-    if (phase === 'open') openSince ||= now;
-    if (!canvas.isConnected || phase === 'closing' || phase === 'closed' || (openSince && now - openSince > 900)) {
-      canvas.remove();
-      return;
-    }
-    const width = Math.round(screen.clientWidth * devicePixelRatio);
-    const height = Math.round(screen.clientHeight * devicePixelRatio);
-    if (width && height) {
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width;
-        canvas.height = height;
-      }
-      // Cover, centred: as background-size: cover draws the stills
-      const scale = Math.max(width / video.videoWidth, height / video.videoHeight);
-      const w = video.videoWidth * scale;
-      const h = video.videoHeight * scale;
-      context.drawImage(video, (width - w) / 2, (height - h) / 2, w, h);
-    }
-    requestAnimationFrame(draw);
-  };
-  requestAnimationFrame(draw);
-}
-
 // The still a laptop demo's screen shows while it moves (see `still` below), decoded before
 // the move so its first paint does not decode it mid-crossfade
 function decodeStill(project) {
   if (!LAPTOP_DEMOS.has(project?.id)) return Promise.resolve();
-  const sources = [...new Set([screenStillFor(project), homeStillFor(project)])].filter(Boolean);
-  return Promise.all(
-    sources.map(src => {
-      const image = new Image();
-      image.src = src;
-      return image.decode().catch(() => {});
-    })
-  );
+  const image = new Image();
+  image.src = screenStillFor(project, fillsWindow(project.id));
+  return image.decode().catch(() => {});
 }
 
 function measureViewport() {
@@ -285,9 +246,19 @@ function measureViewport() {
 
 // The rect a frame (laid out at `rect`, its screen at `screen`) takes when its screen
 // is drawn at `target`
-function screenToFrame(rect, screen, target) {
+function screenToFrame(rect, screen, target, fills) {
   // A hidden screen measures 0 x 0: nothing to map, so the frame starts on the target itself
   if (!(screen?.width > 0 && screen?.height > 0)) return target;
+  // A window-filling screen keeps the 3D screen's width and top edge
+  if (fills) {
+    const s = target.width / screen.width;
+    return {
+      x: target.x - (screen.x - rect.x) * s,
+      y: target.y - (screen.y - rect.y) * s,
+      width: rect.width * s,
+      height: rect.height * s,
+    };
+  }
   // One scale on both axes, the screens' centres together: the frame is never stretched to
   // a target of another shape (the trigger button, a 3D screen of slightly other proportions)
   const s = Math.min(target.width / screen.width, target.height / screen.height);
@@ -303,13 +274,13 @@ function screenToFrame(rect, screen, target) {
 
 // Where a dive should land: the demo's laptop and phone screens. The camera puts the 3D
 // laptop's screen on the first, and the 3D phone moves onto the second as it goes
-function measureLanding(layer, kinds) {
+function measureLanding(layer, kinds, fills) {
   if (!layer || !kinds) return null;
   const rects = kinds.map(kind =>
     screenRect(layer.querySelector(`[data-frame="${kind}"] [data-frame-screen]`))
   );
   if (rects.some(rect => !rect || rect.width <= 0 || rect.height <= 0)) return null;
-  return { landing: rects[0], followers: rects.slice(1) };
+  return { landing: { ...rects[0], fills }, followers: rects.slice(1) };
 }
 
 function elementRect(element) {
@@ -345,6 +316,8 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onNext, 
   const [contentShown, setContentShown] = useState(false);
   // Moving to the next demo: 'out' while the old one fades, 'in' from then on
   const [swap, setSwap] = useState(null);
+  // The demo's screen fills the window (FILL_QUERY)
+  const [fills, setFills] = useState(false);
   const layerRef = useRef();
   const closeRef = useRef();
   const bodyRef = useRef();
@@ -364,6 +337,11 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onNext, 
   // These demos already play the real footage, so they need no "Watch it on a Mac" toggle
   const realClip = shown && !FOOTAGE_DEMOS.has(shown.id) ? real[shown.id] : null;
   const realLabel = 'Watch it on a Mac';
+
+  const setFillsBoth = useCallback(id => {
+    run.current.fills = fillsWindow(id);
+    setFills(run.current.fills);
+  }, []);
 
   const setPhaseBoth = useCallback(next => {
     run.current.phase = next;
@@ -434,7 +412,9 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onNext, 
   // so a close ends screen on screen rather than with the whole laptop inside the 3D screen
   const drawFrames = useCallback((frames, from, t) => {
     frames.forEach(({ node, rect, screen }, index) => {
-      const start = from[index] ? screenToFrame(rect, screen, from[index]) : rect;
+      const start = from[index]
+        ? screenToFrame(rect, screen, from[index], run.current.fills)
+        : rect;
       node.style.transform = rectTransform(lerpRect(start, rect, t), rect);
     });
   }, []);
@@ -485,6 +465,23 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onNext, 
       // Dive: the camera moves; the demo takes over in the last 150 ms. It fades in
       // over the whole window on its solid background, never clipped to the screen:
       // a part-grown demo framed by the home page is two layouts on top of each other
+      if (state.leaving) {
+        // Out of a demo that fills the window: the camera pulls back, the live demo still on
+        // the laptop's screen, and as the laptop comes back into view its own screen takes over
+        const t = 1 - leaveEase(1 - p);
+        state.handle.setDiveProgress(t, 0);
+        const frame = getFrames()?.[0];
+        const target = state.handle.getScreenRect(0);
+        if (frame && target) {
+          const { node, rect, screen } = frame;
+          node.style.transform = rectTransform(screenToFrame(rect, screen, target, true), rect);
+        }
+        style.transform = '';
+        style.clipPath = '';
+        style.opacity = String(clamp01((t - 0.5) / 0.3));
+        style.setProperty('--chrome', String(clamp01((p - 0.7) / 0.3)));
+        return;
+      }
       const t = ease(p);
       state.handle.setDiveProgress(t, 0);
       const h = handoverProgress(p);
@@ -508,7 +505,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onNext, 
             const target = state.handle.getScreenRect(index);
             if (!target) return;
             node.style.transform = rectTransform(
-              lerpRect(screenToFrame(rect, screen, target), rect, s),
+              lerpRect(screenToFrame(rect, screen, target, state.fills), rect, s),
               rect
             );
           });
@@ -608,6 +605,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onNext, 
     window.removeEventListener('resize', state.onResize);
     state.viewport = null;
     state.frozenDive = false;
+    state.leaving = false;
     const focusTarget = state.trigger?.isConnected
       ? state.trigger
       : document.querySelector(`[data-device-button="${state.id}"]`);
@@ -827,6 +825,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onNext, 
         closeRequested: false,
         frozenDive: false,
         moved: false,
+        leaving: false,
         landing: null,
         viewport: measureViewport(),
         dropToFade,
@@ -838,7 +837,9 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onNext, 
         run.current.resized = true;
         run.current.frames = null;
         run.current.viewport = measureViewport();
+        setFillsBoth(run.current.id);
       };
+      setFillsBoth(id);
       window.addEventListener('resize', state.onResize);
 
       const viewport = getViewport();
@@ -869,7 +870,15 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onNext, 
       // The poster is decoded up front too, so the demo never fades in as an empty
       // (or, under a dark demo, black) window while its image loads
       const ready = Promise.race([
-        Promise.all([preloadDemo(id), decodePoster(id), decodeStill(project)]),
+        Promise.all([
+          preloadDemo(id),
+          decodePoster(id),
+          decodeStill(project),
+          // The laptop's screen turns into the demo's first view on the way in
+          next === 'dive' &&
+            LAPTOP_DEMOS.has(id) &&
+            state.handle.prepareStill(screenStillFor(project, state.fills))?.catch(() => {}),
+        ]),
         new Promise(resolve =>
           setTimeout(resolve, next === 'fade' ? FADE_WAIT_MS : READY_WAIT_MS)
         ),
@@ -895,7 +904,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onNext, 
           // zooms into the demo instead of past it.
           let target = null;
           if (live.frameKinds) {
-            target = measureLanding(layerRef.current, live.frameKinds);
+            target = measureLanding(layerRef.current, live.frameKinds, live.fills);
             landBy ||= performance.now() + LANDING_WAIT_MS;
             if (!target && performance.now() < landBy) {
               requestAnimationFrame(begin);
@@ -904,7 +913,6 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onNext, 
           }
           live.landing = target?.landing ?? null;
           live.handle.beginDive(target ?? {});
-          if (live.landing && live.frameKinds?.length === 1) mirrorScreenVideo(layerRef.current, id);
           live.diving = true;
           // Frame 0 of the dive looks exactly like the device at rest. Its one-off costs
           // (the canvas resized to the window, the demo's layout and first raster) land
@@ -969,6 +977,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onNext, 
       lockScroll,
       measureExpandFrom,
       progress,
+      setFillsBoth,
       setPhaseBoth,
       setRunPath,
       syncHandle,
@@ -1011,6 +1020,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onNext, 
       syncHandle();
       const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       setRunPath(still ? 'fade' : 'expand');
+      setFillsBoth(id);
       setShowReal(false);
       setShownId(id);
       setSwap('in');
@@ -1031,7 +1041,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onNext, 
       };
       setTimeout(ready, SWAP_SETTLE_MS);
     },
-    [finishOpen, scrollToDevice, setRunPath, syncHandle]
+    [finishOpen, scrollToDevice, setFillsBoth, setRunPath, syncHandle]
   );
 
   const requestNext = event => {
@@ -1097,10 +1107,30 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onNext, 
         state.trigger.scrollIntoView({ block: 'center' });
       }
     }
+    // A demo that filled the window leaves as it came: the camera pulls back out of the
+    // laptop. One opened without a dive (a link, Next) puts the camera there first
+    if (wasOpen && state.fills && !state.frozenDive && state.handle?.isReady() && state.path !== 'fade') {
+      const { handle } = state;
+      if (state.diving && (state.resized || state.moved)) {
+        handle.endDive({ holdGate: TAKEOVER_SCENE });
+        state.diving = false;
+      }
+      const target = measureLanding(layerRef.current, state.frameKinds, true);
+      if (!state.diving && target && visibleRect(getDeviceRect(), getViewport())) {
+        handle.beginDive(target);
+        state.diving = true;
+      }
+      if (state.diving) {
+        state.leaving = true;
+        setRunPath('dive');
+        setActiveScene(handle.sceneId);
+        handle.setHidden(false);
+      }
+    }
     // A finished or dropped dive: land the camera at rest under the demo, then shrink
     // the demo back into the device in 2D. Running the camera backwards instead draws
     // the device huge across the section's text for most of the close.
-    if (state.frozenDive || (wasOpen && state.diving)) {
+    if (state.frozenDive || (wasOpen && state.diving && !state.leaving)) {
       state.handle.setHidden(false);
       state.handle.endDive({ holdGate: TAKEOVER_SCENE });
       state.diving = false;
@@ -1126,7 +1156,13 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onNext, 
       if (layerRef.current) layerRef.current.dataset.probeHeld = 'close';
       return;
     }
-    const duration = wasOpen && run.current.path === 'expand' ? CLOSE_MS : undefined;
+    const duration = !wasOpen
+      ? undefined
+      : state.leaving
+        ? FILL_CLOSE_MS
+        : run.current.path === 'expand'
+          ? CLOSE_MS
+          : undefined;
     if (!wasOpen) {
       tween(0, finishClose, duration);
       return;
@@ -1389,8 +1425,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onNext, 
   // A laptop demo's screen shows its device's still while it moves, the same image the 3D
   // laptop shows: the live demo under it is not drawn until it lands, then fades in
   // (not after a swap: nothing moved, and the whole demo fades in)
-  const still = !swap && LAPTOP_DEMOS.has(shown.id) ? screenStillFor(shown) : null;
-  const homeStill = LAPTOP_DEMOS.has(shown.id) ? homeStillFor(shown) : null;
+  const still = !swap && LAPTOP_DEMOS.has(shown.id) ? screenStillFor(shown, fills) : null;
   const posterSources = posterFor(shown);
   const next = nextProject(shown.id);
   // The poster stands in while the demo's code loads (a cold Casa took 3-14 s on a slow
@@ -1425,9 +1460,10 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onNext, 
       data-path={path}
       data-swap={swap ?? undefined}
       data-still={still ? true : undefined}
+      data-fills={fills || undefined}
       style={
         still
-          ? { '--frame-still': `url(${still})`, '--frame-still-home': `url(${homeStill ?? still})` }
+          ? { '--frame-still': `url(${still})` }
           : undefined
       }
     >

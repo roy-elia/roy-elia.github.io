@@ -136,3 +136,19 @@
 .screen:has([data-spill]) {
   overflow: visible;
 }
+
+/* Filling the window (../fills.module.css): in the header, the icon says it */
+:global([data-fills]) .viewer:not([data-full]) {
+  --bar-start: 116px;
+
+  .fullLabel {
+    display: none;
+  }
+
+  /* The keys, which the tip names too, where the header is short of room */
+  .key {
+    @media (max-width: 1400px) {
+      display: none;
+    }
+  }
+}

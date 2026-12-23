@@ -1,0 +1,78 @@
+/* Iris, Clipper and Chronolex in a window with the room for it: the dive ends with the laptop's
+   screen as the visitor's own, so the demo's screen fills everything under the takeover's header
+   (demo-takeover.jsx, data-fills) and its switches and actions sit up in that header.
+   Doubled classes: win over the framed layout each demo keeps on smaller windows. */
+
+/* The header's height, and the room its title and its Next and Close take at each end */
+.viewer {
+  --bar: 57px;
+  --bar-start: 184px;
+  --bar-end: 150px;
+
+  @media (min-width: 1600px) {
+    --bar-end: 292px;
+  }
+}
+
+:global([data-fills]) .viewer.viewer:not([data-full]) {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+  background: none;
+}
+
+:global([data-fills]) .viewer:not([data-full]) :is(.controls, .actions) {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--bar) * -1);
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: center;
+  width: auto;
+  max-width: none;
+  height: var(--bar);
+  margin: 0;
+  padding: 0;
+  gap: var(--spaceS);
+  white-space: nowrap;
+}
+
+:global([data-fills]) .viewer:not([data-full]) .controls {
+  left: var(--bar-start);
+}
+
+:global([data-fills]) .viewer:not([data-full]) .actions {
+  right: var(--bar-end);
+
+  /* The header already names the demo */
+  > h3 {
+    display: none;
+  }
+}
+
+/* The screen, edge to edge */
+:global([data-fills]) .viewer:not([data-full]) :is(.stage, .frame, .frame > :first-child, .frame [data-frame-screen]) {
+  /* The width the demo is laid out for; it is drawn at the window's width over this one, so
+     its text grows a little with the window. The demos read it (screen-points.js) */
+  --screen-pt: 1152;
+
+  flex: 1;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* The recording, or Chronolex's quick try: laid out as ever, scrolling under the header */
+:global([data-fills]) .viewer .other {
+  width: 100%;
+  height: 100%;
+  padding: var(--spaceL);
+  overflow: auto;
+}
