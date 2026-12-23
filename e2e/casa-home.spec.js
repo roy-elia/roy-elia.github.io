@@ -256,7 +256,7 @@ test('a page switch shows a sharp still of the new page at once, then the live p
     const still = page.locator(`[data-frame="${kind}"] img[aria-hidden="true"]`).first();
     await expect(still).toHaveAttribute(
       'src',
-      /infinity-cube-(desktop|mobile)-fold\.webp$/
+      /infinity-cube-(desktop|mobile)-fold\.webp\?v=[0-9a-f]{8}$/
     );
     await expect
       .poll(() => still.evaluate(img => img.complete && img.naturalWidth))

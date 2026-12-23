@@ -139,7 +139,7 @@ test('a live page starts loading only once its first-screen still is in', async 
 }) => {
   let foldServed = 0;
   let liveRequested = 0;
-  await page.route(/\/media\/casa\/phoenix-floor-lamp-desktop-fold\.webp$/, async route => {
+  await page.route(/\/media\/casa\/phoenix-floor-lamp-desktop-fold\.webp\?/, async route => {
     await new Promise(resolve => setTimeout(resolve, 1500));
     foldServed = Date.now();
     await route.continue();
@@ -150,7 +150,7 @@ test('a live page starts loading only once its first-screen still is in', async 
     }
   });
   await page.goto('/demo/casa');
-  const poster = page.locator('[data-frame="laptop"] [data-loaded] > img[src$="-fold.webp"]');
+  const poster = page.locator('[data-frame="laptop"] [data-loaded] > img[src*="-fold.webp"]');
   await expect(poster).toHaveCount(1);
   await expect
     .poll(() => poster.evaluate(img => img.complete && img.naturalWidth > 0))
@@ -239,7 +239,7 @@ test('no scroll cue over the recordings', async ({ page }) => {
 });
 
 test('missing recording', async ({ page }) => {
-  await page.route(/infinity-cube-desktop\.(mp4|webm)$/, route => route.fulfill({ status: 404 }));
+  await page.route(/infinity-cube-desktop\.(mp4|webm)\?/, route => route.fulfill({ status: 404 }));
   await page.goto('/demo/casa');
   await page.getByRole('button', { name: 'Watch a tour' }).click();
   await page.getByRole('tab', { name: 'Infinity Cube' }).click();
@@ -308,7 +308,7 @@ test('watch mode pulls a drifting phone clip back in line', async ({ page }) => 
 });
 
 test('watch mode shows a placeholder for a missing recording', async ({ page }) => {
-  await page.route(/infinity-cube-desktop\.(mp4|webm)$/, route => route.fulfill({ status: 404 }));
+  await page.route(/infinity-cube-desktop\.(mp4|webm)\?/, route => route.fulfill({ status: 404 }));
   await page.goto('/demo/casa');
   await page.getByRole('button', { name: 'Watch a tour' }).click();
   await page.getByRole('tab', { name: 'Infinity Cube' }).click();

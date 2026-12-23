@@ -1,6 +1,7 @@
 import { reactRouter } from '@react-router/dev/vite';
 import { defineConfig } from 'vite';
 import jsconfigPaths from 'vite-jsconfig-paths';
+import mediaVersions from './scripts/media-versions.mjs';
 
 export default defineConfig({
   assetsInclude: ['**/*.glb', '**/*.hdr', '**/*.glsl'],
@@ -17,5 +18,6 @@ export default defineConfig({
   plugins: [
     reactRouter(),
     jsconfigPaths(),
+    mediaVersions(),
   ],
 });

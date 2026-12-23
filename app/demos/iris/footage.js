@@ -3,16 +3,17 @@
 // Each is played as short parts back to back (scripts/encode-footage.mjs writes them and footage-parts.json),
 // so every file stays under 3 MB and only the part on screen downloads.
 // width and height are video pixels: the footage plays at half that in CSS px.
+import { mediaUrl } from '~/media-url';
 import parts from './footage-parts.json';
 
 const clip = (id, width, height) => {
-  const list = parts[id];
+  const list = parts[id].map(part => ({ ...part, webm: mediaUrl(part.webm), mp4: mediaUrl(part.mp4) }));
   const last = list[list.length - 1];
   return {
     parts: list,
     webm: list[0].webm,
     mp4: list[0].mp4,
-    poster: `/media/${id}-footage.jpg`,
+    poster: mediaUrl(`/media/${id}-footage.jpg`),
     width,
     height,
     duration: Math.round((last.start + last.duration) * 10) / 10,

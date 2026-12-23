@@ -1,6 +1,7 @@
 import { useReducedMotion } from 'framer-motion';
 import { useEffect, useRef } from 'react';
 import { useInViewport } from '~/hooks';
+import { mediaUrl } from '~/media-url';
 import { classes } from '~/utils/style';
 import recorded from '~/routes/home/recorded-3d.json';
 import styles from './recorded-3d.module.css';
@@ -8,7 +9,7 @@ import styles from './recorded-3d.module.css';
 // Recordings of the real 3D scenes (scripts/capture-3d.mjs), for browsers that can't
 // start WebGL: a GPU-blocklisted work laptop, remote browser isolation, a VM.
 
-const base = '/media/3d/';
+const file = name => mediaUrl(`/media/3d/${name}`);
 
 export const hasRecordedSphere = () => Boolean(recorded.sphere?.width);
 export const hasRecordedDevice = id => Boolean(recorded.devices?.[id]?.width);
@@ -69,7 +70,7 @@ export function RecordedSphere({ theme }) {
           <img
             key={name}
             className={styles.media}
-            src={`${base}${name}.webp`}
+            src={file(`${name}.webp`)}
             width={width}
             height={height}
             alt=""
@@ -79,7 +80,7 @@ export function RecordedSphere({ theme }) {
           <video
             key={name}
             className={styles.media}
-            poster={`${base}${name}.webp`}
+            poster={file(`${name}.webp`)}
             width={width}
             height={height}
             autoPlay
@@ -88,8 +89,8 @@ export function RecordedSphere({ theme }) {
             playsInline
             disablePictureInPicture
           >
-            <source src={`${base}${name}.webm`} type='video/webm; codecs="vp9"' />
-            <source src={`${base}${name}.mp4`} type="video/mp4" />
+            <source src={file(`${name}.webm`)} type='video/webm; codecs="vp9"' />
+            <source src={file(`${name}.mp4`)} type="video/mp4" />
           </video>
         )}
       </div>
@@ -112,7 +113,7 @@ export function RecordedDevice({ id, visible, alt, className }) {
       <div className={styles.deviceTilt} ref={ref}>
         <img
           className={styles.media}
-          src={`${base}${id}.webp`}
+          src={file(`${id}.webp`)}
           width={width}
           height={height}
           alt=""

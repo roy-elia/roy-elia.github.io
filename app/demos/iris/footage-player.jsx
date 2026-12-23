@@ -70,7 +70,7 @@ export function FootagePlayer({ title, clip, chapters, captions, focus = null, l
       const next = parts[index];
       // Keep the format the browser picked from the <source> list for the first part
       const current = el.currentSrc;
-      const mp4 = current ? current.endsWith('.mp4') : !el.canPlayType('video/webm; codecs="vp9"');
+      const mp4 = current ? new URL(current).pathname.endsWith('.mp4') : !el.canPlayType('video/webm; codecs="vp9"');
       const src = mp4 ? next.mp4 : next.webm;
       const go = () => {
         el.currentTime = offset;
@@ -78,7 +78,7 @@ export function FootagePlayer({ title, clip, chapters, captions, focus = null, l
         if (play) el.play()?.catch(() => setPlaying(false));
       };
       part.current = index;
-      if (current && new URL(current).pathname === src) {
+      if (current && current === new URL(src, current).href) {
         if (el.readyState >= 1) go();
         else el.addEventListener('loadedmetadata', go, { once: true });
         return;

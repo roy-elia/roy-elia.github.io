@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { ffmpeg, ffprobe } from './ffmpeg-bin.mjs';
 import sharp from 'sharp';
 import { createServer } from 'vite';
+import mediaVersions from './media-versions.mjs';
 import { smallLoopShare, smallLoopSize } from '../app/media-pages.js';
 
 const LIMIT = 2_621_440;
@@ -27,6 +28,7 @@ const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 // app/media.js imports JSON, which plain Node ESM cannot do without attributes, so load it through Vite.
 const server = await createServer({
   configFile: false,
+  plugins: [mediaVersions({ plain: true })],
   server: { middlewareMode: true },
   appType: 'custom',
   logLevel: 'silent',

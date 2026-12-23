@@ -2,6 +2,7 @@
 // read by scripts/fetch-channel.mjs into channel-listing.json. Views are as YouTube shows
 // them on its listings (rounded). Refresh with `node scripts/fetch-channel.mjs`; never edit
 // a count by hand.
+import { mediaUrl } from '~/media-url';
 import listing from './channel-listing.json';
 
 const [handle, subscribers, videoCount] = listing.meta;
@@ -14,8 +15,8 @@ export const CHANNEL = {
   videos: videoCount,
   description: 'Daily ATP Edits | Powered by @AlcarazAttack',
   asOf: listing.asOf,
-  avatar: '/media/pipeline-avatar.jpg',
-  banner: '/media/pipeline-banner.jpg',
+  avatar: mediaUrl('/media/pipeline-avatar.jpg'),
+  banner: mediaUrl('/media/pipeline-banner.jpg'),
 };
 
 // 1500000 -> "1.5M", 541000 -> "541K", 1100 -> "1.1K", 176 -> "176", as YouTube writes them
