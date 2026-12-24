@@ -32,8 +32,8 @@ const AUTO_START_MS = 30000;
 const AUTO_PRESS_MS = 450;
 const AUTO_REASON_MS = 1500;
 const AUTO_REPLAY_MS = 6500;
-// The run's own caption names Djokovic on a Kyrgios clip: the reason a reviewer would pick
-const AUTO_REASON = 'bad_metadata';
+// The reason tapped when the demo plays by itself
+const AUTO_REASON = 'weak_hook';
 
 const reducedMotion = () =>
   typeof window !== 'undefined' &&

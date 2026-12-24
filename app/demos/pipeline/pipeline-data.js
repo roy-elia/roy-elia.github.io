@@ -25,27 +25,27 @@ export const TOP_PIPELINE_SHORT = {
 // (services/telegram.py, approval_worker.py, services/brief_revision.py). The creator's
 // handle and the channel ID are left out.
 
-// The Short under review: the pipeline's own most viewed Short (TOP_PIPELINE_SHORT), and
-// the approval it really went through. Title, caption, hashtags and privacy are copied from
-// that run's brief (render remotion-f7a9fd653783, logged in
+// The Short under review, and the approval it really went through. Title, caption, hashtags
+// and privacy are copied from that run's brief (render remotion-756c68318bef, logged in
 // runs/com.alcarazattack.pipeline.tiktok-to-youtube.stdout.log); the publish ledger holds
-// its approval digest. The caption names Djokovic, as the run's own metadata did. It is on
-// the channel's Shorts tab (channel-data.js), where the laptop finds it.
+// its approval digest and its publication on 2026-09-07. Not TOP_PIPELINE_SHORT: that run's
+// caption named the wrong player, which read as a mistake in this demo. It is on the
+// channel's Shorts tab (channel-data.js), where the laptop finds it.
 export const REVIEW = {
-  id: TOP_PIPELINE_SHORT.id,
-  title: TOP_PIPELINE_SHORT.title,
+  id: '_tQXzd9Qklw',
+  title: 'Alcaraz slices, Djokovic smashes',
   caption: 'Alcaraz vs Djokovic.\nWho takes this one?',
-  hashtags: '#Alcaraz #Djokovic #kyrgios #tennis #shorts',
+  hashtags: '#Alcaraz #Djokovic #tennis #tennisedit #shorts',
   duration: '0:30', // duration_seconds 30.0 in the publish ledger
   sizeLabel: '1080×1920',
 };
 
-// What each stage did on this run, from the same log (thread 8d6c9305…, Aug 23, 2026). The
+// What each stage did on this run, from the same log (thread fe60750b…, Sep 6, 2026). The
 // stage row plays these before the approval reaches the phone. Source handles are left out.
 export const RUN_FACTS = {
-  scout: 'searched 2 TikTok source accounts; top clip scored 722,850 for engagement',
-  strategy: 'one clip, a 30-second cut, hook “Kyrgios slices past Alcaraz!”',
-  render: 're-encoded HEVC to H.264 and scanned 32 s of source for watermarks',
+  scout: 'searched 2 TikTok source accounts; top clip scored 185,645 for engagement',
+  strategy: 'one clip, a 30-second cut, hook “Alcaraz slices, Djokovic smashes”',
+  render: 're-encoded HEVC to H.264 and rendered seconds 3 to 33 of the source',
   trend_intelligence: 'built a metadata trend profile for tennis Shorts',
   optimize: 'wrote the title, caption, 5 hashtags and 10 tags',
   approval: 'sent the render to Telegram for a person to review',
@@ -133,7 +133,7 @@ export const STATUS = {
 
 // services/media_integrity.py -> require_matching_sha256: the error when the file about to
 // upload no longer hashes to the approved render. The demo's third run shows this case (the
-// Kyrgios run itself passed the check).
+// run under review itself passed the check).
 export const HASH_MISMATCH = 'rendered asset changed after it was created or approved';
 export const HASH_STEP = 'hash';
 
