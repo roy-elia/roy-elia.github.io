@@ -707,7 +707,7 @@ test('approving in the pipeline chat publishes the Short on the laptop', async (
   // The laptop pins the approved Short on Home, and the Shorts grid marks its card
   await expect(laptop.getByText('Just published from Telegram')).toBeVisible();
   await expect(
-    laptop.getByRole('button', { name: /^Play "Kyrgios slices past Alcaraz/ })
+    laptop.getByRole('button', { name: /^Play "Alcaraz slices, Djokovic smashes/ })
   ).toBeVisible();
   await laptop.getByRole('button', { name: 'Find in Shorts' }).click();
   await expect(laptop.locator('li button[data-new="true"]')).toBeVisible();
@@ -805,7 +805,7 @@ test('the approved Short travels from the chat to its slot on the laptop', async
   await expect(slot).toHaveAttribute('data-landed', 'true');
   await expect(page.locator('[data-flight]')).toHaveCount(0);
   await expect(slot).not.toHaveAttribute('data-arriving', 'true');
-  await expect(slot.getByRole('button', { name: /^Play "Kyrgios slices past/ })).toBeVisible();
+  await expect(slot.getByRole('button', { name: /^Play "Alcaraz slices, Djokovic smashes/ })).toBeVisible();
 });
 
 test('reduced motion: the Short is simply there, and nothing travels', async ({ page }) => {
@@ -850,7 +850,7 @@ test('left alone, the pipeline plays an approval, a rejection and a stopped run'
   await expect(slot).toHaveAttribute('data-state', 'published');
   await until('Waiting at Approval');
   await expect(slot).toHaveCount(0);
-  await until('goes back to Optimize');
+  await until('goes back to Strategy');
   await expect(slot).toHaveCount(0);
   await until('Waiting at Approval');
   await until('Publish claimed');
