@@ -227,29 +227,22 @@
       --headerNavFontSize: calc((18 / 16) * 1rem);
     }
 
-    &::after {
-      content: '';
-      position: absolute;
-      top: 50%;
-      right: var(--space3XL);
-      left: var(--space3XL);
-      height: 4px;
-      background: var(--accent);
-      transform: scaleX(0) translateY(-1px);
-      transform-origin: right;
+    /* Where the reader is now, and the one under the finger */
+    &[aria-current='page'],
+    &:active {
+      color: var(--textTitle);
+      text-decoration: underline 2px var(--accent);
+      text-underline-offset: 8px;
     }
 
-    @media (--mediaUseMotion) {
-      &::after {
-        transition: transform var(--durationM) var(--bezierOut);
+    @media (hover: hover) {
+      &:hover {
+        color: var(--textTitle);
       }
     }
 
-    &:hover::after,
-    &:active::after,
-    &:focus::after {
-      transform: scaleX(1) translateY(-1px);
-      transform-origin: left;
+    &:focus-visible {
+      outline-offset: -8px;
     }
 
     &[data-visible='true'] {

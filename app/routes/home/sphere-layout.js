@@ -30,3 +30,15 @@ export function sphereLayout({ width, height, fov, z, desktop }) {
     y: desktop.y * (0.8 + 0.2 * scale),
   };
 }
+
+// How far down the page the sphere's picture reaches, in window heights. On a phone it ends
+// about halfway down the window while its canvas runs on to 1.3: past this there is nothing
+// to draw. The margin covers its flames, which move and grow a little.
+const FLAME_MARGIN = 0.12;
+
+export function sphereBottom({ width, height, fov, z, desktop }) {
+  const { scale, y } = sphereLayout({ width, height, fov, z, desktop });
+  const fullHeight = 2 * z * Math.tan((fov * Math.PI) / 360);
+  const bottom = (0.5 + (RADIUS * scale - y) / fullHeight) * CANVAS_HEIGHT_FACTOR;
+  return Math.min(CANVAS_HEIGHT_FACTOR, bottom + FLAME_MARGIN);
+}

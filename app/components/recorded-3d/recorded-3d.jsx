@@ -1,6 +1,7 @@
 import { useReducedMotion } from 'framer-motion';
-import { useEffect, useRef } from 'react';
-import { useInViewport } from '~/hooks';
+import { useEffect, useRef, useState } from 'react';
+import { canRender, subscribe as subscribeRenderGate } from '~/components/model/render-gate';
+import { useInViewport, useVideoInView } from '~/hooks';
 import { mediaUrl } from '~/media-url';
 import { classes } from '~/utils/style';
 import recorded from '~/routes/home/recorded-3d.json';
@@ -48,6 +49,39 @@ function usePointerTilt(ref, enabled) {
   }, [ref, enabled]);
 }
 
+// Plays only while on screen and not under an open demo, as the live sphere does
+function SphereVideo({ name, width, height }) {
+  const ref = useRef();
+  const [gateOpen, setGateOpen] = useState(() => canRender('intro-sphere'));
+  useEffect(() => {
+    const update = () => setGateOpen(canRender('intro-sphere'));
+    update();
+    return subscribeRenderGate(update);
+  }, []);
+  useVideoInView(ref, { threshold: 0, enabled: gateOpen });
+  useEffect(() => {
+    if (!gateOpen) ref.current?.pause();
+  }, [gateOpen]);
+
+  return (
+    <video
+      ref={ref}
+      className={styles.media}
+      poster={file(`${name}.webp`)}
+      width={width}
+      height={height}
+      autoPlay
+      loop
+      muted
+      playsInline
+      disablePictureInPicture
+    >
+      <source src={file(`${name}.webm`)} type='video/webm; codecs="vp9"' />
+      <source src={file(`${name}.mp4`)} type="video/mp4" />
+    </video>
+  );
+}
+
 // The intro sphere: its loop, placed and clipped exactly as the 3D canvas would show it.
 // Ordinary opaque video blended into the page (see .sphere), so it plays smoothly
 // without a GPU and in every browser. No tilt: redrawing a window-sized video at an
@@ -77,21 +111,7 @@ export function RecordedSphere({ theme }) {
             decoding="async"
           />
         ) : (
-          <video
-            key={name}
-            className={styles.media}
-            poster={file(`${name}.webp`)}
-            width={width}
-            height={height}
-            autoPlay
-            loop
-            muted
-            playsInline
-            disablePictureInPicture
-          >
-            <source src={file(`${name}.webm`)} type='video/webm; codecs="vp9"' />
-            <source src={file(`${name}.mp4`)} type="video/mp4" />
-          </video>
+          <SphereVideo key={name} name={name} width={width} height={height} />
         )}
       </div>
     </div>

@@ -16,6 +16,27 @@ test('removed routes show the 404 page', async ({ page }) => {
   }
 });
 
+test('the 404 page leads on to every demo', async ({ page }) => {
+  await page.goto('/uses');
+  const demos = page.getByRole('list', { name: 'Demos' }).getByRole('link');
+  await expect(demos).toHaveCount(5);
+  await demos.filter({ hasText: 'Clipper' }).click();
+  await expect(page).toHaveURL(/\/demo\/clipper/);
+  await expect(page.getByTestId('clipper-desktop')).toBeVisible({ timeout: 15000 });
+});
+
+test('the phone menu marks the section, and Esc closes it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.locator('#project-1').evaluate(el => el.scrollIntoView({ behavior: 'instant' }));
+  const button = page.getByRole('button', { name: 'Menu' });
+  await button.click();
+  await expect(page.getByRole('link', { name: 'Projects', exact: true })).toHaveAttribute('aria-current', 'page');
+  await page.keyboard.press('Escape');
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  await expect(button).toBeFocused();
+});
+
 test('theme persists', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('html')).toHaveClass(/light/);

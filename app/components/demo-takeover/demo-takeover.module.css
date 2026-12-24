@@ -317,3 +317,8 @@
 .takeover:not([data-phase='open']) [data-frame] {
   will-change: transform;
 }
+
+/* In the window's corner: a ring outside the button was cut off by the window's edges */
+.close:focus-visible {
+  outline-offset: -6px;
+}

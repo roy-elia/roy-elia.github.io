@@ -21,7 +21,7 @@ import {
   Vector2,
 } from 'three';
 import { media } from '~/utils/style';
-import { CANVAS_HEIGHT_FACTOR, sphereLayout } from './sphere-layout';
+import { CANVAS_HEIGHT_FACTOR, sphereBottom, sphereLayout } from './sphere-layout';
 import { createFrameWatchdog } from '~/utils/render-tier';
 import { cleanRenderer, cleanScene, removeLights, createRenderer } from '~/utils/three';
 import fragmentShader from './displacement-sphere-fragment.glsl?raw';
@@ -62,8 +62,20 @@ export const DisplacementSphere = props => {
   const geometry = useRef();
   const sphere = useRef();
   const reduceMotion = useReducedMotion();
-  const isInViewport = useInViewport(canvasRef);
   const windowSize = useWindowSize();
+  // On screen means the sphere, not its canvas, which is empty well below it on a phone
+  // (the first render has no window size yet)
+  const empty = capture || !windowSize.width
+    ? 0
+    : CANVAS_HEIGHT_FACTOR -
+      Math.min(
+        sphereBottom({ ...windowSize, ...SPHERE_CAMERA, desktop: SPHERE_DESKTOP }),
+        // Faded out by then (displacement-sphere.module.css)
+        window.CSS?.supports?.('animation-timeline: scroll()') ? 0.92 : Infinity
+      );
+  const isInViewport = useInViewport(canvasRef, false, {
+    rootMargin: `${-Math.round(empty * 100)}% 0px 0px 0px`,
+  });
   const rotationX = useSpring(0, springConfig);
   const rotationY = useSpring(0, springConfig);
   // A demo or a dive owns the window: the intro sphere pauses like every other scene

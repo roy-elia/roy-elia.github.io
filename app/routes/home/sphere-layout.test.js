@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sphereLayout } from './sphere-layout';
+import { sphereBottom, sphereLayout } from './sphere-layout';
 
 const base = { fov: 54, z: 52, desktop: { x: 22, y: 16 } };
 // The sphere's visible width in window widths, and how far its left edge sits from the
@@ -41,5 +41,20 @@ describe('sphereLayout', () => {
   it('never grows past full size or shrinks to a dot', () => {
     expect(sphereLayout({ width: 3840, height: 1000, ...base }).scale).toBe(1);
     expect(sphereLayout({ width: 200, height: 2000, ...base }).scale).toBe(0.3);
+  });
+});
+
+describe('sphereBottom', () => {
+  // [window, lowest drawn row in window heights, measured in Chrome]
+  it.each([
+    [[320, 568], 0.617],
+    [[390, 844], 0.57],
+    [[820, 1180], 0.678],
+    [[1024, 768], 0.997],
+    [[1440, 900], 1.04],
+  ])('%j: below the drawn sphere, and not far below', ([width, height], drawn) => {
+    const bottom = sphereBottom({ width, height, ...base });
+    expect(bottom).toBeGreaterThan(drawn + 0.08);
+    expect(bottom).toBeLessThan(drawn + 0.16);
   });
 });

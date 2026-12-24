@@ -11,9 +11,25 @@
     opacity: 1;
   }
 
+  /* Its canvas runs on under the first project, where the flames' tips hung over the devices:
+     the sphere leaves with the intro (displacement-sphere.jsx stops drawing it by then) */
+  @supports (animation-timeline: scroll()) {
+    animation: sphereLeave linear forwards;
+    /* root: an open demo locks the page, which makes the body the nearest scroller, and one
+       that never scrolls: the sphere came back over the devices */
+    animation-timeline: scroll(root);
+    animation-range: 45vh 90vh;
+  }
+
   /* On a light page the full-strength green sphere sits under the heading (on phones,
      right behind it): keep it as a soft backdrop so the text stays easy to read */
   [data-theme='light'] &[data-visible='true'] {
     opacity: 0.55;
+  }
+}
+
+@keyframes sphereLeave {
+  to {
+    opacity: 0;
   }
 }

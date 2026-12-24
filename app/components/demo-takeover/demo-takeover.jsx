@@ -1211,6 +1211,24 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onNext, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project?.id]);
 
+  // A demo reached without the zoom (a link, Next) still closes with it: its laptop gets the
+  // demo's first view too, or its own picture showed under the closing demo
+  useEffect(() => {
+    if (phase !== 'open' || !fills || !shownId) return;
+    let timer;
+    const prepare = () => {
+      syncHandle();
+      const { handle } = run.current;
+      if (handle?.isReady()) {
+        handle.prepareStill(screenStillFor({ id: shownId }, true))?.catch(() => {});
+      } else {
+        timer = setTimeout(prepare, 500);
+      }
+    };
+    timer = setTimeout(prepare, 500);
+    return () => clearTimeout(timer);
+  }, [fills, phase, shownId, syncHandle]);
+
   // The first frame of an opening is drawn before it paints
   useClientLayoutEffect(() => {
     if (phase === 'opening' && progress.get() === 0) draw(0);

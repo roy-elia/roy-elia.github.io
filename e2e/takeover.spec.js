@@ -590,10 +590,15 @@ test('no home scene draws while a demo is open, the intro sphere included', asyn
   const before = await draws();
   await page.waitForTimeout(1000);
   expect(await draws()).toEqual(before);
+  // It left with the intro, and stays away while a demo locks the page
+  const opacity = () => page.locator('#intro canvas').evaluate(el => Number(getComputedStyle(el).opacity));
+  await expect.poll(opacity).toBe(0);
 
-  // And it comes back after the close
+  // And it comes back after the close, at the top of the page
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await expect.poll(opacity).toBeGreaterThan(0.5);
   const after = await draws();
   await expect.poll(async () => (await draws()).sphere).toBeGreaterThan(after.sphere);
 });
