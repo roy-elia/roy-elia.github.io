@@ -29,7 +29,7 @@ export const projects = [
     category: 'Agents',
     title: 'AlcarazAttack AI pipeline',
     description:
-      'A 5-agent LangGraph pipeline that makes tennis Shorts. Nothing is published until I approve that exact video in Telegram.',
+      'Five AI agents make Shorts for my tennis YouTube channel. Nothing is published until I approve that exact video in Telegram.',
     device: 'laptop-phone',
     stack: ['Python', 'LangGraph', 'Qwen2.5-VL', 'Telegram'],
     links: [
@@ -62,7 +62,7 @@ export const projects = [
     category: 'ML',
     title: 'Chronolex',
     description:
-      'A RoBERTa model that guesses when a piece of text was written. It tells older comments from newer ones with 85%+ accuracy.',
+      'Guesses the year a Reddit comment was written, off by about 3 years on average. Built by a team of four; I made the text pipeline, backend and website.',
     device: 'laptop',
     stack: ['RoBERTa', 'FastAPI', 'Next.js'],
     links: [
@@ -77,7 +77,7 @@ export const projects = [
     category: 'Clipboard',
     title: 'Clipper',
     description:
-      'A Mac clipboard manager with pinboards and Paste Stack, and a local MCP server with 11 tools for Claude.',
+      'A Mac app that keeps everything you copy, so you can find it later. Claude can search it too.',
     device: 'laptop',
     stack: ['Swift', 'macOS', 'MCP'],
     links: [{ label: 'Code', href: 'https://github.com/roy-elia/clipper' }],
