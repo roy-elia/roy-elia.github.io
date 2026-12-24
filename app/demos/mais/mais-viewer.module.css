@@ -328,13 +328,21 @@
   transition: opacity 400ms ease;
 }
 
+/* The site fades its own headline in as it loads: the still, the same picture, holds until
+   that is done, then the frame comes up over it. Shown at once, the headline read double */
 .live[data-status='ready'] {
   .frame {
     opacity: 1;
+    transition-delay: 900ms;
   }
 
   .poster {
     opacity: 0;
+    transition: opacity 1ms linear 1300ms;
+  }
+
+  .loading {
+    visibility: hidden;
   }
 }
 

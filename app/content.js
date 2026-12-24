@@ -70,7 +70,7 @@ export const projects = [
       { label: 'Code', href: 'https://github.com/roy-elia/chronolex' },
     ],
     simulated: false,
-    note: 'The live site, running inside the laptop screen. Copy the sample below, then paste it in the site’s demo box.',
+    note: 'The live site. Copy the sample, then paste it in the site’s demo box.',
   },
   {
     id: 'clipper',

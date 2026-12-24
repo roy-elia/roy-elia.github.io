@@ -143,3 +143,20 @@ test('on a PC the tour says Shift, Ctrl and Alt, and those keys open the wheels'
   await page.keyboard.up('Alt');
   await page.mouse.up();
 });
+
+for (const [key, name] of [['Shift', 'Convert'], ['Meta', 'Tools'], ['Control', 'Actions']]) {
+  test(`${key} held before the drag begins opens ${name}`, async ({ page }) => {
+    await asComputer(page, 'MacIntel', 'macOS');
+    await page.goto('/demo/iris');
+    const aurora = page.locator('[data-file="aurora"]').first();
+    await aurora.waitFor();
+    const from = await center(aurora);
+    await page.mouse.move(from.x, from.y);
+    await page.keyboard.down(key);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 60, from.y + 60, { steps: 6 });
+    await expect(page.locator('[data-coach="wheel"]')).toHaveAttribute('aria-label', new RegExp(name));
+    await page.mouse.up();
+    await page.keyboard.up(key);
+  });
+}

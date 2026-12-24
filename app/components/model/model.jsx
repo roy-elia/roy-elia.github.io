@@ -37,11 +37,10 @@ import { classes, cssProps, numToMs } from '~/utils/style';
 import {
   cleanRenderer,
   cleanScene,
-  loadScreenTexture,
-  modelLoader,
   removeLights,
   createRenderer,
 } from '~/utils/three';
+import { loadScreenTexture, modelLoader } from '~/utils/three-loaders';
 import {
   canRender,
   countRender,
@@ -1178,10 +1177,15 @@ export const Model = forwardRef(function Model(
 
   // Handle window resize
   useEffect(() => {
+    // The size last drawn here: a phone's address bar fires resize without changing it
+    let drawn = '';
+    let deferred;
     const handleResize = () => {
+      cancelIdle(deferred);
       if (!container.current) return;
 
       if (dive.current) {
+        drawn = '';
         fitDiveViewport();
         drawDive();
         return;
@@ -1193,6 +1197,7 @@ export const Model = forwardRef(function Model(
       // buffer clears it: the device vanished from under the closing demo and popped back
       // once it was gone. Fit the box and the camera only; the buffer follows afterwards.
       if (!canRender(sceneId)) {
+        drawn = '';
         const { style } = renderer.current.domElement;
         style.width = `${clientWidth}px`;
         style.height = `${clientHeight}px`;
@@ -1204,6 +1209,28 @@ export const Model = forwardRef(function Model(
       }
 
       // A window moved to another display changes the device pixel ratio
+      const size = `${clientWidth} ${clientHeight} ${window.devicePixelRatio}`;
+      if (size === drawn) return;
+      // All the scenes redrawing on one frame blocked it: those off screen each wait for
+      // an idle moment, keeping their last picture until then
+      const box = container.current.getBoundingClientRect();
+      if (drawn && (box.bottom <= 0 || box.top >= window.innerHeight)) {
+        drawn = 'stale';
+        deferred = onIdle(redraw);
+        return;
+      }
+      redraw();
+    };
+
+    const redraw = () => {
+      if (!container.current) return;
+      // A demo or a dive took over meanwhile
+      if (dive.current || !canRender(sceneId)) {
+        handleResize();
+        return;
+      }
+      const { clientWidth, clientHeight } = container.current;
+      drawn = `${clientWidth} ${clientHeight} ${window.devicePixelRatio}`;
       sizeRenderer(renderer.current, clientWidth, clientHeight);
       camera.current.aspect = clientWidth / clientHeight;
       camera.current.updateProjectionMatrix();
@@ -1243,6 +1270,7 @@ export const Model = forwardRef(function Model(
     return () => {
       clearTimeout(snapTimer);
       cancelAnimationFrame(resizeFrame);
+      cancelIdle(deferred);
       layoutObserver.disconnect();
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', handleResize);

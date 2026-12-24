@@ -46,6 +46,18 @@ export const Navbar = () => {
     };
   }, []);
 
+  // Esc closes the menu and leaves the focus on its button
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = event => {
+      if (event.key !== 'Escape') return;
+      setMenuOpen(false);
+      document.querySelector('[aria-label="Menu"]')?.focus();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [menuOpen]);
+
   // The marker follows the reader, not only the last click
   useEffect(() => {
     if (location.pathname !== '/') return;

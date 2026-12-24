@@ -1198,7 +1198,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
   }, [state.panel]);
   // A phone's last tip sits under the screen, over nothing, and taking it out would move the page
   useLastTip({ on: active && coach?.index === -1 && !narrow, area: desktopRef, onGone: () => setTourOver(true) });
-  const measured = useCoachLayout({ on: active && !shelfRising, coach, root, desktop: desktopRef, card: coachRef, keep: '[data-coach-keep]', busy: COACH_BUSY });
+  const measured = useCoachLayout({ on: active && !shelfRising, coach, root, desktop: desktopRef, card: coachRef, keep: '[data-coach-keep]', busy: COACH_BUSY, idleMs: 200 });
   // From the shelf's very first frame: the last measure is still there then
   const layout = shelfRising ? null : measured;
   // When the coach points at a card, the shelf selects that card too, so one card stands out, not two

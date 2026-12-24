@@ -23,6 +23,17 @@
   opacity: 0;
   animation: recordedSphereIn 1.4s var(--bezierFastoutSlowin) forwards;
 
+  /* Leaves with the intro, as the live one does (displacement-sphere.module.css) */
+  @supports (animation-timeline: scroll()) {
+    animation:
+      recordedSphereIn 1.4s var(--bezierFastoutSlowin) forwards,
+      recordedSphereLeave linear forwards;
+    /* root: an open demo locks the page, which makes the body the nearest scroller, and one
+       that never scrolls: the sphere came back over the devices */
+    animation-timeline: auto, scroll(root);
+    animation-range: normal, 45vh 90vh;
+  }
+
   @supports (overflow: clip) {
     overflow: clip;
   }
@@ -79,5 +90,11 @@
 @media (--mediaReduceMotion) {
   .deviceTilt {
     transform: none;
+  }
+}
+
+@keyframes recordedSphereLeave {
+  to {
+    opacity: 0;
   }
 }

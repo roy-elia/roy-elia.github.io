@@ -45,7 +45,11 @@ export function useWindowSize() {
 
   useEffect(() => {
     const handleResize = () => {
-      setWindowSize(getSize());
+      const next = getSize();
+      // A phone's address bar sliding away fires resize with the same size: nothing to render
+      setWindowSize(prev =>
+        prev.width === next.width && prev.height === next.height ? prev : next
+      );
     };
 
     window.addEventListener('resize', handleResize);

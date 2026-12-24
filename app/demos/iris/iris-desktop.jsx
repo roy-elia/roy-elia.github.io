@@ -892,7 +892,8 @@ export function IrisDesktop({
     const point = toScreen(event);
     state.last = point;
     const distance = Math.hypot(point.x - state.start.x, point.y - state.start.y);
-    if (!state.active && distance > 5) activate(state, point);
+    const began = !state.active && distance > 5;
+    if (began) activate(state, point);
     if (!state.active) return;
     setGhost({ ids: state.ids, x: point.x, y: point.y, mouse: !state.touch });
     setPointer(point);
@@ -901,6 +902,25 @@ export function IrisDesktop({
       setWheel(current => current && { ...current, guard: null });
     }
     if (state.escaped || live.current.wheel) return;
+    // A key already down as the drag began never fires again: its wheel opens now. Convert's
+    // opened whatever the key was
+    const early =
+      began &&
+      !state.touch &&
+      [
+        ['Shift', event.shiftKey],
+        ['Meta', event.metaKey],
+        ['Control', event.ctrlKey],
+        ['Alt', event.altKey],
+      ].find(([key, down]) => down && keyKind(key));
+    if (early) {
+      const id = keyKind(early[0]);
+      keys.current.held.add(id);
+      kindRef.current = id;
+      onWheelKind(id);
+      openWheel(state.ids, point, 'drag', 'key');
+      return;
+    }
     if (state.touch) {
       // The hold ring follows the finger; a longer move opens the wheel at once
       setHold(current => current && { ...current, x: point.x, y: point.y });

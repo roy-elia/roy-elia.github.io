@@ -465,3 +465,26 @@ test('every media request carries its file version', async ({ page }) => {
   }
   expect(urls.filter(url => !/\?v=[0-9a-f]{8}$/.test(url))).toEqual([]);
 });
+
+// Its canvas is taller than its picture: below that it drew nothing, 60 times a second
+for (const [name, viewport] of [['phone', { width: 390, height: 844 }], ['laptop', { width: 1440, height: 900 }]]) {
+  test(`the intro sphere stops once it has left the screen (${name})`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.addInitScript(() => {
+      window.__perfProbe = true;
+    });
+    await page.goto('/');
+    const drawn = async () => {
+      const count = () => page.evaluate(() => window.__renderCounts?.['intro-sphere'] ?? 0);
+      const before = await count();
+      await page.waitForTimeout(500);
+      return (await count()) - before;
+    };
+    await expect.poll(drawn, { timeout: 15000 }).toBeGreaterThan(0);
+    await page.evaluate(() => window.scrollTo({ top: window.innerHeight, behavior: 'instant' }));
+    await page.waitForTimeout(400);
+    expect(await drawn()).toBe(0);
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await expect.poll(drawn).toBeGreaterThan(0);
+  });
+}

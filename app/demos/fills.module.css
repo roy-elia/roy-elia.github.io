@@ -5,7 +5,7 @@
 
 /* The header's height, and the room its title and its Next and Close take at each end */
 .viewer {
-  --bar: 57px;
+  --bar: 65px;
   --bar-start: 184px;
   --bar-end: 150px;
 

@@ -10,6 +10,8 @@ import { TelegramChat } from './telegram-chat';
 import styles from './pipeline-demo.module.css';
 
 const RUN_STEP_MS = 1150;
+// A visitor who picked a stage is reading it
+const READ_STEP_MS = 3400;
 
 const reducedMotion = () =>
   typeof window !== 'undefined' &&
@@ -83,7 +85,7 @@ export default function PipelineDemo({ active = true }) {
         setArrived(true);
         setStepping(false);
       } else setRunStep(runStep + 1);
-    }, RUN_STEP_MS);
+    }, stepping ? READ_STEP_MS : RUN_STEP_MS);
     return () => clearTimeout(timer);
   }, [active, arrived, autoplay, stepping, runStep]);
 

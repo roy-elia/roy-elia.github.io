@@ -135,7 +135,7 @@
 
   /* No ring when focus came back here after a demo was closed with the mouse */
   &:focus-visible:not([data-quiet-focus]) {
-    outline: 3px solid var(--accent);
+    outline: 3px solid var(--primary);
     outline-offset: 4px;
     border-radius: 12px;
   }
@@ -296,6 +296,11 @@
   opacity: 0;
   transition: opacity 400ms ease 1000ms;
 
+  /* Unseen, the bar holds still: every project had one running from the first load */
+  &:not([data-visible='true']) > * {
+    animation-play-state: paused;
+  }
+
   &[data-visible='true'] {
     opacity: 1;
   }
@@ -416,7 +421,7 @@
   top: 5%;
   display: flex;
   justify-content: center;
-  color: color-mix(in lab, var(--text) 16%, transparent);
+  color: color-mix(in lab, var(--text) 34%, transparent);
   font-size: clamp(64px, 8.4vw, 148px);
   font-weight: var(--fontWeightBold);
   letter-spacing: -0.03em;
@@ -428,6 +433,7 @@
   /* Centred over the laptop, which sits left of the phone in the pair */
   &[data-device='laptop-phone'] {
     --categoryCentre: 42%;
+    top: 8%;
   }
 
   /* Small enough that the longest word (Commerce), and its wider scramble glyphs, fit
