@@ -41,6 +41,8 @@ const COMPACT_PT = 340;
 // after the pointer rests this long
 const OPEN_AFTER = 26;
 const REST_MS = 520;
+// A finger held still on a file opens the wheel after this long; a ring fills round the finger meanwhile
+const HOLD_MS = 650;
 // Letting go of the wheel's key closes it after this grace, unless the pointer is over it
 const GRACE_MS = 180;
 const JOB_MS = 900;
@@ -123,16 +125,8 @@ function sampleMetadata(name) {
   return { isImage, dateTaken: photo ? '2026:08:14 18:32:10' : '', fields };
 }
 
-function useClock() {
-  const [now, setNow] = useState(null);
-  useEffect(() => {
-    setNow(new Date());
-    const id = setInterval(() => setNow(new Date()), 30_000);
-    return () => clearInterval(id);
-  }, []);
-  if (!now) return '';
-  return now.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-}
+// The menu-bar clock is frozen at Apple's 9:41, as in the other demos' status bars (device-status.jsx)
+const CLOCK = 'Mon 9:41 AM';
 
 /**
  * A Mac screen with a Finder window of sample files and Iris in the menu bar. Drag a file
@@ -154,6 +148,8 @@ export function IrisDesktop({
   touch = false,
   // The tour's tips are up: they already name the keys, so the drag's own key reminder stays away
   tipsOn = false,
+  // Nothing has been dragged yet: aurora.png bobs a little, to say a file here can be picked up
+  nudge = false,
 }) {
   // The wheel keys for this computer (Mac or PC), read by the key listeners without re-binding them
   const keymapRef = useRef(keymap);
@@ -192,7 +188,11 @@ export function IrisDesktop({
   const contextAt = useRef(-Infinity);
   const [menuOpen, setMenuOpen] = useState(false);
   const [dropHover, setDropHover] = useState(false);
-  const clock = useClock();
+  // A finger pressing a file: where, so a ring can fill round it until the wheel opens ({ x, y, key })
+  const [hold, setHold] = useState(null);
+  // Until the first drag, aurora.png (the tour's first file) bobs a little to say it can be picked up
+  const [dragged, setDragged] = useState(false);
+  const clock = CLOCK;
   kindRef.current = wheelKind;
 
   // The screen's size decides the scale of everything on it
@@ -211,7 +211,10 @@ export function IrisDesktop({
   const later = (fn, ms) => timers.current.push(setTimeout(fn, ms));
 
   const compact = size.w < 560;
-  const u = size.h / (compact ? COMPACT_PT : SCREEN_PT);
+  // A portrait screen (phones, upright iPads) is taller than the 16:10 laptop: there the scale follows its
+  // width, down to this narrowest shape the layout keeps, and the extra height is room for the wheel
+  const PT = compact ? COMPACT_PT : SCREEN_PT;
+  const u = Math.min(size.h / PT, size.w / (PT * (compact ? 1.2 : 1.15)));
   const minLabel = compact ? 8.5 : 10;
   const diameter = wheelDiameter(u, size.w, size.h - 24 * u, minLabel);
   const s = diameter / DESIGN;
@@ -460,9 +463,10 @@ export function IrisDesktop({
     clip.current = sources.map(file => file.id);
     const mod = keymap.os === 'mac' ? '⌘V' : 'Ctrl+V';
     showToast({
-      text: `Copied ${label(sources)} — ${mod} pastes ${
-        sources.length > 1 ? 'them' : 'it'
-      } here`,
+      // A phone has no paste key to name
+      text: touch
+        ? `Copied ${label(sources)}`
+        : `Copied ${label(sources)} — ${mod} pastes ${sources.length > 1 ? 'them' : 'it'} here`,
     });
     refocus(sources[0].id);
   };
@@ -719,6 +723,8 @@ export function IrisDesktop({
     const cancel = () => {
       if (!drag.current) return;
       clearTimeout(drag.current.rest);
+      clearTimeout(drag.current.hold);
+      setHold(null);
       drag.current = null;
       setGhost(null);
       live.current.closeWheel();
@@ -733,7 +739,7 @@ export function IrisDesktop({
     keyboard.current = false;
     suppressClick.current = false;
     const point = toScreen(event);
-    drag.current = {
+    const state = {
       id: file.id,
       start: point,
       last: point,
@@ -741,8 +747,37 @@ export function IrisDesktop({
       pointerId: event.pointerId,
       touch: event.pointerType !== 'mouse',
     };
+    drag.current = state;
     event.currentTarget.setPointerCapture?.(event.pointerId);
+    // A finger has no keys to hold: holding it still opens the wheel, with a ring filling round it meanwhile
+    if (state.touch) {
+      setHold({ x: point.x, y: point.y, key: event.pointerId + ':' + performance.now() });
+      state.hold = setTimeout(() => {
+        if (drag.current !== state || state.escaped || live.current.wheel) return;
+        live.current.activate(state, state.last);
+        live.current.openWheel(state.ids, state.last, 'drag', 'auto');
+        setHold(null);
+      }, HOLD_MS);
+    }
   };
+
+  // The press becomes a drag: the selection (or this file alone) follows the pointer
+  const activate = (state, point) => {
+    if (state.active) return;
+    state.active = true;
+    // Dragging a selected file drags the whole selection, as in Finder
+    state.ids = selected.includes(state.id)
+      ? sorted.filter(file => selected.includes(file.id)).map(file => file.id)
+      : [state.id];
+    setSelected(state.ids);
+    setDragged(true);
+    keys.current = { held: new Set(), released: false, grace: null };
+    if (wheel) setWheel(null);
+    setGhost({ ids: state.ids, x: point.x, y: point.y, mouse: !state.touch });
+    setPointer(point);
+  };
+  // The hold timer reads this render's selection, not the one its press started in
+  live.current.activate = activate;
 
   const onFilePointerMove = event => {
     const state = drag.current;
@@ -750,22 +785,19 @@ export function IrisDesktop({
     const point = toScreen(event);
     state.last = point;
     const distance = Math.hypot(point.x - state.start.x, point.y - state.start.y);
-    if (!state.active && distance > 5) {
-      state.active = true;
-      // Dragging a selected file drags the whole selection, as in Finder
-      state.ids = selected.includes(state.id)
-        ? sorted.filter(file => selected.includes(file.id)).map(file => file.id)
-        : [state.id];
-      setSelected(state.ids);
-      keys.current = { held: new Set(), released: false, grace: null };
-      if (wheel) setWheel(null);
-    }
+    if (!state.active && distance > 5) activate(state, point);
     if (!state.active) return;
     setGhost({ ids: state.ids, x: point.x, y: point.y, mouse: !state.touch });
     setPointer(point);
     if (state.escaped || live.current.wheel) return;
     if (state.touch) {
-      if (distance > OPEN_AFTER) openWheel(state.ids, point, 'drag', 'auto');
+      // The hold ring follows the finger; a longer move opens the wheel at once
+      setHold(current => current && { ...current, x: point.x, y: point.y });
+      if (distance > OPEN_AFTER) {
+        clearTimeout(state.hold);
+        setHold(null);
+        openWheel(state.ids, point, 'drag', 'auto');
+      }
       return;
     }
     // No key yet: a pointer that rests opens the wheel picked above the screen
@@ -782,6 +814,8 @@ export function IrisDesktop({
     if (!state || (event && state.pointerId !== event.pointerId)) return;
     drag.current = null;
     clearTimeout(state.rest);
+    clearTimeout(state.hold);
+    setHold(null);
     clearTimeout(keys.current.grace);
     if (!state.active) return;
     suppressClick.current = true;
@@ -890,6 +924,8 @@ export function IrisDesktop({
   const onFileContextMenu = (event, file) => {
     event.preventDefault();
     event.stopPropagation();
+    // A finger's long press is the hold that opens the drag wheel, not a right-click
+    if (drag.current?.touch) return;
     contextAt.current = performance.now();
     if (job || modal || drag.current?.active) return;
     drag.current = null;
@@ -1100,6 +1136,20 @@ export function IrisDesktop({
     );
   };
 
+  // The wheel's "again for more" pill: under the wheel; above it when there is room there and not below; when
+  // neither has room (a short screen), as low as the screen allows, never up over the menu bar
+  const moreAt = (() => {
+    if (!wheel) return { above: false, shift: 0 };
+    const pill = 26;
+    const room = size.h - 6 - (wheel.y + diameter / 2 + 10 + pill);
+    const above = room < 0 && wheel.y - diameter / 2 - 10 - pill >= 24 * u + 4;
+    // Pulled up over the wheel's own petals (a short phone screen): left out, the tour's tip says the same there
+    const hide = !above && room < -18;
+    return { above, hide, shift: !above && room < 0 ? Math.round(room) : 0 };
+  })();
+  // A wheel bigger than the screen (a phone in landscape) may spill over its edges rather than be cut off
+  const spill = Boolean(wheel) && diameter + 8 > Math.min(size.w, size.h - 24 * u);
+
   const panelFiles = panel ? panel.ids.map(fileById).filter(Boolean) : [];
   const busy = Boolean(job);
   const ghostFiles = ghost ? ghost.ids.map(fileById).filter(Boolean) : [];
@@ -1116,6 +1166,8 @@ export function IrisDesktop({
       data-reduced={reduced || undefined}
       data-drop-hover={dropHover || undefined}
       data-dragging={ghost ? true : undefined}
+      data-spill={spill || undefined}
+      data-touch={touch || undefined}
       style={{ '--u': `${u}px` }}
       onPointerMove={onScreenPointerMove}
       onPointerLeave={() => !drag.current && setPointer(null)}
@@ -1182,7 +1234,7 @@ export function IrisDesktop({
           </button>
           {menuOpen && (
             <div className={styles.menu} role="menu" aria-label="Iris">
-              <p className={styles.menuTitle}>Hold a key while dragging</p>
+              <p className={styles.menuTitle}>{touch ? 'Wheel for a held file' : 'Hold a key while dragging'}</p>
               {KINDS.map(kind => (
                 <button
                   key={kind.id}
@@ -1197,13 +1249,13 @@ export function IrisDesktop({
                   }}
                 >
                   <span>{kind.title} wheel</span>
-                  <kbd>{keymap[kind.id].label}</kbd>
+                  {!touch && <kbd>{keymap[kind.id].label}</kbd>}
                 </button>
               ))}
             </div>
           )}
         </span>
-        <span className={styles.menuClock} suppressHydrationWarning>
+        <span className={styles.menuClock}>
           {clock}
         </span>
       </div>
@@ -1333,6 +1385,7 @@ export function IrisDesktop({
                   data-selected={isSelected || undefined}
                   data-dragging={ghost?.ids.includes(file.id) || undefined}
                   data-fresh={file.fresh || undefined}
+                  data-nudge={(nudge && !dragged && !ghost && !wheel && !modal && file.id === 'aurora') || undefined}
                   aria-label={`${file.name}, ${formatSize(file.size)}`}
                   aria-pressed={isSelected}
                   aria-describedby="iris-file-hint"
@@ -1390,8 +1443,9 @@ export function IrisDesktop({
           title={kindTitle}
           glow={glowItem}
           turns={pageTurns}
-          more={moreHint ? moreText : null}
-          moreAbove={wheel.y + diameter / 2 + 44 > size.h}
+          more={moreHint && !moreAt.hide ? moreText : null}
+          moreAbove={moreAt.above}
+          moreShift={moreAt.shift}
           items={items}
           page={page}
           pageCount={wheelPages.length}
@@ -1416,6 +1470,21 @@ export function IrisDesktop({
           onFocusPetal={setFocused}
           onTurnPage={turnPage}
         />
+      )}
+
+      {hold && !wheel && (
+        // A finger holding a file: the ring fills until the wheel opens under it
+        <svg
+          key={hold.key}
+          className={styles.hold}
+          style={{ left: hold.x, top: hold.y, '--hold': `${HOLD_MS}ms` }}
+          viewBox="0 0 48 48"
+          aria-hidden
+          data-testid="iris-hold"
+        >
+          <circle cx="24" cy="24" r="20" className={styles.holdTrack} />
+          <circle cx="24" cy="24" r="20" className={styles.holdFill} pathLength="1" transform="rotate(-90 24 24)" />
+        </svg>
       )}
 
       {ghost && ghostFiles.length > 0 && (

@@ -62,6 +62,7 @@ export const IrisWheel = forwardRef(function IrisWheel(
     turns = 0,
     more,
     moreAbove,
+    moreShift = 0,
     style,
   },
   ref
@@ -319,7 +320,12 @@ export const IrisWheel = forwardRef(function IrisWheel(
 
       {/* The tour's reminder that this wheel has another page, on the wheel itself where the eye already is */}
       {more && pageCount > 1 && (
-        <p className={styles.more} data-above={moreAbove || undefined} aria-hidden>
+        <p
+          className={styles.more}
+          data-above={moreAbove || undefined}
+          style={moreShift ? { '--shift': `${moreShift}px` } : undefined}
+          aria-hidden
+        >
           {withKeys(more)}
         </p>
       )}

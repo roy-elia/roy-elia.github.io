@@ -1972,3 +1972,89 @@ button.page {
 .desktop[data-compact] .lookWave {
   height: calc(90 * var(--u));
 }
+
+/* A wheel bigger than the screen spills over its edges instead of being cut off (iris-demo.module.css lets the
+   screen show it); the screen's own corners stay round */
+.desktop[data-spill] {
+  overflow: visible;
+}
+
+.desktop[data-spill] > .wallpaper,
+.desktop[data-spill] {
+  border-radius: inherit;
+}
+
+/* A finger holding a file: a ring fills round it until the wheel opens */
+.hold {
+  position: absolute;
+  z-index: 7;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  pointer-events: none;
+  animation: holdIn 120ms ease-out both;
+}
+
+.holdTrack {
+  fill: rgb(255 255 255 / 0.28);
+  stroke: rgb(29 29 31 / 0.18);
+  stroke-width: 3;
+}
+
+.holdFill {
+  fill: none;
+  stroke: var(--brand);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: holdFill var(--hold) linear forwards;
+}
+
+@keyframes holdIn {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
+@keyframes holdFill {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Before the first drag: aurora.png lifts a little now and then, as a file does when picked up */
+.file[data-nudge] .icon {
+  animation: nudge 2.8s ease-in-out 1.2s infinite;
+}
+
+@keyframes nudge {
+  0%,
+  62%,
+  100% {
+    transform: none;
+  }
+
+  72% {
+    transform: translateY(calc(-5 * var(--u))) rotate(-4deg);
+  }
+
+  82% {
+    transform: translateY(calc(-2 * var(--u))) rotate(2deg);
+  }
+}
+
+.desktop[data-reduced] .file[data-nudge] .icon {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .file[data-nudge] .icon {
+    animation: none;
+  }
+
+  .hold {
+    animation: none;
+  }
+}

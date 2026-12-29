@@ -277,7 +277,7 @@
 .more {
   position: absolute;
   left: 50%;
-  top: calc(50% + var(--d) / 2 + 10px);
+  top: calc(50% + var(--d) / 2 + 10px + var(--shift, 0px));
   margin: 0;
   padding: 4px 10px;
   white-space: nowrap;
