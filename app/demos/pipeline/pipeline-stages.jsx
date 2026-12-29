@@ -36,7 +36,8 @@ function stateOf(index, { phase, reason, running, runStep }) {
   }
   if (phase === 'publishing') return 'active';
   if (phase === 'published') return 'done';
-  if (phase === 'failed') return 'failed';
+  // The fail-closed check doing its job, not a crash: drawn as a safety stop
+  if (phase === 'failed') return 'stopped';
   if (phase === 'rejected') return 'blocked';
   return 'todo';
 }
@@ -62,8 +63,8 @@ function statusOf({ phase, step, reason, running, runStep }) {
       return ['Published', 'to YouTube and recorded in the publish ledger.'];
     case 'failed':
       return [
-        'Stopped before the upload.',
-        'If the file changes after approval, its SHA-256 no longer matches and nothing publishes.',
+        'Safety stop, as designed:',
+        'the file changed after approval, so its SHA-256 no longer matches and nothing uploads. Publishing fails closed.',
       ];
     case 'why':
       return ['Rejected:', 'the bot asks why.'];
@@ -77,27 +78,37 @@ function statusOf({ phase, step, reason, running, runStep }) {
           ]
         : ['Rejected:', 'the run ends here. Nothing was published.'];
     default:
-      return ['Waiting at Approval:', 'nothing publishes until a person taps Approve.'];
+      return [
+        'Waiting at Approval:',
+        'nothing publishes until a person taps Approve on the phone.',
+      ];
   }
 }
 
 // progress: { phase, step, reason } from the phone's TelegramChat, plus { running, runStep }
 // while the stages before Approval play
-export function PipelineStages({ progress }) {
+// onJump(index): the visitor picked a stage label
+export function PipelineStages({ progress, onJump }) {
   const routeIndex =
     !progress.running && progress.phase === 'rejected' && progress.reason?.route
       ? STAGES.findIndex(stage => stage.id === progress.reason.route)
       : -1;
   const [lead, rest] = statusOf(progress);
   const tone =
-    progress.phase === 'failed' || (progress.phase === 'rejected' && !progress.running)
+    progress.phase === 'rejected' && !progress.running
       ? 'no'
+      : progress.phase === 'failed' && !progress.running
+      ? 'safe'
       : progress.phase === 'published' && !progress.running
       ? 'ok'
       : undefined;
 
   return (
-    <div className={styles.run} style={{ '--reach': reachOf(progress) }}>
+    <div
+      className={styles.run}
+      style={{ '--reach': reachOf(progress) }}
+      data-pipeline-run
+    >
       <div className={styles.track}>
         <span className={styles.rail} aria-hidden />
         <span className={styles.fill} data-tone={tone} aria-hidden />
@@ -124,8 +135,20 @@ export function PipelineStages({ progress }) {
             const state = stateOf(index, progress);
             return (
               <li key={stage.id} className={styles.stage} data-state={state}>
-                <span className={styles.dot} aria-hidden />
-                <span className={styles.label}>{stage.label}</span>
+                <button
+                  type="button"
+                  className={styles.jump}
+                  aria-label={`${stage.label}: go to this stage`}
+                  aria-current={
+                    state === 'active' || state === 'waiting' || state === 'stopped'
+                      ? 'step'
+                      : undefined
+                  }
+                  onClick={() => onJump?.(index)}
+                >
+                  <span className={styles.dot} aria-hidden />
+                  <span className={styles.label}>{stage.label}</span>
+                </button>
               </li>
             );
           })}

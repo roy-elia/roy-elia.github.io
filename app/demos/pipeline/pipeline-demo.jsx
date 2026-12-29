@@ -35,19 +35,52 @@ export default function PipelineDemo({ active = true }) {
   // the phone. Only autoplay runs them; a visitor who takes over gets the approval at once.
   const [arrived, setArrived] = useState(false);
   const [runStep, setRunStep] = useState(0);
+  // A visitor who jumped to an earlier stage watches the run walk on from there to Approval
+  const [stepping, setStepping] = useState(false);
+  // Remounts the phone when a jump leaves a finished review behind
+  const [chatKey, setChatKey] = useState(0);
+  // Counts taps on the Publish stage before anything is approved: the phone answers
+  const [nudge, setNudge] = useState(0);
 
   useEffect(() => {
     if (!active || arrived) return undefined;
-    if (!autoplay || reducedMotion()) {
+    if ((!autoplay && !stepping) || reducedMotion()) {
       setArrived(true);
       return undefined;
     }
     const timer = setTimeout(() => {
-      if (runStep >= APPROVAL_INDEX) setArrived(true);
-      else setRunStep(runStep + 1);
+      if (runStep >= APPROVAL_INDEX) {
+        setArrived(true);
+        setStepping(false);
+      } else setRunStep(runStep + 1);
     }, RUN_STEP_MS);
     return () => clearTimeout(timer);
-  }, [active, arrived, autoplay, runStep]);
+  }, [active, arrived, autoplay, stepping, runStep]);
+
+  // A stage label was picked. The stages before Approval replay from there; Approval is the
+  // phone's review; Publish only follows an approval, so before one the phone says so.
+  const jump = index => {
+    setAutoplay(false);
+    const decided = progress.phase !== 'review' && progress.phase !== 'why';
+    if (index > APPROVAL_INDEX) {
+      if (arrived && !decided) setNudge(count => count + 1);
+      return;
+    }
+    // Leaving a finished or half-finished review behind: start the phone's review again
+    if (decided || progress.phase === 'why') {
+      setPublished(null);
+      setChatKey(key => key + 1);
+    }
+    if (index === APPROVAL_INDEX) {
+      setStepping(false);
+      setArrived(true);
+      setRunStep(APPROVAL_INDEX);
+      return;
+    }
+    setRunStep(index);
+    setArrived(false);
+    setStepping(true);
+  };
 
   const reset = () => {
     setPublished(null);
@@ -62,12 +95,16 @@ export default function PipelineDemo({ active = true }) {
   return (
     <div
       className={frames.viewer}
+      data-pipeline-viewer
       onPointerDownCapture={takeOver}
       onKeyDownCapture={takeOver}
       onWheelCapture={takeOver}
     >
-      <PipelineStages progress={{ ...progress, running: !arrived, runStep }} />
-      <div className={frames.stage}>
+      <PipelineStages
+        progress={{ ...progress, running: !arrived, runStep }}
+        onJump={jump}
+      />
+      <div className={`${frames.stage} ${styles.devices}`}>
         <figure className={frames.device} data-frame="laptop">
           <div className={frames.bezel}>
             <div className={`${frames.screen} ${styles.laptopScreen}`} data-frame-screen>
@@ -80,6 +117,8 @@ export default function PipelineDemo({ active = true }) {
           <div className={frames.bezel}>
             <div className={`${frames.screen} ${styles.phoneScreen}`} data-frame-screen>
               <TelegramChat
+                key={chatKey}
+                nudge={nudge}
                 active={active}
                 autoplay={autoplay}
                 arrived={arrived}

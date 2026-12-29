@@ -24,7 +24,11 @@ const TOAST_MS = 1400;
 // Autoplay: until the visitor touches the demo it reviews the Short by itself, in turn
 // approving it, rejecting it, and approving it when the file changed after approval, so each
 // outcome shows without a tap
-const AUTO_START_MS = 3400;
+// The review waits for the visitor: the keys show at once and nothing is tapped for them.
+// Only a visitor who has not touched the demo at all gets the run played for them, after a
+// long idle (the demo's caption says it plays on its own); any touch cancels that for good.
+const AUTO_SHOW_KEYS_MS = 2600;
+const AUTO_START_MS = 30000;
 const AUTO_PRESS_MS = 450;
 const AUTO_REASON_MS = 1500;
 const AUTO_REPLAY_MS = 6500;
@@ -47,6 +51,7 @@ export function TelegramChat({
   onPublished,
   onReset,
   onProgress,
+  nudge = 0,
 }) {
   const [phase, setPhase] = useState('review');
   const ended = phase === 'published' || phase === 'rejected' || phase === 'failed';
@@ -98,19 +103,61 @@ export function TelegramChat({
       scrollChat(keys.offsetTop + keys.offsetHeight + 12 - chat.clientHeight);
   };
 
+  // On a phone the devices stack and the page scrolls: bring the review keys into view of the
+  // page too, clear of the stage row pinned above them (the chat itself scrolls separately)
+  const revealKeys = useCallback(() => {
+    const keys = keyboardRef.current;
+    const frame = keys?.closest('[data-frame]');
+    if (!keys || !frame) return;
+    let scroller = frame.parentElement;
+    while (scroller && scroller !== document.body) {
+      const { overflowY } = getComputedStyle(scroller);
+      if (
+        /(auto|scroll)/.test(overflowY) &&
+        scroller.scrollHeight > scroller.clientHeight + 1
+      )
+        break;
+      scroller = scroller.parentElement;
+    }
+    const root =
+      !scroller || scroller === document.body ? document.scrollingElement : scroller;
+    const view =
+      root === document.scrollingElement
+        ? { top: 0, bottom: window.innerHeight }
+        : root.getBoundingClientRect();
+    const pinned = frame
+      .closest('[data-pipeline-viewer]')
+      ?.querySelector('[data-pipeline-run]');
+    const top = view.top + (pinned ? pinned.offsetHeight : 0) + 8;
+    const bottom = Math.min(view.bottom, window.innerHeight) - 24;
+    const box = keys.getBoundingClientRect();
+    let delta = 0;
+    if (box.bottom > bottom) delta = box.bottom - bottom;
+    else if (box.top < top) delta = box.top - top;
+    // Never push the top of the keys (the Approve key) above the pinned row
+    if (box.top - delta < top) delta = box.top - top;
+    if (Math.abs(delta) > 2)
+      root.scrollBy({ top: delta, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  }, []);
+
   // Keep the newest message in view. In review the request and its keys don't fit on screen
   // together: autoplay opens on the Short playing and scrolls to the keys before it taps;
   // a visitor gets the keys straight away.
   useEffect(() => {
     const chat = chatRef.current;
-    if (!chat) return;
+    if (!chat) return undefined;
     if (phase === 'review' && keyboardRef.current) {
-      if (autoRef.current && requestRef.current)
+      if (autoRef.current && requestRef.current) {
         scrollChat(requestRef.current.offsetTop - 8);
-      else keysInView();
-      return;
+        return undefined;
+      }
+      keysInView();
+      // Once the chat has settled (and the keys have risen into place)
+      const timer = setTimeout(revealKeys, 700);
+      return () => clearTimeout(timer);
     }
     scrollChat(chat.scrollHeight);
+    return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, step, arrived]);
 
@@ -165,17 +212,28 @@ export function TelegramChat({
 
   const other = () => showToast('In this demo: Approve or Reject');
 
+  // The stage row's Publish was tapped before anything was approved: say why it waits, and
+  // point at the key that starts it
+  useEffect(() => {
+    if (!nudge || phase !== 'review' || !arrived) return;
+    showToast('Nothing publishes until you tap Approve');
+    keysInView();
+    const timer = setTimeout(revealKeys, 700);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nudge]);
+
   // Tell the stage row above the devices where the run stands
   useEffect(() => {
     onProgress?.({ phase, step, reason });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, step, reason]);
 
-  // The approval lands: a notification while autoplay runs, and the Short starts playing
-  // (once: it keeps playing, muted, through later runs)
+  // The approval lands: a notification while autoplay runs. The Short itself is a still with a
+  // play key until the visitor presses it: YouTube's player (and its scripts) load then, once,
+  // and it keeps playing, muted, through later runs.
   useEffect(() => {
     if (!arrived || !active) return undefined;
-    if (!reducedMotion()) setVideoOn(true);
     if (!autoRef.current || reducedMotion()) return undefined;
     setBanner(true);
     const timer = setTimeout(() => setBanner(false), 2600);
@@ -237,7 +295,10 @@ export function TelegramChat({
     };
     if (phase === 'review') {
       const turn = runs.current % 3;
-      at(AUTO_START_MS - 900, keysInView);
+      at(AUTO_SHOW_KEYS_MS, () => {
+        keysInView();
+        at(700, revealKeys);
+      });
       if (turn === 1) tap(AUTO_START_MS, 'reject', reject);
       else tap(AUTO_START_MS, 'approve', () => approve({ tampered: turn === 2 }));
     } else if (phase === 'why') {
@@ -320,13 +381,18 @@ export function TelegramChat({
           <div className={styles.video}>
             <img
               className={styles.videoBlur}
-              src={`https://i.ytimg.com/vi/${REVIEW.id}/hqdefault.jpg`}
+              src={`https://i.ytimg.com/vi/${REVIEW.id}/mqdefault.jpg`}
+              width="320"
+              height="180"
               alt=""
               aria-hidden
+              decoding="async"
             />
             <img
               className={styles.videoFrame}
-              src={`https://i.ytimg.com/vi/${REVIEW.id}/oar2.jpg`}
+              src={`https://i.ytimg.com/vi/${REVIEW.id}/sddefault.jpg`}
+              width="640"
+              height="480"
               alt={`The render under review: ${REVIEW.title}`}
               decoding="async"
             />
@@ -352,7 +418,15 @@ export function TelegramChat({
             <span className={styles.videoMeta} aria-hidden>
               {REVIEW.duration}
             </span>
-            {!videoReady && <span className={styles.videoPlay} aria-hidden />}
+            {!videoOn && (
+              <button
+                type="button"
+                className={styles.videoPlay}
+                aria-label={`Play the render: ${REVIEW.title}, muted`}
+                onClick={() => setVideoOn(true)}
+              />
+            )}
+            {videoOn && !videoReady && <span className={styles.videoPlay} aria-hidden />}
           </div>
           <div className={styles.text}>
             <p>{APPROVAL_TITLE}</p>
@@ -501,7 +575,7 @@ export function TelegramChat({
                   <span className={styles.stepText}>
                     <b>
                       {phase === 'failed' && index === step
-                        ? 'SHA-256 mismatch'
+                        ? 'SHA-256 mismatch: stopped on purpose'
                         : item.label}
                     </b>
                     <span>
@@ -517,7 +591,7 @@ export function TelegramChat({
             </ol>
             <p className={styles.stepsNote}>
               {phase === 'failed'
-                ? 'This run shows a file changed after approval: the check stops it before the upload, and nothing is published.'
+                ? 'The safety check working as designed: this run shows a file changed after approval, so it stops before the upload and nothing is published.'
                 : 'Any failed check stops the run before the upload: publishing fails closed.'}
             </p>
           </section>

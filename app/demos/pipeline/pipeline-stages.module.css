@@ -14,6 +14,19 @@
   width: min(100%, 760px);
 }
 
+/* On a phone the page scrolls under the stacked devices: the stage row and its line stay in
+   view above them */
+@media (max-width: 1100px) {
+  .run {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    padding-top: var(--spaceS);
+    background: color-mix(in lab, var(--background) 97%, transparent);
+    backdrop-filter: blur(10px);
+  }
+}
+
 .track {
   position: relative;
   width: 100%;
@@ -71,10 +84,38 @@
 
 .stage {
   display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+/* A stage label jumps the demo to that stage; the whole cell is the hit area */
+.jump {
+  display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--spaceS);
+  width: 100%;
   min-width: 0;
+  padding: 0 0 6px;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+
+  &:hover .label {
+    color: var(--textTitle);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  @media (pointer: coarse) {
+    min-height: 44px;
+  }
 }
 
 .dot {
@@ -105,7 +146,7 @@
   max-width: 100%;
   overflow: hidden;
   color: var(--textLight);
-  font-size: var(--fontSizeBodyXS);
+  font-size: max(var(--fontSizeBodyXS), 12px);
   font-weight: var(--fontWeightMedium);
   letter-spacing: 0.01em;
   white-space: nowrap;
@@ -169,6 +210,20 @@
   }
 }
 
+/* The fail-closed check stopping a changed file: the safety working, so neutral, not red */
+.stage[data-state='stopped'] {
+  & .dot {
+    border-color: var(--accent);
+    background: var(--background);
+    box-shadow: inset 0 0 0 2px var(--background), inset 0 0 0 6px var(--accent);
+    scale: 1.15;
+  }
+
+  & .label {
+    color: var(--textTitle);
+  }
+}
+
 .stage[data-state='blocked'] .label {
   text-decoration: line-through;
   text-decoration-color: color-mix(in lab, var(--text) 35%, transparent);
@@ -196,6 +251,10 @@
   &[data-tone='no'] b {
     color: var(--error);
   }
+
+  &[data-tone='safe'] b {
+    color: var(--accent);
+  }
 }
 
 @keyframes halo {
@@ -217,7 +276,7 @@
 
 /* Narrow: seven labels can't share the row, so only the stages that matter now keep one */
 @container (max-width: 520px) {
-  .stage:not([data-state='active'], [data-state='waiting'], [data-state='back'], [data-state='rejected'], [data-state='failed']) .label {
+  .stage:not([data-state='active'], [data-state='waiting'], [data-state='back'], [data-state='rejected'], [data-state='failed'], [data-state='stopped']) .label {
     visibility: hidden;
   }
 
