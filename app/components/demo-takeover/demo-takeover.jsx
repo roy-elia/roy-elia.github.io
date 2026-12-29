@@ -337,6 +337,9 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   const [contentShown, setContentShown] = useState(false);
   const layerRef = useRef();
   const closeRef = useRef();
+  const bodyRef = useRef();
+  // The demo's chosen view ('Live', 'Quick try', ...): the footer's note follows it
+  const [view, setView] = useState({ index: 0, label: null });
   const progress = useMotionValue(0);
   // Everything the running transition needs, kept out of React state
   const run = useRef({ phase: 'closed' });
@@ -676,10 +679,12 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         onComplete();
         return;
       }
+      let lastTick = performance.now();
       const anim = animate(progress, target, {
         duration: ms / 1000,
         ease: 'linear',
         onUpdate: value => {
+          lastTick = performance.now();
           const live = run.current;
           try {
             if (live.path === 'dive' && live.phase === 'opening') {
@@ -712,7 +717,11 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       // framer-motion runs every animation from one frame loop, and a throw in any of its
       // callbacks (anywhere on the page) stops that loop for good. Never leave the demo
       // half-open behind it: if this move has not ended well after its time, land it.
-      state.guard = setTimeout(() => {
+      // A busy main thread (a cold first open: the demo's code, the poster's decode) delays
+      // this timer and the move's frames alike, so the timer alone cannot tell a slow move
+      // from a dead loop. Before landing it, give the loop two frames to show it still runs:
+      // a live loop ticks (or completes) in them, a dead one does not.
+      const land = () => {
         const live = run.current;
         if (live.anim !== anim) return;
         console.warn(
@@ -723,7 +732,22 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
         progress.set(target);
         draw(target);
         onComplete();
-      }, ms + GUARD_MS);
+      };
+      const check = () => {
+        if (run.current.anim !== anim) return;
+        const mark = lastTick;
+        // A hidden tab draws no frames: land it after a while all the same
+        const fallback = setTimeout(land, GUARD_MS);
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            clearTimeout(fallback);
+            if (run.current.anim !== anim) return;
+            if (lastTick > mark) state.guard = setTimeout(check, GUARD_MS);
+            else land();
+          })
+        );
+      };
+      state.guard = setTimeout(check, ms + GUARD_MS);
     },
     [draw, progress]
   );
@@ -1068,10 +1092,58 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
     if (phase === 'open' && window.__takeoverProbe) exposeProbe();
   }, [exposeProbe, phase]);
 
-  // Focus moves into the demo as it opens
+  // Focus moves into the demo as it opens, and is checked again once it is open: if it is
+  // still on a control of the page behind (the trigger, or the device a second click went
+  // to), it comes in. Focus on <body> stays: a click on the demo's plain content puts it
+  // there, and Esc and Tab still reach the dialog from there.
   useEffect(() => {
-    if (phase === 'opening') closeRef.current?.focus({ preventScroll: true });
+    if (phase !== 'opening' && phase !== 'open') return;
+    const layer = layerRef.current;
+    const active = document.activeElement;
+    const outside = active && active !== document.body && !layer?.contains(active);
+    if (phase === 'opening' || outside) closeRef.current?.focus({ preventScroll: true });
   }, [phase]);
+
+  // The stage: the space between the header and the footer that a demo may fill. Its size is
+  // --stage-w and --stage-h on the body (px), so a demo can size its frames by the room it
+  // really has (100dvh counts the header, the footer note and a phone's bars too)
+  useClientLayoutEffect(() => {
+    const body = bodyRef.current;
+    if (!body || typeof ResizeObserver === 'undefined') return;
+    const set = () => {
+      body.style.setProperty('--stage-w', `${body.clientWidth}px`);
+      body.style.setProperty('--stage-h', `${body.clientHeight}px`);
+    };
+    set();
+    const observer = new ResizeObserver(set);
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, [shownId, showReal]);
+
+  // The demo's view switch (role=group, aria-label=View): which of its buttons is pressed
+  useClientLayoutEffect(() => {
+    const layer = layerRef.current;
+    if (!layer || !shownId) return;
+    const read = () => {
+      const buttons = [
+        ...layer.querySelectorAll('[role="group"][aria-label="View"] > [aria-pressed]'),
+      ];
+      const index = buttons.findIndex(button => button.getAttribute('aria-pressed') === 'true');
+      const label = index >= 0 ? buttons[index].textContent.trim() : null;
+      setView(current =>
+        current.index === index && current.label === label ? current : { index, label }
+      );
+    };
+    read();
+    const observer = new MutationObserver(read);
+    observer.observe(layer, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['aria-pressed'],
+    });
+    return () => observer.disconnect();
+  }, [shownId]);
 
   // Once open, everything outside the demo is inert (screen readers and pointers included).
   // Not while opening: a second click on the device mid-dive closes it.
@@ -1155,15 +1227,65 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
       // (requestClose ignores the trap's second call for the same Esc)
       else run.current.requestClose?.();
     };
+    // On window as well: a key that skipped the document's listeners (dispatched on window,
+    // or a listener that was mid-swap) still closes. requestClose ignores a second call.
+    const onWindowKeyDown = event => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (run.current.phase !== 'opening' && run.current.phase !== 'open') return;
+      if (escLeavesFullscreen()) return;
+      run.current.requestClose?.();
+    };
+    // Keys pressed inside an embedded page never reach this document. A same-origin page
+    // (Casa's store copies) can be listened to directly; a cross-origin one posts its own
+    // message (mais-viewer.jsx). Hooked when focus moves into the frame.
+    const hooked = new WeakSet();
+    const onFrameKeyDown = event => {
+      if (event.key !== 'Escape') return;
+      // After the page's own handlers (a store drawer closing on Esc prevents it)
+      setTimeout(() => {
+        if (event.defaultPrevented) return;
+        if (run.current.phase !== 'opening' && run.current.phase !== 'open') return;
+        if (escLeavesFullscreen()) return;
+        run.current.requestClose?.();
+      });
+    };
+    const hookFrame = () => {
+      const frame = document.activeElement;
+      if (frame?.tagName !== 'IFRAME' || !layerRef.current?.contains(frame)) return;
+      // Each page the frame loads is a new document: hook the one in it now
+      let doc = null;
+      try {
+        // Throws for a cross-origin page
+        doc = frame.contentDocument;
+      } catch {
+        return;
+      }
+      if (!doc || hooked.has(doc)) return;
+      hooked.add(doc);
+      doc.addEventListener('keydown', onFrameKeyDown);
+    };
+    const onBlur = () => setTimeout(hookFrame);
     window.addEventListener('click', onClick, true);
     document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onWindowKeyDown);
+    window.addEventListener('blur', onBlur);
     return () => {
       window.removeEventListener('click', onClick, true);
       document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onWindowKeyDown);
+      window.removeEventListener('blur', onBlur);
     };
   }, []);
 
   if (!shown) return null;
+
+  // The footer's note describes the demo's first view. Another view shows its own note
+  // (project.notes, keyed by the view's label) or none: Quick try is not the live site
+  const note = view.label && shown.notes?.[view.label]
+    ? shown.notes[view.label]
+    : view.index > 0
+      ? null
+      : shown.note;
 
   const titleId = 'demo-takeover-title';
   // A demo with device frames mounts them (still, nothing live) with the opening, so the
@@ -1174,15 +1296,23 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
   const still = LAPTOP_DEMOS.has(shown.id) ? screenStillFor(shown) : null;
   const homeStill = LAPTOP_DEMOS.has(shown.id) ? homeStillFor(shown) : null;
   const posterSources = posterFor(shown);
+  // The poster stands in while the demo's code loads (a cold Casa took 3-14 s on a slow
+  // line): once the move has landed, a quiet loading bar over it says the demo is coming
   const poster = posterSources ? (
-    <img
-      className={styles.poster}
-      src={posterSources.src}
-      srcSet={posterSources.srcSet}
-      sizes={posterSources.sizes}
-      alt=""
-      decoding="async"
-    />
+    <>
+      <img
+        className={styles.poster}
+        src={posterSources.src}
+        srcSet={posterSources.srcSet}
+        sizes={posterSources.sizes}
+        alt=""
+        decoding="async"
+      />
+      <div className={styles.loading} role="status" data-demo-loading>
+        <Loader width={32} height={4} text="" aria-hidden />
+        <span>Loading the demo…</span>
+      </div>
+    </>
   ) : (
     <Loader center />
   );
@@ -1235,7 +1365,7 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
           </Button>
         </div>
       </header>
-      <div className={styles.body}>
+      <div className={styles.body} ref={bodyRef}>
         {showReal && realClip ? (
           <Suspense fallback={null}>
             <RealVideo clip={realClip} />
@@ -1252,16 +1382,16 @@ export function DemoTakeover({ demoId, trigger = null, modelRef = null, onClose 
           </DemoErrorBoundary>
         )}
       </div>
-      {(shown.simulated || shown.note) && (
+      {(shown.simulated || note) && (
         <footer className={styles.footer}>
           {shown.simulated && (
             <Text size="s" as="span">
               Simulated demo
             </Text>
           )}
-          {shown.note && (
+          {note && (
             <Text size="s" as="span">
-              {shown.note}
+              {note}
             </Text>
           )}
         </footer>

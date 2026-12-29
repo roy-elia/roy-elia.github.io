@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
 import { Link, useParams, useRouteError } from '@remix-run/react';
 import { Loader } from '~/components/loader';
 import { projects } from '~/content';
@@ -24,12 +24,35 @@ export default function Demo() {
   const project = projects.find(item => item.id === id);
   const Component = project && demos[id];
 
+  const pageRef = useRef();
+
+  // The stage a demo may fill, as in the takeover (--stage-w, --stage-h in px): the page
+  // less the home link where that sits in the flow above the demo (phones)
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!page || typeof ResizeObserver === 'undefined') return;
+    const set = () => {
+      const home = page.querySelector('[data-demo-home]');
+      const inFlow = home && getComputedStyle(home).position !== 'fixed';
+      const used = inFlow
+        ? home.offsetHeight + parseFloat(getComputedStyle(home).marginTop || '0')
+        : 0;
+      page.style.setProperty('--stage-w', `${page.clientWidth}px`);
+      page.style.setProperty('--stage-h', `${Math.max(0, page.clientHeight - used)}px`);
+    };
+    set();
+    const observer = new ResizeObserver(set);
+    observer.observe(page);
+    return () => observer.disconnect();
+  }, []);
+
   if (!Component) {
     throw new Response(null, { status: 404, statusText: 'Not found' });
   }
 
   return (
     <div
+      ref={pageRef}
       style={{
         height: '100vh',
         minHeight: 560,
