@@ -550,3 +550,71 @@
     display: none;
   }
 }
+
+/* Phones: the site's phone layout needs a tall screen, not the laptop's 16:10 (it was shown
+   at 358 x 224 with the text shrunk to fit); the width stays the box's, so the frame is
+   laid out at that width (mais-viewer.jsx measure) and its text is native size. */
+@media (max-width: 767px) {
+  .device[data-fill] .screen.screen {
+    height: min(66dvh, 620px);
+  }
+}
+
+/* Over the frame after "Copy & go to the demo box": the site cannot be pasted into for the
+   visitor (cross-origin), so say where the paste goes. */
+.cue {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: 14px;
+  max-width: calc(100% - 24px);
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: var(--fontSizeBodyS);
+  font-weight: 500;
+  text-align: center;
+  color: var(--background);
+  background: var(--primary);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.3);
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: appear 200ms ease both;
+}
+
+.modeNote {
+  margin: 0;
+  font-size: var(--fontSizeBodyS);
+  color: var(--textLight);
+}
+
+/* Touch: a 44 px hit area on the controls this viewer draws; the look stays the same */
+@media (pointer: coarse) {
+  .mode,
+  .fullButton,
+  .fullExit,
+  .sample {
+    position: relative;
+    min-height: 44px;
+  }
+
+  .mode {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    padding-inline: 18px;
+  }
+
+  .fullButton,
+  .fullExit {
+    justify-content: center;
+    min-width: 44px;
+  }
+
+  .inline {
+    display: inline-block;
+    min-height: 44px;
+    padding-block: 12px;
+    margin-block: -12px;
+  }
+}

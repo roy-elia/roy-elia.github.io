@@ -25,6 +25,9 @@ export function QuickTry() {
   const abort = useRef(null);
   const timer = useRef(null);
   const status = useRef(null);
+  const resultRef = useRef(null);
+  // Seconds since Predict, while the model server wakes (the free host can take a minute)
+  const [elapsed, setElapsed] = useState(0);
 
   useEffect(
     () => () => {
@@ -69,6 +72,22 @@ export function QuickTry() {
   };
 
   const loading = state === 'loading';
+
+  // The site scrolls inside its window on short screens: bring a new answer into view
+  useEffect(() => {
+    if (year != null) resultRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [year]);
+
+  useEffect(() => {
+    if (!loading) return;
+    setElapsed(0);
+    const started = Date.now();
+    const tick = setInterval(
+      () => setElapsed(Math.floor((Date.now() - started) / 1000)),
+      1000
+    );
+    return () => clearInterval(tick);
+  }, [loading]);
 
   return (
     <div className={styles.page}>
@@ -124,12 +143,22 @@ export function QuickTry() {
               Predict Year
             </button>
             <span ref={status} className={styles.status} role="status" tabIndex={-1}>
-              {loading ? 'Waking the model… the first guess can take up to a minute.' : null}
+              {loading ? (
+                <>
+                  Waking the model… the first guess can take up to a minute.{' '}
+                  <span className={styles.elapsed} aria-hidden>
+                    {elapsed}s
+                  </span>
+                </>
+              ) : null}
               {state === 'too-long' ? 'Keep it under 2,000 characters.' : null}
             </span>
+            {loading ? (
+              <span className={styles.wait} aria-hidden />
+            ) : null}
 
             {year != null ? (
-              <div className={styles.result} data-state={state}>
+              <div ref={resultRef} className={styles.result} data-state={state}>
                 <span className={styles.resultLabel}>Predicted year</span>
                 <span className={styles.year} aria-live="polite">
                   {year}

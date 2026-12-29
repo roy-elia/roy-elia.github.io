@@ -16,6 +16,11 @@
 
 .browser {
   width: min(760px, 100%);
+  /* The result card must not push the frame under the caption: the site's body scrolls
+     inside the browser when the window is short */
+  display: flex;
+  flex-direction: column;
+  max-height: max(380px, calc(100dvh - 220px));
   border-radius: 12px;
   overflow: hidden;
   background: #fff;
@@ -24,6 +29,7 @@
 }
 
 .chrome {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -50,6 +56,9 @@
 }
 
 .site {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 28px 28px 32px;
   color: var(--ink);
   font-family: Geist, Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
@@ -281,6 +290,39 @@
   color: var(--muted);
 }
 
+.wait {
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #f0f0f0;
+
+  &::after {
+    content: '';
+    display: block;
+    width: 40%;
+    height: 100%;
+    border-radius: inherit;
+    background: #f59e0b;
+    animation: sweep 1.4s ease-in-out infinite;
+  }
+}
+
+.elapsed {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
 @keyframes pulse {
   to {
     opacity: 0.35;
@@ -290,6 +332,25 @@
 @media (prefers-reduced-motion: reduce) {
   .dot {
     animation: none !important;
+  }
+
+  .wait::after {
+    width: 100%;
+    animation: none;
+    opacity: 0.5;
+  }
+}
+
+/* Touch: 44 px hit areas on the chips and the Predict button (the chips look the same) */
+@media (pointer: coarse) {
+  .example {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .examples {
+    gap: 6px;
   }
 }
 
