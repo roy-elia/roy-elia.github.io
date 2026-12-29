@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './films-seen';
 
 const titles = [
   'Casa Di Lumo',

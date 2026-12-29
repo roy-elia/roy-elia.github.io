@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 // The device frames are Casa's, so the two laptop + phone demos match each other and the
 // 3D devices they grow out of
 import frames from '../casa/pdp-viewer.module.css';
+import { DemoFilm, useFilm } from '../film/demo-film';
+import { films } from '../film/films';
 import { ChannelPage } from './channel-page';
 import { CHANNEL } from './channel-data';
 import { APPROVAL_INDEX, LANDING_MS, PipelineStages } from './pipeline-stages';
@@ -19,8 +21,11 @@ const reducedMotion = () =>
 
 // The phone holds the pipeline's Telegram review; approving it publishes the Short, which
 // travels from the chat to its slot on the laptop's channel page.
-// active: false while the demo is still opening (nothing plays or loads until it lands)
-export default function PipelineDemo({ active = true }) {
+// opened: false while the demo is still opening (nothing plays or loads until it lands). Its film plays on the laptop
+// first; until that ends, both devices wait
+export default function PipelineDemo({ active: opened }) {
+  const film = useFilm('pipeline', opened);
+  const active = film.live;
   // { id, key, arriving }: the Short the phone just published; arriving while its picture is
   // on the way from the phone to the laptop
   const [published, setPublished] = useState(null);
@@ -32,7 +37,7 @@ export default function PipelineDemo({ active = true }) {
   const takeOver = event => {
     // A scroll or a tap would leave the picture landing beside its slot: land it now
     flight.land();
-    if (event.target.closest?.('[data-autoplay-toggle]')) return;
+    if (event.target.closest?.('[data-autoplay-toggle], [data-film], [data-film-button]')) return;
     setAutoplay(false);
   };
   // Where the phone's review stands, for the stage row
@@ -141,12 +146,16 @@ export default function PipelineDemo({ active = true }) {
         <figure className={frames.device} data-frame="laptop">
           <div className={frames.bezel}>
             <div className={`${frames.screen} ${styles.laptopScreen}`} data-frame-screen>
-              <ChannelPage
-                active={active}
-                phase={progress.phase}
-                step={progress.step}
-                published={published}
-              />
+              {/* Under the film, the page takes no focus or input (React 18: `inert` as a string) */}
+              <div className={styles.under} inert={film.open ? '' : undefined}>
+                <ChannelPage
+                  active={active}
+                  phase={progress.phase}
+                  step={progress.step}
+                  published={published}
+                />
+              </div>
+              <DemoFilm film={films.pipeline} title="AlcarazAttack AI pipeline" open={film.open} onDone={film.end} />
             </div>
           </div>
           <div className={frames.base} aria-hidden />
@@ -199,6 +208,9 @@ export default function PipelineDemo({ active = true }) {
             </svg>
           )}
           {autoplay ? 'Pause' : 'Play'}
+        </button>
+        <button type="button" className={frames.reset} onClick={film.start} disabled={film.open} data-film-button>
+          Film
         </button>
         <a className={frames.cta} href={CHANNEL.url} target="_blank" rel="noreferrer">
           Open {CHANNEL.handle}

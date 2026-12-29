@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test, expect } from '@playwright/test';
+import { test, expect } from './films-seen';
 
 // The site is light unless the visitor picked dark; a dark device must not change that
 test.use({ colorScheme: 'dark' });

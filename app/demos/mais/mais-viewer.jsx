@@ -5,6 +5,8 @@ import frames from '../casa/pdp-viewer.module.css';
 import fills from '../fills.module.css';
 import { screenPoints } from '../screen-points';
 import { DeviceStatus } from '../device-status';
+import { DemoFilm } from '../film/demo-film';
+import { films } from '../film/films';
 import { frameZoomSupported } from '../frame-zoom';
 
 export const LIVE_URL = 'https://mais-frontend-psi.vercel.app';
@@ -280,7 +282,8 @@ function CopySample({ onGo, compact = false }) {
   );
 }
 
-export function MaisViewer({ initialMode = 'live', QuickTry }) {
+// film: useFilm's, for the film that plays on the laptop before the site, which loads under it
+export function MaisViewer({ initialMode = 'live', QuickTry, film = null }) {
   const [mode, setMode] = useState(initialMode);
   const [status, setStatus] = useState('loading');
   const [src, setSrc] = useState(LIVE_URL);
@@ -320,7 +323,13 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
     setMode(value);
   };
 
-  const trouble = mode === 'live' && (status === 'slow' || status === 'failed');
+  const filmOpen = Boolean(film?.open);
+  const playFilm = () => {
+    choose('live');
+    film.start();
+  };
+
+  const trouble = mode === 'live' && !filmOpen && (status === 'slow' || status === 'failed');
 
   return (
     <div className={`${styles.viewer} ${fills.viewer}`}>
@@ -331,14 +340,22 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
               key={value}
               className={styles.mode}
               type="button"
-              aria-pressed={mode === value}
-              onClick={() => choose(value)}
+              aria-pressed={mode === value && !filmOpen}
+              onClick={() => {
+                film?.end();
+                choose(value);
+              }}
             >
               {label}
             </button>
           ))}
+          {film && (
+            <button className={styles.mode} type="button" aria-pressed={filmOpen} onClick={playFilm}>
+              Film
+            </button>
+          )}
         </div>
-        {mode === 'live' && (
+        {mode === 'live' && !filmOpen && (
           <button
             ref={fullButtonRef}
             className={styles.fullButton}
@@ -378,14 +395,18 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
           <div className={styles.bezel}>
             <DeviceStatus kind="laptop" />
             <div className={styles.screen} data-frame-screen>
-              <LiveSite
-                status={status}
-                onStatus={onStatus}
-                onFrameLoad={onFrameLoad}
-                src={src}
-                full={full}
-                jump={jump}
-              />
+              {/* Under the film, the site takes no focus or input (React 18: `inert` as a string) */}
+              <div className={styles.under} inert={filmOpen ? '' : undefined}>
+                <LiveSite
+                  status={status}
+                  onStatus={onStatus}
+                  onFrameLoad={onFrameLoad}
+                  src={src}
+                  full={full}
+                  jump={jump}
+                />
+              </div>
+              {film && <DemoFilm film={films.mais} title="Chronolex" open={filmOpen} onDone={film.end} />}
             </div>
           </div>
           <div className={styles.base} aria-hidden />
@@ -429,7 +450,7 @@ export function MaisViewer({ initialMode = 'live', QuickTry }) {
             Quick try: a look-alike of the site’s demo box, calling the same model.
           </p>
         )}
-        {mode === 'live' && <CopySample onGo={goToDemo} />}
+        {mode === 'live' && !filmOpen && <CopySample onGo={goToDemo} />}
         <p className={styles.hint}>
           <a
             className={frames.cta}

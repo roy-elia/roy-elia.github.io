@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './films-seen';
 
 // The visitor reaches for the demo: the pointer moves over the laptop once its page is up
 // (one left resting where a click opened the demo does not count)

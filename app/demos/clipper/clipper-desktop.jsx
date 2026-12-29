@@ -790,7 +790,8 @@ function deskBox(el) {
   return { left: rect.left, top: rect.top, bottom: rect.bottom, width: rect.width, scale: scale || 1 };
 }
 
-export function ClipperDesktop({ active = true, footer = null }) {
+// film: what plays over the desktop before it is the visitor's; covered: while it does
+export function ClipperDesktop({ active = true, footer = null, film = null, covered = false }) {
   const [state, dispatch] = useReducer(reducer, undefined, () => initialState());
   const [now, setNow] = useState(() => Date.now());
   const [focusIndex, setFocusIndex] = useState(0);
@@ -1184,7 +1185,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
   const lastCopied = state.copied.length ? state.items.find(i => i.sampleKey)?.sampleKey : null;
   const dragItem = drag && state.items.find(i => i.id === drag.id);
   const menuItem = menuFor && items.find(i => i.id === menuFor);
-  const coach = coachOff || tourOver ? null : coachFor(state, seen, { adding, menu: menuItem ? 'clip' : menuFor ? 'shelf' : null, keys });
+  const coach = coachOff || tourOver || covered ? null : coachFor(state, seen, { adding, menu: menuItem ? 'clip' : menuFor ? 'shelf' : null, keys });
   // Nothing is measured, and no tip or ring shows, while the shelf is on its way up
   const shelfRising = state.panel && !shelfUp && !reduced;
   useEffect(() => {
@@ -1231,7 +1232,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
           {/* The laptop is the other demos' (casa/pdp-viewer.module.css): bezel, camera and base */}
           <div className={styles.bezel}>
           <div className={styles.screen} data-frame-screen>
-            <div className={styles.desktop} ref={desktopRef} data-testid="clipper-desktop" data-dragging={drag ? '' : undefined}>
+            <div className={styles.desktop} ref={desktopRef} data-testid="clipper-desktop" data-dragging={drag ? '' : undefined} inert={covered ? '' : undefined}>
               {/* Menu bar */}
               <div className={styles.menubar}>
                 <span className={styles.menuLeft} aria-hidden="true">
@@ -1766,6 +1767,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
                 </div>
               )}
             </div>
+            {film}
           </div>
           </div>
           <div className={styles.base} aria-hidden="true" />
@@ -1776,14 +1778,14 @@ export function ClipperDesktop({ active = true, footer = null }) {
                 <Coach coach={coach} total={STEPS.length} docked reduced={reduced} testId="clipper-coach" />
               </CoachDock>
             )}
-            <Steps state={state} seen={seen} />
-            <span className={styles.hint} aria-live="polite" data-coached={coach || tourOver ? '' : undefined}>
+            {!covered && <Steps state={state} seen={seen} />}
+            <span className={styles.hint} hidden={covered} aria-live="polite" data-coached={coach || tourOver ? '' : undefined}>
               <b className={styles.hintStep}>
                 {currentStep(state, seen).index === -1 ? 'Done' : `Step ${currentStep(state, seen).index + 1} of ${STEPS.length}`}
               </b>
               {instruction(state, seen, keys)}
             </span>
-            <span className={styles.captionActions}>
+            <span className={styles.captionActions} hidden={covered}>
               <button type="button" className={styles.reset} aria-pressed={state.panel} onClick={() => dispatch({ type: 'panel' })}>
                 {state.panel ? 'Close shelf' : 'Open shelf'} {!keys.touch && <kbd className={styles.captionKbd}>{keys.panel}</kbd>}
               </button>

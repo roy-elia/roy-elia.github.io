@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { FootagePlayer } from '~/demos/iris/footage-player';
 import { clipperClip } from '~/demos/iris/footage';
+import { DemoFilm, useFilm } from '../film/demo-film';
+import { films } from '../film/films';
 import { ClipperDesktop } from './clipper-desktop';
 // The view toggle, caption and links are the shared demo frame's (Casa's), as in Iris
 import { CaptionLinks } from '../caption';
@@ -49,11 +51,14 @@ export const focus = [
   { start: 66.5, x: 0.38, y: 0.04, w: 0.62 },
 ];
 
-function ModeSwitch({ real, onChange }) {
+function ModeSwitch({ real, onChange, film }) {
   return (
     <div className={frames.modes} role="group" aria-label="View">
-      <button type="button" className={frames.mode} aria-pressed={!real} onClick={() => onChange(false)}>
+      <button type="button" className={frames.mode} aria-pressed={!real && !film.open} onClick={() => onChange(false)}>
         Try it
+      </button>
+      <button type="button" className={frames.mode} aria-pressed={!real && film.open} onClick={() => onChange(false, true)}>
+        Film
       </button>
       <button type="button" className={frames.mode} aria-pressed={real} onClick={() => onChange(true)}>
         Watch it on a Mac
@@ -64,14 +69,20 @@ function ModeSwitch({ real, onChange }) {
 
 // An interactive recreation of Clipper in HTML and CSS, with the real app's footage one click away.
 // The frame (view toggle on top, caption and links underneath) is the other demos'.
-export default function ClipperDemo({ project, active = true }) {
+export default function ClipperDemo({ project, active }) {
   const [real, setReal] = useState(false);
+  const film = useFilm('clipper', active);
+  const choose = (toReal, toFilm = false) => {
+    setReal(toReal);
+    if (toFilm) film.start();
+    else film.end();
+  };
   const links = project?.links ?? [];
 
   return (
     <div className={`${frames.viewer} ${fills.viewer}`}>
       <div className={`${frames.controls} ${fills.controls}`}>
-        <ModeSwitch real={real} onChange={setReal} />
+        <ModeSwitch real={real} onChange={choose} film={film} />
       </div>
 
       {real ? (
@@ -91,7 +102,9 @@ export default function ClipperDemo({ project, active = true }) {
           <div className={`${styles.stage} ${fills.stage}`}>
             {/* The links and note sit under the laptop, not under the laptop and Claude panel together */}
             <ClipperDesktop
-              active={active}
+              active={film.live}
+              film={<DemoFilm film={films.clipper} title="Clipper" open={film.open} onDone={film.end} />}
+              covered={film.open}
               footer={
                 <div className={`${frames.caption} ${styles.footer}`}>
                   <CaptionLinks links={links} />

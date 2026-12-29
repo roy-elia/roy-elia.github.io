@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './films-seen';
 
 // Drives the Model dive handle directly. window.__diveProbe makes each Model put its
 // handle on its container element; nothing sets it outside tests.

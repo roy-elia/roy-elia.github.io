@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './films-seen';
 
 // Open the Clipper takeover from its project section
 async function openClipper(page, platform = 'macOS') {

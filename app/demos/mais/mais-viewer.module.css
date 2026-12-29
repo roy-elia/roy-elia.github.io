@@ -671,3 +671,8 @@
     translate: -50% 0;
   }
 }
+
+/* Only there to be made inert: the site inside lays itself out in the screen */
+.under {
+  display: contents;
+}

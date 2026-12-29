@@ -4,6 +4,8 @@ import { CASA_PRODUCT_PAGES } from '~/media-pages';
 import styles from './pdp-viewer.module.css';
 import { frameWidthWrong, frameZoomSupported } from '../frame-zoom';
 import { DeviceStatus, SafariBar } from '../device-status';
+import { DemoFilm } from '../film/demo-film';
+import { films } from '../film/films';
 import { matchPoints, matchTop, readSections } from './section-sync';
 import { useVideoInView } from '~/hooks/useVideoInView';
 import { useHydrated } from '~/hooks/useHydrated';
@@ -561,7 +563,8 @@ function ScrollCue({ kind, single, onDone }) {
 
 // active: false while the demo is still opening: the frames show each page's still first
 // screen and no live page starts until the move has ended
-export function PdpViewer({ active = true }) {
+// film: useFilm's, for the film that plays on the laptop before the pages; none in a viewer without one
+export function PdpViewer({ active = true, film = null }) {
   const [index, setIndex] = useState(0);
   const [mode, setMode] = useState('live');
   const [failed, setFailed] = useState({});
@@ -593,6 +596,8 @@ export function PdpViewer({ active = true }) {
   const hydrated = useHydrated();
   const single = hydrated && narrow;
   const lead = single && device === 'phone' ? 'phone' : 'laptop';
+  // A film plays on the laptop, also where one device shows at a time
+  const filmOpen = Boolean(film?.open);
 
   const tabRefs = useRef([]);
   const laptopLive = useRef(null);
@@ -1021,7 +1026,8 @@ export function PdpViewer({ active = true }) {
     },
   ];
 
-  const shown = !hydrated ? [] : single ? frames.filter(item => item.kind === device) : frames;
+  const showing = filmOpen ? 'laptop' : device;
+  const shown = !hydrated ? [] : single ? frames.filter(item => item.kind === showing) : frames;
 
   // One page in one device's screen. On its way out it is only looked at: nothing follows
   // it, and it no longer stands for the device
@@ -1113,10 +1119,11 @@ export function PdpViewer({ active = true }) {
               key={value}
               className={styles.mode}
               type="button"
-              aria-pressed={mode === value}
+              aria-pressed={mode === value && !filmOpen}
               aria-describedby={mode === value ? hintId : undefined}
               title={hint}
               onClick={() => {
+                film?.end();
                 setMode(value);
                 setLeaving(null);
                 // Picking the live view (also when it is already the one shown) is
@@ -1127,8 +1134,13 @@ export function PdpViewer({ active = true }) {
               {label}
             </button>
           ))}
+          {film && (
+            <button className={styles.mode} type="button" aria-pressed={filmOpen} onClick={film.start}>
+              Film
+            </button>
+          )}
         </div>
-        {single && (
+        {single && !filmOpen && (
           <div className={styles.modes} role="group" aria-label="Device" data-device-switch>
             {['phone', 'laptop'].map(value => (
               <button
@@ -1195,10 +1207,14 @@ export function PdpViewer({ active = true }) {
                   data-moving={leaving?.moving || undefined}
                   style={leaving ? { '--dir': leaving.dir } : undefined}
                 >
-                  {pageScreen(item, page)}
+                  {/* A phone never fetches the laptop's page only to lay the film over it */}
+                  {!(single && filmOpen) && pageScreen(item, page)}
                 </div>
                 {mode === 'live' && active && !explored && !cueDone && (
                   <ScrollCue kind={item.kind} single={single} onDone={hideCue} />
+                )}
+                {film && item.kind === 'laptop' && (
+                  <DemoFilm film={films.casa} title="Casa Di Lumo" open={filmOpen} onDone={film.end} />
                 )}
               </div>
               {item.kind === 'phone' && <SafariBar host="casadilumo.com" />}

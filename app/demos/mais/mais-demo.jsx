@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useFilm } from '../film/demo-film';
 import { predictYear, waitForYear } from './mais-api';
 import { MaisViewer, SAMPLE_COMMENT } from './mais-viewer';
 import styles from './mais-demo.module.css';
@@ -290,6 +291,7 @@ export function QuickTry() {
 }
 
 // The real site running in the laptop screen, with the form as a quick fallback
-export default function MaisDemo() {
-  return <MaisViewer QuickTry={QuickTry} />;
+export default function MaisDemo({ active }) {
+  const film = useFilm('mais', active);
+  return <MaisViewer QuickTry={QuickTry} film={film} />;
 }

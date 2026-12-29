@@ -2663,3 +2663,9 @@
     clip-path: inset(50%);
   }
 }
+
+/* While its film plays, the demo's own steps and buttons wait too */
+.hint[hidden],
+.captionActions[hidden] {
+  display: none;
+}

@@ -4,6 +4,8 @@ import frames from '../casa/pdp-viewer.module.css';
 import fills from '../fills.module.css';
 import { CaptionLinks, ResetButton } from '../caption';
 import { Coach, CoachDock, CoachPopover, CoachRing, useCoachLayout, useLastTip, useNarrow } from '../coach';
+import { DemoFilm, filmFirst, markFilmSeen } from '../film/demo-film';
+import { films } from '../film/films';
 import { IrisDesktop } from './iris-desktop';
 import { KEYMAPS, useKeymap } from './keymap';
 import { KINDS } from './wheel-data';
@@ -274,9 +276,19 @@ const exitFullscreen = () => {
   Promise.resolve(exit?.call(document)).catch(() => {});
 };
 
-export default function IrisDemo({ project }) {
+// `active` comes from the home page's demo sheet only: false while it opens, true once it is up
+export default function IrisDemo({ project, active }) {
   const reduced = useReducedMotion();
   const [view, setView] = useState('try');
+  // Opened from the home page, the laptop plays the film first, then hands over the demo. A shared /demo/iris link
+  // opens on the demo itself, with the film one click away
+  useEffect(() => {
+    if (!active || !filmFirst('iris')) return;
+    markFilmSeen('iris');
+    setView('film');
+  }, [active]);
+  const filmOpen = view === 'film' && active !== false;
+  const endFilm = useCallback(() => setView(current => (current === 'film' ? 'try' : current)), []);
   const [kind, setKind] = useState('convert');
   const [round, setRound] = useState(0);
   // A press of Convert, Tools or Actions: the desktop opens that wheel over the selection
@@ -435,6 +447,9 @@ export default function IrisDemo({ project }) {
           <button type="button" className={frames.mode} aria-pressed={view === 'try'} onClick={() => setView('try')}>
             Try it
           </button>
+          <button type="button" className={frames.mode} aria-pressed={view === 'film'} onClick={() => setView('film')}>
+            Film
+          </button>
           <button
             type="button"
             className={frames.mode}
@@ -482,23 +497,27 @@ export default function IrisDemo({ project }) {
             <figure className={`${frames.device} ${fills.frame}`} data-frame="laptop" data-fill>
               <div className={frames.bezel}>
                 <div ref={screenRef} className={`${frames.screen} ${styles.screen}`} data-frame-screen>
-                  <IrisDesktop
-                    key={round}
-                    wheelKind={kind}
-                    onWheelKind={setKind}
-                    wheelRequest={request}
-                    reduced={reduced}
-                    onTour={onTour}
-                    glowItem={coach?.glow}
-                    keymap={keymap}
-                    moreHint={Boolean(coach) && WHEEL_STEPS.has(tourStep(tour).key)}
-                    tipsOn={Boolean(coach)}
-                    touch={touch}
-                    nudge={!tour.opened}
-                  />
+                  {/* Under the film, the demo takes no focus or input (React 18: `inert` as a string) */}
+                  <div className={styles.desktop} inert={filmOpen ? '' : undefined}>
+                    <IrisDesktop
+                      key={round}
+                      wheelKind={kind}
+                      onWheelKind={setKind}
+                      wheelRequest={request}
+                      reduced={reduced}
+                      onTour={onTour}
+                      glowItem={coach?.glow}
+                      keymap={keymap}
+                      moreHint={Boolean(coach) && WHEEL_STEPS.has(tourStep(tour).key)}
+                      tipsOn={Boolean(coach)}
+                      touch={touch}
+                      nudge={!tour.opened}
+                    />
+                  </div>
+                  <DemoFilm film={films.iris} title="Iris" open={filmOpen} onDone={endFilm} />
                   {/* With the tips hidden, the one-line reminder comes back: the keys are the part a
                       visitor forgets mid-drag */}
-                  {!coach && (
+                  {!coach && view === 'try' && (
                     <p className={styles.hint}>
                       {touch
                         ? 'Hold a file until its wheel opens, or tap it and pick a wheel above'
@@ -517,7 +536,7 @@ export default function IrisDemo({ project }) {
               <Coach coach={coach} total={TOUR.length} docked reduced={reduced} testId="iris-coach" />
             </CoachDock>
           ) : (
-            !coach && (
+            !coach && view === 'try' && (
               <p className={styles.hintBelow}>
                 {touch
                   ? 'Hold a file until its wheel opens, or tap it and pick a wheel above. Double-tap to preview'
@@ -528,10 +547,14 @@ export default function IrisDemo({ project }) {
           <div className={`${frames.caption} ${fills.actions}`}>
             <h3 className={frames.name}>{project?.title ?? 'Iris'}</h3>
             {/* The tip takes no clicks (it never covers a file or a petal), so it is put away from here */}
-            <button type="button" className={frames.reset} onClick={() => setTipsOff(off => !off)}>
-              {tipsOff ? 'Show tips' : 'Hide tips'}
-            </button>
-            <ResetButton onClick={reset} />
+            {view === 'try' && (
+              <>
+                <button type="button" className={frames.reset} onClick={() => setTipsOff(off => !off)}>
+                  {tipsOff ? 'Show tips' : 'Hide tips'}
+                </button>
+                <ResetButton onClick={reset} />
+              </>
+            )}
             <CaptionLinks links={links} />
           </div>
         </>

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './films-seen';
 
 // GitHub Pages serves a demo page at /demo/<id>/ and redirects the address without the
 // slash, so the page must name the slashed one as its own.

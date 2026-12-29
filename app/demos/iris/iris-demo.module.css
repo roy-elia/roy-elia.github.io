@@ -11,6 +11,11 @@
   touch-action: manipulation;
 }
 
+/* Only there to be made inert: the desktop inside lays itself out in the screen */
+.desktop {
+  display: contents;
+}
+
 .key {
   opacity: 0.6;
 }

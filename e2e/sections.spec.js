@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './films-seen';
 import { readFileSync } from 'node:fs';
 
 const config = JSON.parse(readFileSync(new URL('../app/config.json', import.meta.url)));

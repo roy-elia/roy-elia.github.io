@@ -50,3 +50,8 @@
     scale: 1.03;
   }
 }
+
+/* Only there to be made inert: the page inside lays itself out in the screen */
+.under {
+  display: contents;
+}

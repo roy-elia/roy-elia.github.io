@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  body { margin: 0; background: #000; }
+</style>
+<canvas id="film"></canvas>
+<script type="importmap">
+  { "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }
+</script>
+<script type="module">
+  const query = new URLSearchParams(location.search);
+  const { createFilm } = await import(`/scripts/films/${query.get('film')}/scene.js`);
+  const canvas = document.getElementById('film');
+  const width = Number(query.get('width'));
+  const film = await createFilm({ canvas, width, height: Math.round(width / 1.6), passes: Number(query.get('passes')) });
+  window.demoFilm = {
+    duration: film.duration,
+    // One frame, posted to the renderer as a JPEG
+    async frame(t, fps, name) {
+      await film.draw(t, fps);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.97));
+      await fetch(`/frame/${name}`, { method: 'POST', body: blob });
+    },
+  };
+</script>
