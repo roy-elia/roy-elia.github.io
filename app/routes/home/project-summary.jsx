@@ -331,7 +331,7 @@ export function ProjectSummary({
             className={styles.categoryDecoder}
             text={category}
             start={visible}
-            delay={500}
+            delay={200}
           />
         </span>
       </span>

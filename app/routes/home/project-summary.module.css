@@ -2,6 +2,15 @@
   height: 100vh;
   width: 100%;
   max-height: 1080px;
+
+  /* Tall or wide screens: each project fills the screen, its content centred, instead
+     of a fixed 1080px block with empty space below */
+  @media (min-width: 1041px) and (min-height: 1081px), (min-width: 2080px) {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100svh;
+    max-height: none;
+  }
   padding-bottom: var(--spaceL);
   margin: 120px 0;
   position: relative;
@@ -41,8 +50,13 @@
   justify-content: center;
   display: grid;
   grid-template-columns: var(--textColumnWidth) 1fr;
+
   /* Room between the text and the devices, which bleed past their column */
   grid-column-gap: var(--space4XL);
+
+  @media (min-width: 2080px) {
+    max-width: 1480px;
+  }
 
   .summary[data-alternate='true'] & {
     grid-template-columns: 1fr var(--textColumnWidth);
@@ -110,6 +124,8 @@
   text-align: inherit;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  /* Keyboard focus scrolls it into view with room for its ring, never flush with the edge */
+  scroll-margin-block: 24px;
 
   &:focus {
     outline: none;
@@ -117,8 +133,9 @@
 
   /* No ring when focus came back here after a demo was closed with the mouse */
   &:focus-visible:not([data-quiet-focus]) {
-    outline: 2px solid var(--accent);
+    outline: 3px solid var(--accent);
     outline-offset: 4px;
+    border-radius: 12px;
   }
 }
 
@@ -168,6 +185,13 @@
       --width: 170%;
 
       left: 20%;
+
+      /* Narrow laptops: the base of the laptop ran off the right edge */
+      @media (max-width: 1300px) {
+        --width: 148%;
+
+        left: 12%;
+      }
 
       @media (--mediaTablet) {
         --width: 125%;
@@ -625,5 +649,30 @@
     width: 18%;
     margin-left: -8%;
     margin-top: 10%;
+  }
+}
+
+/* Touch: at least 44px to tap, without drawing anything bigger. The pseudo-element is part
+   of the link, so its area takes the tap. */
+@media (--mediaTouch) {
+  .button > * {
+    position: relative;
+  }
+
+  .button > *::before {
+    content: '';
+    position: absolute;
+    inset: 50% -4px auto;
+    height: max(100%, 44px);
+    translate: 0 -50%;
+  }
+}
+
+/* Phones: small body text (tags, index, badge) is 16px, as the paragraphs are */
+@media (--mediaMobile) {
+  .stackItem,
+  .indexNumber,
+  .badge {
+    font-size: 1rem;
   }
 }

@@ -35,7 +35,7 @@ export const Contact = ({ id, visible, sectionRef }) => {
               collapseDelay={1000}
             />
             <Heading className={styles.title} data-visible={visible} level={2} id={titleId}>
-              <DecoderText text="Let's build something." start={visible} delay={300} />
+              <DecoderText text="Let's build something." start={visible} delay={150} />
             </Heading>
             <div className={styles.buttons} data-visible={visible}>
               <Button href={`mailto:${config.email}`} icon="email">

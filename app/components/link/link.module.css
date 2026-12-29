@@ -28,6 +28,19 @@
       transition-property: background-size;
     }
 
+    /* Touch: a 44px-tall tap area, without drawing anything bigger */
+    @media (--mediaTouch) {
+      position: relative;
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 50% -4px auto;
+        height: max(100%, 44px);
+        translate: 0 -50%;
+      }
+    }
+
     &[data-secondary='true'] {
       --linkColor: var(--text);
     }

@@ -40,6 +40,11 @@
   align-items: flex-start;
   max-width: var(--maxWidthL);
   width: 100%;
+
+  /* Large monitors: the column grows with the screen instead of leaving wide gutters */
+  @media (min-width: 2080px) {
+    max-width: 1480px;
+  }
 }
 
 .tag {
@@ -131,6 +136,8 @@
 }
 
 .bullets {
+  /* A readable measure, whatever the column's width */
+  max-width: 70ch;
   margin: 0;
   padding-left: var(--spaceL);
   display: flex;
@@ -145,5 +152,28 @@
 
   &[data-visible='true'] {
     opacity: 1;
+  }
+}
+
+/* Touch: at least 44px to tap, without drawing anything bigger. The pseudo-element is part
+   of the link, so its area takes the tap. */
+@media (--mediaTouch) {
+  .resume > * {
+    position: relative;
+  }
+
+  .resume > *::before {
+    content: '';
+    position: absolute;
+    inset: 50% -4px auto;
+    height: max(100%, 44px);
+    translate: 0 -50%;
+  }
+}
+
+@media (--mediaMobile) {
+  .tagText,
+  .dates {
+    font-size: 1rem;
   }
 }
