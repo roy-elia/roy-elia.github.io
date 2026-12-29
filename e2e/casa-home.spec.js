@@ -79,6 +79,9 @@ test('Casa opens from the home page after a slow frame, and its live pages run',
   // captures once parsed
   const takeoverPoster = dialog.locator('img[class*="poster"]');
   await expect(takeoverPoster).toHaveCount(0);
+  // The demo opens on its stills: the store's pages load when asked for
+  await expect(dialog.locator('[data-frame="laptop"] iframe')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Scroll it yourself', exact: true }).click();
   const laptop = dialog.locator('[data-frame="laptop"] iframe');
   await expect(laptop).toHaveCount(1);
   await expect(dialog.locator('[data-frame="laptop"] [data-loaded="true"]')).toBeVisible({
@@ -171,6 +174,8 @@ test('from the home page: every mode, every page, Esc and the close button', asy
   await offline(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   let dialog = await openCasaFromHome(page);
+  await expect(dialog.locator('[data-frame="laptop"] iframe')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Scroll it yourself', exact: true }).click();
   await expect(dialog.locator('[data-frame="laptop"] iframe')).toHaveCount(1);
 
   for (const name of ['Watch a tour', 'Scroll it yourself']) {
@@ -212,6 +217,7 @@ test("a click that opens Casa leaves the phone's page off until the pointer move
   await page.setViewportSize({ width: 1440, height: 900 });
   // The click leaves the pointer resting where the demo opens
   const dialog = await openCasaFromHome(page);
+  await dialog.getByRole('button', { name: 'Scroll it yourself', exact: true }).click();
   await expect(dialog.locator('[data-frame="laptop"] [data-loaded="true"]')).toBeVisible({
     timeout: 20_000,
   });
@@ -227,10 +233,10 @@ test('from the home page at phone width, Casa opens with its frames', async ({
   await offline(page);
   await page.setViewportSize({ width: 375, height: 812 });
   const dialog = await openCasaFromHome(page);
-  await expect(dialog.locator('[data-frame="laptop"] iframe')).toHaveCount(1);
-  // The phone runs live once the visitor reaches for the demo (the click that opened it
-  // already counts when the pointer is over the stage)
-  await reachFor(page, dialog);
+  // One device at a time on a phone: the phone, running live once asked for
+  await expect(dialog.locator('[data-frame="laptop"]')).toHaveCount(0);
+  await expect(dialog.locator('[data-frame="phone"] iframe')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Scroll it yourself', exact: true }).click();
   await expect(dialog.locator('[data-frame="phone"] iframe')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
@@ -257,6 +263,7 @@ test('a page switch shows a sharp still of the new page at once, then the live p
       .toBe(width);
   }
   // The store's CDN is off here: the live pages show once parsed, their images failed
+  await page.getByRole('button', { name: 'Scroll it yourself', exact: true }).click();
   await expect(page.locator('[data-frame="laptop"] [data-loaded="true"]')).toBeVisible({
     timeout: 15_000,
   });
@@ -280,6 +287,7 @@ test('Esc closes Casa while its live pages are still loading', async ({ page }) 
   await trigger.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toHaveAttribute('data-phase', 'open', { timeout: 5000 });
+  await dialog.getByRole('button', { name: 'Scroll it yourself', exact: true }).click();
   await expect(dialog.locator('[data-frame="laptop"] iframe')).toHaveCount(1);
   for (let i = 0; i < 12; i++) {
     await page.keyboard.press('Tab');

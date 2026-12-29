@@ -4,6 +4,8 @@ import { expect, test } from '@playwright/test';
 // (one left resting where a click opened the demo does not count)
 async function reachFor(page, scope = page) {
   const laptop = scope.locator('[data-frame="laptop"]');
+  // The store's page loads only when asked for (the demo opens on its stills)
+  await scope.getByRole('button', { name: 'Scroll it yourself' }).click();
   await expect(laptop.locator('[data-loaded="true"]')).toBeVisible({ timeout: 30_000 });
   const box = await laptop.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -63,9 +65,9 @@ test('the live pages scroll in sync', async ({ page }) => {
   await page.goto('/demo/casa');
   const laptop = page.locator('[data-frame="laptop"] iframe');
   const phone = page.locator('[data-frame="phone"] iframe');
-  await expect.poll(() => ratio(laptop), { timeout: 20_000 }).toBeGreaterThanOrEqual(0);
-  // The phone's live page starts once the visitor reaches for the demo
+  // Asking for the live pages starts the laptop's; the pointer over the demo starts the phone's
   await reachFor(page);
+  await expect.poll(() => ratio(laptop), { timeout: 20_000 }).toBeGreaterThanOrEqual(0);
   await expect.poll(() => ratio(phone), { timeout: 20_000 }).toBeGreaterThanOrEqual(0);
   // A visitor's own scroll first: it also ends the scroll cue's one-time dip
   const box = await laptop.boundingBox();
@@ -88,8 +90,10 @@ test('the live pages scroll in sync', async ({ page }) => {
 
 test("the phone's live page waits until the visitor reaches for the demo", async ({ page }) => {
   await page.goto('/demo/casa');
-  // Nobody has pointed at, touched or scrolled the demo: the laptop runs live, the phone
-  // shows its still of the same first screen and boots no second store page
+  // The visitor asks for the live pages but never points at the demo: the laptop runs live,
+  // the phone shows its still of the same first screen and boots no second store page
+  await expect(page.locator('[data-frame="laptop"] iframe')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Scroll it yourself' }).click();
   await expect(page.locator('[data-frame="laptop"] [data-loaded="true"]')).toBeVisible({
     timeout: 20_000,
   });
@@ -151,6 +155,9 @@ test('a live page starts loading only once its first-screen still is in', async 
   await expect
     .poll(() => poster.evaluate(img => img.complete && img.naturalWidth > 0))
     .toBe(true);
+  // Nothing of the store is fetched until the visitor asks for it
+  expect(liveRequested).toBe(0);
+  await page.getByRole('button', { name: 'Scroll it yourself' }).click();
   await expect(page.locator('[data-frame="laptop"] iframe')).toHaveCount(1);
   await expect.poll(() => liveRequested).toBeGreaterThan(0);
   expect(liveRequested).toBeGreaterThanOrEqual(foldServed);
@@ -211,7 +218,7 @@ test('a scroll cue sits over the live page until the visitor scrolls it', async 
   await expect(cues).toHaveCount(2, { timeout: 20_000 });
   // It lets the pointer through to the page under it
   await expect(cues.first()).toHaveCSS('pointer-events', 'none');
-  const laptop = await page.locator('[data-frame="laptop"] iframe').boundingBox();
+  const laptop = await page.locator('[data-frame="laptop"] [data-frame-screen]').boundingBox();
   await page.mouse.move(laptop.x + laptop.width / 2, laptop.y + laptop.height / 2);
   await page.mouse.wheel(0, 300);
   await expect(cues).toHaveCount(0);
@@ -257,11 +264,23 @@ test('no note text when note is null', async ({ page }) => {
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
-  test('frames stack', async ({ page }) => {
+  test('one device at a time, with a switch, and Next within reach', async ({ page }) => {
     await page.goto('/demo/casa');
-    const laptop = await page.locator('[data-frame="laptop"]').boundingBox();
+    // The phone is the default; the laptop is one tap away
+    await expect(page.locator('[data-frame="phone"]')).toHaveCount(1);
+    await expect(page.locator('[data-frame="laptop"]')).toHaveCount(0);
     const phone = await page.locator('[data-frame="phone"]').boundingBox();
-    expect(phone.y).toBeGreaterThanOrEqual(laptop.y + laptop.height - 1);
+    expect(phone.x).toBeGreaterThanOrEqual(0);
+    expect(phone.x + phone.width).toBeLessThanOrEqual(375);
+    // The way out and the next product are on the first screen
+    const link = await page.getByRole('link', { name: LINK }).boundingBox();
+    const next = await page.locator('button', { hasText: /^Next:/ }).boundingBox();
+    expect(link.y + link.height).toBeLessThanOrEqual(812);
+    expect(next.y + next.height).toBeLessThanOrEqual(812);
+    await page.getByRole('group', { name: 'Device' }).getByRole('button', { name: 'Laptop' }).click();
+    await expect(page.locator('[data-frame="laptop"]')).toHaveCount(1);
+    await expect(page.locator('[data-frame="phone"]')).toHaveCount(0);
+    const laptop = await page.locator('[data-frame="laptop"]').boundingBox();
     expect(laptop.x + laptop.width).toBeLessThanOrEqual(375);
   });
 });
@@ -371,7 +390,7 @@ test('the page scrolls at once, before the live page has loaded', async ({ page 
   await expect(page.locator('[data-scroll-cue]')).toHaveCount(0);
 });
 
-test("the laptop's live page waits until the opening dip is over", async ({ page }) => {
+test("the laptop's live page waits until asked for, not started by the opening dip", async ({ page }) => {
   const requested = [];
   page.on('request', request => {
     if (/\/casa-live\/.*\.html$/.test(request.url())) requested.push(Date.now());
@@ -381,7 +400,12 @@ test("the laptop's live page waits until the opening dip is over", async ({ page
   // The dip moves the laptop's still while its live page has not been asked for
   await expect.poll(() => still.evaluate(el => el.scrollTop), { timeout: 10_000 }).toBeGreaterThan(50);
   expect(requested).toHaveLength(0);
-  // Once back at the top, the live page starts
+  // Back at the top the page is still a picture: the dip never starts the live page
+  await expect.poll(() => still.evaluate(el => el.scrollTop), { timeout: 10_000 }).toBeLessThan(5);
+  await expect(page.locator('[data-frame="laptop"] iframe')).toHaveCount(0);
+  expect(requested).toHaveLength(0);
+  // Asking for it starts it
+  await page.getByRole('button', { name: 'Scroll it yourself' }).click();
   await expect(page.locator('[data-frame="laptop"] iframe')).toHaveCount(1, { timeout: 10_000 });
 });
 
