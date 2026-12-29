@@ -200,6 +200,9 @@ function ClipCard({ item, now, boardColors, index, selected, dragging, menuOpen,
   );
 }
 
+// A touch screen has no shortcuts to show beside the menu's items
+const noHints = (entries, keys) => (keys.touch ? entries.map(e => (typeof e === 'object' ? { ...e, hint: undefined } : e)) : entries);
+
 // A right-click menu in the macOS style: the real card menu, trimmed to what the recreation can do
 const SHELF_MENU = '__shelf';
 
@@ -218,7 +221,7 @@ function ClipMenu({ item, boards, boardColors, position, focusKey, keys, onActio
     'sep',
     { key: 'delete', label: 'Delete' },
   ];
-  return <MenuList entries={entries} label="Clip actions" position={position} focusKey={focusKey} onAction={onAction} onClose={onClose} />;
+  return <MenuList entries={noHints(entries, keys)} label="Clip actions" position={position} focusKey={focusKey} onAction={onAction} onClose={onClose} />;
 }
 
 // The shelf's own ⋯ menu, top right: what the real app's menu offers that the recreation can run
@@ -231,7 +234,7 @@ function ShelfMenu({ keys, hasStack, position, onAction, onClose }) {
     'sep',
     { key: 'reset', label: 'Start the Demo Over' },
   ];
-  return <MenuList entries={entries} label="Clipper options" position={position} onAction={onAction} onClose={onClose} />;
+  return <MenuList entries={noHints(entries, keys)} label="Clipper options" position={position} onAction={onAction} onClose={onClose} />;
 }
 
 function MenuList({ entries, label, position, focusKey, onAction, onClose }) {
@@ -342,6 +345,19 @@ const TOOL_GROUPS = [
 const TOOL_LABEL = Object.fromEntries(TOOL_GROUPS.flatMap(group => group.tools));
 const toolIcon = tool => (tool.includes('pinboard') ? 'stack' : tool.startsWith('create') ? 'plus' : 'search');
 
+// True on a touch-only screen (the main pointer is a finger): no keyboard shortcuts to teach, taps need 44 px
+function useCoarsePointer() {
+  const [coarse, setCoarse] = useState(false);
+  useEffect(() => {
+    const list = window.matchMedia('(pointer: coarse)');
+    const update = () => setCoarse(list.matches);
+    update();
+    list.addEventListener('change', update);
+    return () => list.removeEventListener('change', update);
+  }, []);
+  return coarse;
+}
+
 // A plain eight-ray asterisk for the chat's mark: drawn here, in the chat's clay
 function Spark({ className }) {
   return (
@@ -441,7 +457,7 @@ function McpPanel({ state, dispatch, reduced }) {
   const empty = state.mcp.length === 0 && !pending;
 
   return (
-    <section className={styles.mcp} aria-label="Ask Claude about your clips">
+    <section className={styles.mcp} aria-label="Ask Claude about your clips" data-mcp>
       <header className={styles.chatBar}>
         <span className={styles.chatName}>
           <Spark className={styles.spark} />
@@ -510,7 +526,7 @@ function McpPanel({ state, dispatch, reduced }) {
           className={styles.composerBox}
           rows={2}
           value={draft}
-          placeholder="Ask about your clips"
+          placeholder="Ask about your clips (scripted)"
           readOnly={typing}
           onChange={event => setDraft(event.target.value)}
           onKeyDown={event => {
@@ -552,7 +568,7 @@ function McpPanel({ state, dispatch, reduced }) {
           </div>
         )}
       </form>
-      <p className={styles.mcpNote}>Scripted demo · answers use the clips on screen</p>
+      <p className={styles.mcpNote}>Scripted demo: replies come from the clips on screen</p>
     </section>
   );
 }
@@ -564,15 +580,21 @@ const emptyStackInTheWay = (state, key) => state.stackWindow && !state.stack.len
 function instruction(state, seen, keys) {
   const { key } = currentStep(state, seen);
   const shelf = state.panel;
-  const openFirst = `open the shelf (${keys.panel}, or the clip icon at the top right)`;
-  if (state.stackWindow && state.stack.length) return `Click Paste Next: the stack pastes into Paste here.txt in order (or press ${keys.stack}).`;
+  const t = keys.touch;
+  const tap = t ? 'Tap' : 'Click';
+  const openFirst = t ? 'tap the Clipper icon in the menu bar (top right)' : `open the shelf (${keys.panel}, or the clip icon at the top right)`;
+  const queued = state.stack.length;
+  if (state.stackWindow && queued) return `${tap} Paste Next: the stack pastes into Paste here.txt in order${t ? '.' : ` (or press ${keys.stack}).`}`;
   if (emptyStackInTheWay(state, key)) return 'The Paste Stack is empty. Close the Paste Stack window, then carry on.';
   switch (key) {
     case 'copy':
-      return `Click Copy next to “Ship the sticky cart today”. In the real app this is just ${keys.copy}: Clipper keeps everything you copy.`;
+      return t
+        ? 'Tap Copy next to “Ship the sticky cart today”. In the real app you copy as usual: Clipper keeps everything you copy.'
+        : `Click Copy next to “Ship the sticky cart today”. In the real app this is just ${keys.copy}: Clipper keeps everything you copy.`;
     case 'open': {
       // If Clipper itself runs on the visitor's Mac, it takes ⇧⌘V before the browser sees it: ⌃⇧V always reaches the demo
       const spare = keys.os === 'mac' && !keys.own ? ' (or ⌃⇧V)' : '';
+      if (t) return 'Now tap the Clipper icon in the menu bar (top right): its shelf holds everything you copied.';
       return `Now open Clipper’s shelf: press ${keys.panel}${spare}, or click the clip icon in the menu bar (top right).`;
     }
     case 'paste': {
@@ -580,17 +602,19 @@ function instruction(state, seen, keys) {
       if (!state.items.some(i => i.sampleKey === FIELD_WANTS[0].key)) {
         return 'Copy “Ship the sticky cart today” again (Clear History removed it), then paste it after Title:.';
       }
-      if (state.slots[0]) return 'Title: has a different clip. Click “Title:” in Paste here.txt, then paste the first line again.';
-      return shelf
-        ? 'Click the “Ship the sticky cart today” card (or drag it onto Title:). It pastes after Title:.'
+      if (state.slots[0]) return `Title: has a different clip. ${tap} “Title:” in Paste here.txt, then paste the first line again.`;
+      if (shelf) return `${tap} the “Ship the sticky cart today” card (or drag it onto Title:). It pastes after Title:.`;
+      return t
+        ? `Tap “Title:” in Paste here.txt, then ${openFirst} and tap the card.`
         : 'Click “Title:” in Paste here.txt and press ' + keys.paste + ', or ' + openFirst + ' and click the card.';
     }
     case 'more': {
       const missing = FIELD_WANTS.slice(1).find((want, i) => state.slots[i + 1]?.sampleKey !== want.key);
       const name = missing.key === 'link' ? 'link' : 'colour';
-      if (!state.copied.includes(missing.key) || !state.items.some(i => i.sampleKey === missing.key)) return `Copy the ${name} on the left, then paste it after ${missing.label}:.`;
-      return shelf
-        ? `Click the ${name === 'link' ? 'Link' : 'Color'} card, or drag it onto ${missing.label}: in Paste here.txt.`
+      if (!state.copied.includes(missing.key) || !state.items.some(i => i.sampleKey === missing.key)) return `Copy the ${name} in Copy from here.txt, then paste it after ${missing.label}:.`;
+      if (shelf) return `${tap} the ${name === 'link' ? 'Link' : 'Color'} card, or drag it onto ${missing.label}: in Paste here.txt.`;
+      return t
+        ? `Tap “${missing.label}:” in Paste here.txt, then ${openFirst} and tap its card.`
         : `Click “${missing.label}:” in Paste here.txt and press ${keys.paste} (or ${openFirst} and click its card).`;
     }
     case 'secret':
@@ -598,19 +622,20 @@ function instruction(state, seen, keys) {
       return `Now ${openFirst}: the key is a locked Secret card, masked ••••, and Claude can’t read it.`;
     case 'board':
       return shelf
-        ? 'Click + next to Clipboard, type a name like “Launch” and press Return. Then drag a card onto the new tab, or right-click it › Pin to Launch.'
+        ? `${tap} + next to Clipboard, type a name like “Launch” and press Return. Then drag a card onto the new tab, or ${t ? 'tap its ⋯ button' : 'right-click it'} › Pin to Launch.`
         : `Pinboards keep the clips you reuse: ${openFirst} and click +.`;
     case 'stack':
       if (!state.stack.length) {
         return shelf
-          ? 'Right-click a card › Add to Paste Stack. Queue two or three, in the order you want them.'
-          : `${openFirst[0].toUpperCase()}${openFirst.slice(1)}, then right-click a card › Add to Paste Stack.`;
+          ? `${t ? 'Tap a card’s ⋯ button' : 'Right-click a card'} › Add to Paste Stack. Queue two or three, in the order you want them.`
+          : `${openFirst[0].toUpperCase()}${openFirst.slice(1)}, then ${t ? 'tap a card’s ⋯ button' : 'right-click a card'} › Add to Paste Stack.`;
       }
+      if (t) return `${queued} queued. Tap “${queued} in stack” on the shelf, then Paste Next: each tap pastes the next one.`;
       return shelf
-        ? `${state.stack.length} queued. Close the shelf, then press ${keys.stack}: each press pastes the next one.`
-        : `${state.stack.length} queued: press ${keys.stack} to paste the next one into Paste here.txt.`;
+        ? `${queued} queued. Close the shelf, then press ${keys.stack}: each press pastes the next one.`
+        : `${queued} queued: press ${keys.stack} to paste the next one into Paste here.txt.`;
     case 'claude':
-      return 'Last one: ask Claude a question on the right. It reads these clips through Clipper’s MCP server, never the secret.';
+      return 'Last one: ask Claude a question in its panel. It reads these clips through Clipper’s MCP server, never the secret.';
     default:
       return 'That’s the tour. Keep playing, or switch to “Watch the real app” to see the real thing.';
   }
@@ -631,39 +656,43 @@ function coachFor(state, seen, { adding, menu, keys }) {
   const copyOf = k => ({ target: `[data-coach-copy="${k}"]`, prefer: ['right', 'below', 'above'] });
   const on = k => state.copied.includes(k) && state.items.some(i => i.sampleKey === k);
   const base = { index };
+  const t = keys.touch;
+  const tap = t ? 'Tap' : 'Click';
+  const openTitle = t ? 'Tap the Clipper icon' : `Press ${keys.panel}`;
 
   // A card's menu is open: point at the item this step needs in it, rather than step back
   if (menu === 'clip' && key === 'stack' && !state.stack.length) {
-    return { ...base, target: '[data-menu-key="stack"]', prefer: ['right', 'left'], focus: 'stack', title: 'Click Add to Paste Stack' };
+    return { ...base, target: '[data-menu-key="stack"]', prefer: ['right', 'left'], focus: 'stack', title: `${tap} Add to Paste Stack` };
   }
   if (menu === 'clip' && key === 'board' && state.boards.length) {
     const pin = `pin:${state.boards[0]}`;
-    return { ...base, target: `[data-menu-key="${pin}"]`, prefer: ['right', 'left'], focus: pin, title: `Click Pin to ${state.boards[0]}` };
+    return { ...base, target: `[data-menu-key="${pin}"]`, prefer: ['right', 'left'], focus: pin, title: `${tap} Pin to ${state.boards[0]}` };
   }
   if (state.stackWindow && state.stack.length) {
-    return { ...base, title: 'Click Paste Next', body: `Or press ${keys.stack}.`, target: '[data-coach="paste-next"]', prefer: ['below', 'left'] };
+    return { ...base, title: `${tap} Paste Next`, body: t ? 'It pastes the next clip.' : `Or press ${keys.stack}.`, target: '[data-coach="paste-next"]', prefer: ['below', 'left'] };
   }
   // Nothing to paste: the way out is to close the window
   if (emptyStackInTheWay(state, key)) {
-    const body = key === 'stack' ? `Then ${keys.panel}, right-click a card.` : 'Nothing is queued yet.';
+    const body = key === 'stack' ? (t ? 'Then tap the Clipper icon.' : `Then ${keys.panel}, right-click a card.`) : 'Nothing is queued yet.';
     return { ...base, title: 'Close this window', body, target: '[data-coach="stack-close"]', prefer: ['below', 'left'], overBlank: true };
   }
   switch (key) {
     case 'copy':
       return { ...base, ...copyOf('text'), title: 'Copy the first line', body: 'Clipper keeps every copy.' };
     case 'open':
+      if (t) return { ...base, ...icon, title: openTitle, body: 'Opens the shelf: all your copies.' };
       return seen.plainPaste
         ? { ...base, ...icon, title: `Press ${keys.panel} instead`, body: `${keys.paste} only has your last copy.` }
         : { ...base, ...icon, title: `Press ${keys.panel}`, body: keys.own ? 'Your own Clipper takes ⇧⌘V here.' : 'Opens the shelf: all your copies.' };
     case 'paste': {
       if (!on('text')) return { ...base, ...copyOf('text'), title: 'Copy the first line again' };
       if (shelf) {
-        return { ...base, target: CARD('[data-coach-sample="text"]'), prefer: ['above'], title: 'Click this card', body: 'It pastes after Title:.' };
+        return { ...base, target: CARD('[data-coach-sample="text"]'), prefer: ['above'], title: `${tap} this card`, body: 'It pastes after Title:.' };
       }
       if (state.slots[0]) {
-        return { ...base, target: '[data-field="0"]', prefer: ['left', 'below'], title: 'Click Title:', body: 'Then paste the first line.' };
+        return { ...base, target: '[data-field="0"]', prefer: ['left', 'below'], title: `${tap} Title:`, body: t ? 'Then open the shelf.' : 'Then paste the first line.' };
       }
-      return { ...base, ...icon, title: `Press ${keys.panel}`, body: 'Then click the first line.' };
+      return { ...base, ...icon, title: openTitle, body: `Then ${t ? 'tap' : 'click'} the first line.` };
     }
     case 'more': {
       const want = FIELD_WANTS.find((w, i) => i > 0 && state.slots[i]?.sampleKey !== w.key);
@@ -676,38 +705,43 @@ function coachFor(state, seen, { adding, menu, keys }) {
         return { ...base, ...copyOf('color'), title: 'Copy the colour', body: 'Both stay on the shelf.' };
       }
       if (shelf && !on(want.key)) {
-        return { ...base, target: '[data-coach="icon"]', prefer: ['below'], title: 'Press Esc', body: 'Then copy the link and the colour.' };
+        return { ...base, target: '[data-coach="icon"]', prefer: ['below'], title: t ? 'Tap the icon again' : 'Press Esc', body: 'Then copy the link and the colour.' };
       }
       if (shelf) {
-        return { ...base, target: CARD(`[data-coach-sample="${want.key}"]`), prefer: ['above'], title: `Click the ${cardName} card` };
+        return { ...base, target: CARD(`[data-coach-sample="${want.key}"]`), prefer: ['above'], title: `${tap} the ${cardName} card` };
       }
       if (state.cursor !== field) {
-        return { ...base, target: `[data-field="${field}"]`, prefer: ['left', 'below'], title: `Click “${want.label}:”` };
+        return { ...base, target: `[data-field="${field}"]`, prefer: ['left', 'below'], title: `${tap} “${want.label}:”` };
       }
-      return { ...base, ...icon, title: `Press ${keys.panel}`, body: `Then click ${cardName}.` };
+      return { ...base, ...icon, title: openTitle, body: `Then ${t ? 'tap' : 'click'} ${cardName}.` };
     }
     case 'secret':
       if (!state.copied.includes('secret')) {
         return { ...base, ...copyOf('secret'), title: 'Copy the API key', body: 'Clipper hides secrets.' };
       }
-      return { ...base, ...icon, title: `Press ${keys.panel}`, body: 'The key is masked.' };
+      return { ...base, ...icon, title: openTitle, body: 'The key is masked.' };
     case 'board':
-      if (!shelf) return { ...base, ...icon, title: `Press ${keys.panel}`, body: 'Next: a pinboard.' };
+      if (!shelf) return { ...base, ...icon, title: openTitle, body: 'Next: a pinboard.' };
       if (adding) return { ...base, target: '[data-coach="board-name"]', prefer: ['above'], title: 'Type a name, press Return' };
-      if (!state.boards.length) return { ...base, target: '[data-add-board]', prefer: ['above'], title: 'Click + for a pinboard' };
+      if (!state.boards.length) return { ...base, target: '[data-add-board]', prefer: ['above'], title: `${tap} + for a pinboard` };
       if (state.board !== null) return { ...base, target: '[data-board-tab="__clipboard"]', prefer: ['above'], title: 'Back to Clipboard' };
       return {
         ...base,
         target: CARD('[data-coach-card="0"]'),
         prefer: ['above'],
         title: `Drag this onto ${state.boards[0]}`,
-        body: 'Or right-click › Pin.',
+        body: t ? 'Or tap ⋯ › Pin.' : 'Or right-click › Pin.',
       };
     case 'stack':
       if (!state.stack.length) {
         return shelf
-          ? { ...base, target: CARD('[data-coach-card="0"]'), prefer: ['above'], title: 'Right-click a card', body: 'Add to Paste Stack.' }
-          : { ...base, ...icon, title: `Press ${keys.panel}`, body: 'Next: Paste Stack.' };
+          ? { ...base, target: CARD('[data-coach-card="0"]'), prefer: ['above'], title: t ? 'Tap ⋯ on a card' : 'Right-click a card', body: 'Add to Paste Stack.' }
+          : { ...base, ...icon, title: openTitle, body: 'Next: Paste Stack.' };
+      }
+      if (t) {
+        return shelf
+          ? { ...base, target: '[data-coach="stack-pill"]', prefer: ['above', 'left'], title: `Tap “${state.stack.length} in stack”`, body: 'Then Paste Next.' }
+          : { ...base, ...icon, title: openTitle, body: 'Then “in stack”, Paste Next.' };
       }
       return shelf
         ? { ...base, target: '[data-coach="stack-pill"]', prefer: ['above', 'left'], title: `Press Esc, then ${keys.stack}`, body: 'Pastes them in order.' }
@@ -770,7 +804,9 @@ export function ClipperDesktop({ active = true, footer = null }) {
     }
   }, []);
   const { os } = useKeymap();
-  const keys = clipperKeys(os, { own: realClipper });
+  // A phone or tablet: no shortcuts to press, so the tips say tap and name the menu bar icon
+  const touch = useCoarsePointer();
+  const keys = clipperKeys(os, { own: realClipper, touch });
   // The coach card can be put away; the sentence under the laptop then shows instead
   const [coachOff, setCoachOff] = useState(false);
   // Phones: the windows fill the desktop, so the popover docks under the screen (the ring still shows the target)
@@ -1140,6 +1176,13 @@ export function ClipperDesktop({ active = true, footer = null }) {
     });
     return () => cancelAnimationFrame(id);
   }, [coachTarget, state.panel]);
+  // Phones: Claude's chat sits below the screen, so it scrolls into view when its step starts
+  const goToChat = useCallback(() => {
+    root.current?.querySelector('[data-mcp]')?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+  }, [reduced]);
+  useEffect(() => {
+    if (narrow && active && step === 'claude') goToChat();
+  }, [narrow, active, step, goToChat]);
   // A context menu or a drag is the visitor busy with the step: the coach steps back until it closes
   // (unless the coach is pointing into that menu)
   const coachBusy = Boolean((menuFor && !coach?.focus) || drag);
@@ -1169,7 +1212,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
                     ref={iconRef}
                     type="button"
                     className={styles.statusIcon}
-                    aria-label={`Clipper (${keys.panel})`}
+                    aria-label={keys.touch ? 'Clipper' : `Clipper (${keys.panel})`}
                     data-coach="icon"
                     aria-expanded={state.panel}
                     data-attention={(coachOff && state.copied.length > 0 && !seen.opened) || undefined}
@@ -1179,7 +1222,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
                   </button>
                   {coachOff && !state.panel && (step === 'open' || (step === 'secret' && state.copied.includes('secret'))) && (
                     <span className={styles.iconTip} aria-hidden="true">
-                      {keys.panel} or click
+                      {keys.touch ? 'tap' : `${keys.panel} or click`}
                     </span>
                   )}
                   <span className={styles.clock} aria-hidden="true">
@@ -1250,7 +1293,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
                     data-drop={drag?.drop === 'doc' || undefined}
                     role="textbox"
                     aria-multiline="true"
-                    aria-label="Paste here.txt. Click a line, then type, or press Command V to paste."
+                    aria-label={keys.touch ? 'Paste here.txt. Tap a line, then type.' : 'Paste here.txt. Click a line, then type, or press Command V to paste.'}
                     tabIndex={0}
                     onFocus={() => setDocFocused(true)}
                     onBlur={() => setDocFocused(false)}
@@ -1297,7 +1340,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
                           {!field.item && !state.typed[i] && (
                             <span className={styles.placeholder} aria-hidden="true">
                               {want.hint}
-                              {state.cursor === i && docFocused && (
+                              {state.cursor === i && docFocused && !keys.touch && (
                                 <kbd className={styles.placeKbd}>{seen.opened ? keys.paste : keys.panel}</kbd>
                               )}
                             </span>
@@ -1522,7 +1565,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
                         {state.query
                           ? 'Try fewer words.'
                           : state.board
-                            ? "Drag a card onto this pinboard's tab, or right-click a card and choose Pin."
+                            ? `Drag a card onto this pinboard's tab, or ${keys.touch ? 'tap a card’s ⋯ button' : 'right-click a card'} and choose Pin.`
                             : 'Copy anything and it lands here.'}
                       </p>
                     </div>
@@ -1654,7 +1697,7 @@ export function ClipperDesktop({ active = true, footer = null }) {
                     </ol>
                   ) : (
                     <p className={styles.stackEmpty}>
-                      Right-click a clip and choose Add to Paste Stack. Each paste sends the next one in order.
+                      {keys.touch ? 'Tap a clip’s ⋯ button and choose' : 'Right-click a clip and choose'} Add to Paste Stack. Each paste sends the next one in order.
                     </p>
                   )}
                 </section>
@@ -1693,12 +1736,17 @@ export function ClipperDesktop({ active = true, footer = null }) {
             </span>
             <span className={styles.captionActions}>
               <button type="button" className={styles.reset} aria-pressed={state.panel} onClick={() => dispatch({ type: 'panel' })}>
-                {state.panel ? 'Close shelf' : 'Open shelf'} <kbd className={styles.captionKbd}>{keys.panel}</kbd>
+                {state.panel ? 'Close shelf' : 'Open shelf'} {!keys.touch && <kbd className={styles.captionKbd}>{keys.panel}</kbd>}
               </button>
               {/* The coach takes no clicks itself (it never covers a control), so it is put away from here */}
               <button type="button" className={styles.reset} onClick={() => setCoachOff(off => !off)}>
                 {coachOff ? 'Show tips' : 'Hide tips'}
               </button>
+              {narrow && (
+                <button type="button" className={styles.reset} onClick={goToChat}>
+                  Ask Claude
+                </button>
+              )}
               <button type="button" className={styles.reset} onClick={reset}>
                 Reset
               </button>
