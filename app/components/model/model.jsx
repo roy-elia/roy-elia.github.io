@@ -63,6 +63,7 @@ import { compileInBackground } from './compile';
 import { sharpenScreenMaterial } from './screen-material';
 import { createScreenVideo, screenClip } from './screen-video';
 import { acquireSlot, onSlotFreed, releaseSlot } from './video-slots';
+import { useEngaged, whenEngaged } from './engagement';
 import styles from './model.module.css';
 
 const MeshType = {
@@ -1274,6 +1275,15 @@ const Device = ({
   const stillFailed = useRef(false);
   const placeholderFaded = useRef(false);
   const [screenVideo, setScreenVideo] = useState();
+  // The heavy screen media (the sharp still, the recording) waits for the visitor to
+  // engage with the page (scroll, touch, key) or for the device to be shown: the scene
+  // itself is warmed while the intro is read, but its MB of demo footage is not
+  const engaged = useEngaged();
+  const [shown] = useState(() => {
+    let resolve;
+    const promise = new Promise(r => (resolve = r));
+    return { promise, resolve };
+  });
   // Settles once the full-resolution still is on the screen, or failed to load
   const [stillApplied] = useState(() => {
     let resolve;
@@ -1363,7 +1373,11 @@ const Device = ({
       // The sharp still is fetched and decoded now, while the scene is mounted a viewport
       // ahead, not once the device is on screen: decoded on reveal, it left the screen
       // black for seconds on a phone, often until the section had scrolled away
-      const stillTexture = resolveSrcFromSrcSet(texture).then(loadScreenTexture);
+      // Not before the visitor engages, though (engagement.js): until then the
+      // placeholder is all a warmed scene fetches
+      const stillTexture = Promise.race([whenEngaged(), shown.promise])
+        .then(() => resolveSrcFromSrcSet(texture))
+        .then(loadScreenTexture);
       stillTexture.catch(() => {});
 
       const [placeholder, gltf] = await Promise.all([
@@ -1566,6 +1580,7 @@ const Device = ({
     let animation;
 
     const onModelLoad = async () => {
+      shown.resolve();
       loading.current ??= loadDevice.start();
       const { loadFullResTexture, playAnimation } = await loading.current;
 
@@ -1599,8 +1614,12 @@ const Device = ({
   useEffect(() => {
     if (!model.video) return;
 
-    // A phone-sized viewport plays the laptop loops' Lanczos-scaled copies (screen-video.js)
-    const screen = createScreenVideo(screenClip(model.video));
+    // A phone-sized viewport plays the laptop loops' Lanczos-scaled copies (screen-video.js).
+    // No poster: the element is hidden (the still is what shows until a frame plays), and
+    // a poster attribute downloads at once, before anyone has scrolled to the device.
+    // eslint-disable-next-line no-unused-vars
+    const { poster, ...clip } = screenClip(model.video);
+    const screen = createScreenVideo(clip);
     const { video } = screen;
     let disposed = false;
 
@@ -1690,9 +1709,9 @@ const Device = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Near the viewport: let the browser start buffering
+  // Near the viewport, once the visitor has engaged: let the browser start buffering
   useEffect(() => {
-    if (!screenVideo || !isNearViewport) return;
+    if (!screenVideo || !isNearViewport || !engaged) return;
     const { video, texture } = screenVideo;
     // Once a frame is in, its texture goes to the GPU in a pause in the scrolling: the
     // first upload allocates a 1920 px texture and its mipmaps, which held up the frame
@@ -1719,7 +1738,7 @@ const Device = ({
       cancelled = true;
       video.removeEventListener('loadeddata', warmTexture);
     };
-  }, [screenVideo, isNearViewport, sceneId]);
+  }, [screenVideo, isNearViewport, engaged, sceneId]);
 
   // Play only while on screen, the tab is visible, the scene may render and a slot is free
   useEffect(() => {
@@ -1739,7 +1758,7 @@ const Device = ({
     let retryPending = false;
 
     const shouldPlay = () =>
-      isInPlayZone && !document.hidden && canRender(sceneId);
+      engaged && isInPlayZone && !document.hidden && canRender(sceneId);
 
     const cancelFrame = () => {
       if (frameHandle === undefined) return;
@@ -1840,7 +1859,7 @@ const Device = ({
       unsubscribeSwap?.();
       stop();
     };
-  }, [screenVideo, isInPlayZone, sceneId, index, requestScreenRender]);
+  }, [screenVideo, isInPlayZone, engaged, sceneId, index, requestScreenRender]);
 };
 
 export default Model;
